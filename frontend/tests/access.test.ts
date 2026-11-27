@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { broadOk, callTargets, normaliseAccess, normaliseRoles, resolveAccess, switchChoices, pickBuilding, scopeOf, scopeRegistry, rememberScope, deviceShown, controlPolicy, modeAllows, scopeConfig, hiddenSections, hiddenModules, mergeAlarms, accessUsers, starterAccess, copyRole, withoutRole, areaIndex, defaultAccess, NO_BUILDING, ALL_BUILDINGS, type AccessConfig } from '../src/model/access.ts';
+import { broadOk, callTargets, normaliseAccess, normaliseRoles, resolveAccess, switchChoices, pickBuilding, scopeOf, scopeRegistry, rememberScope, deviceShown, controlPolicy, modeAllows, scopeConfig, hiddenSections, hiddenModules, mergeAlarms, accessUsers, starterAccess, copyRole, withoutRole, areaIndex, defaultAccess, effectiveMember, putRole, NO_BUILDING, ALL_BUILDINGS, type AccessConfig } from '../src/model/access.ts';
 import { defaultConfig, normaliseConfig, type HouseConfig, type Alarm } from '../src/model/config.ts';
 import { discover } from '../src/model/discover.ts';
 import type { Registry } from '../src/model/registry.ts';
@@ -241,4 +241,23 @@ test('«Доступ» shows the login under a name: two people of the same name
     { id: 'c', name: 'Tableta', system_generated: false, group_ids: ['system-users'] },
   ]);
   assert.deepEqual(users.map(u => [u.id, u.login ?? null, u.admin]), [['a', 'ararat', true], ['b', 'araratnoo', false], ['c', null, false]]);
+});
+
+test('«Все здания» keeps no hidden buildings: «Нет доступа» on it, or its role deleted, leaves nothing behind (1.44.0)', () => {
+  const floors = ['servis_i_shourum', 'contabilitate', 'office'];
+  const m = putRole({ buildings: { office: 'staff' } }, ALL_BUILDINGS, 'guest', floors);
+  assert.deepEqual(m, { all: true, role: 'guest' }, 'turning «Все здания» on drops the old list');
+  assert.deepEqual(putRole({ all: true, role: 'guest', buildings: { office: 'staff' } }, ALL_BUILDINGS, undefined, floors), {}, '«Нет доступа» on «Все здания» is no access');
+  const a = access({ members: { u1: { all: true, role: 'guest', buildings: { office: 'staff' } } } });
+  assert.equal(resolveAccess(withoutRole(a, 'guest'), { id: 'u1', admin: false }, '2026-11-27', floors).kind, 'none', 'deleting the role of «Все здания» brings no older building back');
+  // one building of a person with «Все здания» spreads their role over every building first (the column action)
+  assert.deepEqual(putRole({ all: true, role: 'staff' }, 'office', undefined, floors), { buildings: { servis_i_shourum: 'staff', contabilitate: 'staff' } });
+  assert.deepEqual(putRole({}, 'office', 'guest', floors), { buildings: { office: 'guest' } });
+});
+
+test('an edit starts from what the person would get: the starting point when off, «Новые пользователи видят» when on (1.44.0)', () => {
+  assert.deepEqual(effectiveMember(access({ enabled: false }), 'nobody'), { all: true, role: 'staff' });
+  assert.deepEqual(effectiveMember(access({ enabled: true }), 'nobody'), {});
+  assert.deepEqual(effectiveMember(access({ enabled: true, newUsers: 'default', defaultBuilding: 'office', defaultRole: 'guest' }), 'nobody'), { buildings: { office: 'guest' } });
+  assert.deepEqual(effectiveMember(access({ enabled: true, members: { u1: {} } }), 'u1'), {}, 'a written entry is taken as it is');
 });

@@ -307,6 +307,25 @@ export function starterAccess(access: AccessConfig | undefined, users: readonly 
   for (const u of users) if (!u.admin && !base.members[u.id]) base.members[u.id] = { all: true, role: 'staff' };
   return { ...base, enabled: true };
 }
+/** What a person gets when nobody has written anything for them: with the split off — the starting point of «Включить» («Сотрудник» in every
+ * building); with it on — «Новые пользователи видят». «Доступ» shows this and starts an edit from it, so an edit never takes away what the
+ * person was about to get. */
+export function effectiveMember(access: AccessConfig, id: string): AccessMember {
+  if (Object.hasOwn(access.members, id)) return access.members[id];
+  if (!access.enabled) return { all: true, role: 'staff' };
+  return access.newUsers === 'default' && access.defaultBuilding && access.defaultRole && Object.hasOwn(access.roles, access.defaultRole) ? { buildings: { [access.defaultBuilding]: access.defaultRole } } : {};
+}
+/** A role (or none) in one building, or for «Все здания» (`*`), written into a person's entry (a copy the caller owns). «Все здания» keeps no
+ * list of buildings behind it — nothing hidden comes back when it goes; one building of a person with «Все здания» spreads their role over
+ * every building first. */
+export function putRole(m: AccessMember, floor: string, role: string | undefined, floorIds: readonly string[]): AccessMember {
+  if (floor === ALL_BUILDINGS) { delete m.buildings; if (role) { m.all = true; m.role = role; } else { delete m.all; delete m.role; } return m; }
+  const b: Record<string, string> = m.all ? (m.role ? Object.fromEntries(floorIds.map(f => [f, m.role!])) : {}) : { ...(m.buildings ?? {}) };
+  delete m.all; delete m.role;
+  if (role) b[floor] = role; else delete b[floor];
+  if (Object.keys(b).length) m.buildings = b; else delete m.buildings;
+  return m;
+}
 /** A copy of a role under a new id («Копировать»). */
 export function copyRole(roles: Record<string, AccessRole>, id: string, name: string): { id: string; roles: Record<string, AccessRole> } {
   let n = 2, next = `${id}_${n}`; while (roles[next]) next = `${id}_${++n}`;
@@ -315,7 +334,7 @@ export function copyRole(roles: Record<string, AccessRole>, id: string, name: st
 /** What removing a role leaves: the people and screens that had it lose that building (never another role in its place). */
 export function withoutRole(access: AccessConfig, id: string): AccessConfig {
   const roles = { ...access.roles }; delete roles[id];
-  const members = Object.fromEntries(Object.entries(access.members).map(([u, m]) => { const b = Object.fromEntries(Object.entries(m.buildings ?? {}).filter(([, r]) => r !== id)); const next: AccessMember = { ...m, buildings: b }; if (m.role === id) { delete next.role; delete next.all; } if (!Object.keys(b).length) delete next.buildings; return [u, next]; }));
+  const members = Object.fromEntries(Object.entries(access.members).map(([u, m]) => { let b = Object.fromEntries(Object.entries(m.buildings ?? {}).filter(([, r]) => r !== id)); const next: AccessMember = { ...m, buildings: b }; if (m.role === id) { delete next.role; delete next.all; delete next.buildings; b = {}; /* «Все здания» with the removed role: no hidden older buildings come back */ } if (!Object.keys(b).length) delete next.buildings; return [u, next]; }));
   const profiles = Object.fromEntries(Object.entries(access.profiles).filter(([, p]) => p.role !== id));
   return { ...access, roles, members, profiles, ...(access.defaultRole === id ? { defaultRole: undefined } : {}) };
 }

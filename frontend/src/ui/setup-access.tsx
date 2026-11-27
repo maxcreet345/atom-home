@@ -13,7 +13,7 @@ import type { Host } from '../runtime/host.ts';
 import type { T, Key } from '../i18n/index.ts';
 import { houseDate } from '../runtime/zone.ts';
 import { normaliseProfiles } from '../model/tile-layout.ts';
-import { ACCESS_SECTIONS, ACCESS_MODULES, ACCESS_MODES, NO_BUILDING, ALL_BUILDINGS, buildingsOf, accessUsers, starterAccess, copyRole, withoutRole, defaultAccess, DEFAULT_ROLES, type AccessConfig, type AccessUser, type AccessRole, type AccessMode, type AccessMember } from '../model/access.ts';
+import { ACCESS_SECTIONS, ACCESS_MODULES, ACCESS_MODES, NO_BUILDING, ALL_BUILDINGS, buildingsOf, accessUsers, starterAccess, copyRole, withoutRole, defaultAccess, effectiveMember, putRole, resolveAccess, DEFAULT_ROLES, type AccessConfig, type AccessUser, type AccessRole, type AccessMode, type AccessMember } from '../model/access.ts';
 import { Icon } from './primitives.tsx';
 
 type Save = (fn: (c: HouseConfig) => void) => Promise<boolean>;
@@ -60,8 +60,8 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
     const el = root.current, box = el?.querySelector<HTMLElement>('.at-access-menu');
     (box?.querySelector<HTMLElement>('[aria-checked="true"]') ?? box?.querySelector<HTMLElement>('[role=menuitemradio]'))?.focus();
     const down = (e: Event) => { if (!e.composedPath().some(n => n instanceof HTMLElement && (n.classList.contains('at-access-menu') || n.dataset.opens === 'menu'))) setMenu(null); };
-    el?.addEventListener('pointerdown', down, true);
-    return () => { el?.removeEventListener('pointerdown', down, true); };
+    document.addEventListener('pointerdown', down, true);
+    return () => { document.removeEventListener('pointerdown', down, true); };
   }, [menu]);
   const edit = (fn: (a: AccessConfig) => AccessConfig | void) => save(c => { const a = c.access ? c.access : defaultAccess(); const r = fn(a); c.access = r ?? a; });
   const roles = Object.entries(access.roles), rn = (id: string) => roleName(id, access.roles[id], t);
@@ -71,20 +71,19 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
   const people = (users ?? []).filter(u => !u.admin), admins = (users ?? []).filter(u => u.admin);
   const sameName = (u: AccessUser) => people.some(o => o !== u && o.name === u.name);
   const who = (u: AccessUser) => sameName(u) && u.login ? `${u.name} (${u.login})` : u.name;
-  const setMember = (uid: string, fn: (m: AccessMember) => void) => void edit(a => { const cur: AccessMember = structuredClone(a.members[uid] ?? {}); fn(cur); a.members = { ...a.members, [uid]: cur }; });
-  /** What picking a role (or «Нет доступа») in a cell writes. */
-  const put = (m: AccessMember, floor: string, role: string | undefined) => {
-    if (floor === ALL_BUILDINGS) { if (role) { m.all = true; m.role = role; } else { delete m.all; delete m.role; } return; }
-    const b = { ...(m.buildings ?? {}) }; if (role) b[floor] = role; else delete b[floor];
-    if (Object.keys(b).length) m.buildings = b; else delete m.buildings;
-  };
+  const floorIds = floors.map(f => f.floor_id);
+  /** An edit of a person's entry starts from what they get now (effectiveMember): no edit takes away what was not touched. */
+  const setMember = (uid: string, fn: (m: AccessMember) => void) => void edit(a => { const cur: AccessMember = structuredClone(effectiveMember(a, uid)); fn(cur); a.members = { ...a.members, [uid]: cur }; });
+  /** The focus goes back to the chip that opened a list once the list is gone (keyboard users keep their place). */
+  const refocus = (at: Menu) => requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(at.user === '*' ? `[data-action="column"][data-floor="${at.floor}"]` : `.at-access-person[data-user="${at.user}"] [data-opens="menu"][data-floor="${at.floor}"]`)?.focus());
   const pick = (at: Menu, role: string | undefined) => {
-    setMenu(null);
-    if (at.user !== '*') { setMember(at.user, m => put(m, at.floor, role)); return; }
-    const who = people.filter(u => !access.members[u.id]?.all);
-    if (!who.length) return;
-    ask({ text: t(role ? 'access.column.ask' as Key : 'access.column.askNone' as Key, { n: who.length, role: role ? rn(role) : '', building: floorName(at.floor) }), yes: t('access.column.yes' as Key),
-      run: () => { void edit(a => { const next = { ...a.members }; for (const u of who) { const m: AccessMember = structuredClone(next[u.id] ?? {}); put(m, at.floor, role); next[u.id] = m; } a.members = next; }); } });
+    setMenu(null); refocus(at);
+    if (at.user !== '*') { setMember(at.user, m => { putRole(m, at.floor, role, floorIds); }); return; }
+    if (!people.length) return;
+    const spread = people.some(u => effectiveMember(access, u.id).all);
+    const note = spread ? ' ' + t(free.length ? 'access.column.allNoteYard' as Key : 'access.column.allNote' as Key) : '';
+    ask({ text: t(role ? 'access.column.ask' as Key : 'access.column.askNone' as Key, { n: people.length, role: role ? rn(role) : '', building: floorName(at.floor) }) + note, yes: t('access.column.yes' as Key),
+      run: () => { void edit(a => { const next = { ...a.members }; for (const u of people) next[u.id] = putRole(structuredClone(effectiveMember(a, u.id)), at.floor, role, floorIds); a.members = next; }); } });
   };
   const turn = () => {
     if (access.enabled) { ask({ text: t('access.disable.ask' as Key), yes: t('access.disable.yes' as Key), run: () => { void edit(a => ({ ...a, enabled: false })); } }); return; }
@@ -93,28 +92,29 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
     ask({ text: `${fresh ? t('access.wizard.text' as Key, { n: fresh }) : t('access.wizard.ready' as Key)}${nobody.length ? ' ' + t('access.nobody.after' as Key, { names: nobody.map(who).join(', ') }) : ''}`, yes: t('access.wizard.yes' as Key), run: () => { void edit(a => starterAccess(config.access ? a : undefined, users)); } });
   };
   // Escape closes an open list (and only it: the settings stay) and gives the focus back to its chip
-  const escape = (e: KeyboardEvent) => { if (e.key !== 'Escape' || !menu) return; e.preventDefault(); e.stopPropagation(); const opener = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-opens="menu"]'); setMenu(null); opener?.focus(); };
+  const escape = (e: KeyboardEvent) => { if (e.key !== 'Escape' || !menu) return; e.preventDefault(); e.stopPropagation(); const at = menu; setMenu(null); refocus(at); };
   const isOpen = (at: Menu) => menu?.user === at.user && menu.floor === at.floor;
-  /** A chip: the role's colour and name; pressing it opens the list of roles under it. */
-  const chip = (at: Menu, role: string | undefined, label: string, held = false) => {
-    const r = role ? access.roles[role] : undefined, open = isOpen(at);
-    return <span className="at-access-cell-in" onKeyDown={escape}>
-      <button type="button" className={`at-access-chip tone-${r ? r.mode : 'none'}`} data-opens="menu" data-floor={at.floor} aria-haspopup="menu" aria-expanded={open} aria-label={label} disabled={held}
-        onClick={() => setMenu(open ? null : at)}><span>{r ? rn(role!) : t('access.noAccess' as Key)}</span><Icon name="chevronDown" size={14} /></button>
-      {open && <div className="at-access-menu" role="menu" aria-label={label}>
-        {at.user === '*' && <p className="at-access-menu-title" aria-hidden="true">{t('access.column.title' as Key, { building: floorName(at.floor) })}</p>}
+  /** The list of roles under a chip or a column head: «Нет доступа» and every role with one line of what it allows. */
+  const roleMenu = (at: Menu, role: string | undefined, label: string) => <div className="at-access-menu" role="menu" aria-label={label}>
+        {at.user === '*' && <p className="at-access-menu-title" aria-hidden="true">{label}</p>}
         {[undefined, ...roles.map(([id]) => id)].map(id => { const rr = id ? access.roles[id] : undefined, on = at.user !== '*' && id === role;
           return <button type="button" role="menuitemradio" aria-checked={on} className={`at-access-opt tone-${rr ? rr.mode : 'none'}`} data-role={id ?? ''}
             onClick={() => pick(at, id)} onKeyDown={e => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault(); const all = [...(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role=menuitemradio]') ?? [])], i = all.indexOf(e.currentTarget as HTMLElement); all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus(); }}>
             <i aria-hidden="true" /><span><strong>{id ? rn(id) : t('access.noAccess' as Key)}</strong><small>{rr ? roleLine(rr, t) : t('access.noAccess.line' as Key)}</small></span>{on && <Icon name="check" size={18} />}</button>; })}
-      </div>}
+      </div>;
+  /** A chip: the role's colour and name; pressing it opens the list of roles under it. */
+  const chip = (at: Menu, role: string | undefined, label: string) => {
+    const r = role ? access.roles[role] : undefined, open = isOpen(at);
+    return <span className="at-access-cell-in" onKeyDown={escape}>
+      <button type="button" className={`at-access-chip tone-${r ? r.mode : 'none'}`} data-opens="menu" data-floor={at.floor} aria-haspopup="menu" aria-expanded={open} aria-label={label}
+        onClick={() => setMenu(open ? null : at)}><span>{r ? rn(role!) : t('access.noAccess' as Key)}</span><Icon name="chevronDown" size={14} /></button>
+      {open && roleMenu(at, role, label)}
     </span>;
   };
-  const cols = `minmax(150px,1.4fr) repeat(${Math.max(floors.length, 1)},minmax(112px,1fr)) auto`;
-  /** Who sees nothing: with the split on — now; with it off — after «Включить» (the starting point fills only people with no entry at all, so a
-   * person whose every cell was cleared, or whose date has passed, stays without access). */
-  const gives = (m: AccessMember) => !(m.until && today > m.until) && (m.all ? !!m.role && Object.hasOwn(access.roles, m.role) : Object.values(m.buildings ?? {}).some(r => Object.hasOwn(access.roles, r)));
-  const nobody = people.filter(u => { const m = access.members[u.id]; if (!m) return access.enabled && !(access.newUsers === 'default' && access.defaultBuilding && access.defaultRole); return !gives(m); });
+  const cols = floors.length ? `minmax(${floors.length > 3 ? 130 : 150}px,1.4fr) repeat(${floors.length},minmax(${floors.length > 3 ? 96 : 112}px,1fr)) auto` : 'minmax(150px,1fr) auto';
+  /** Who sees nothing: with the split on — now; with it off — after «Включить». Asked of the rules themselves (resolveAccess), so the warning
+   * cannot disagree with what the person will meet (a building removed in Home Assistant, a deleted role, an ended date, every cell cleared). */
+  const nobody = people.filter(u => resolveAccess({ ...access, enabled: true, members: { ...access.members, [u.id]: effectiveMember(access, u.id) } }, { id: u.id, admin: false }, today, floorIds).kind === 'none');
 
   return <div className="at-setup-access" inert={lock} ref={root}>
     <div className={`hm-card at-access-status at-access-honest ${access.enabled ? 'is-on' : ''}`} data-access="enabled">
@@ -125,30 +125,30 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
       <p className="hm-muted at-access-small">{t('access.honest' as Key)} {t('access.kiosk' as Key)}</p>
     </div>
 
-    <section className="hm-section" data-access="people"><div className="hm-section-head"><h2>{t('access.people.title' as Key)}</h2></div>
+    <section className={`hm-section ${floors.length > 4 ? 'is-stacked' : ''}`} data-access="people"><div className="hm-section-head"><h2>{t('access.people.title' as Key)}</h2></div>
       <p className="hm-muted at-access-hint">{floors.length ? <>{t('access.people.hint' as Key)}<span className="at-access-hint-wide"> {t('access.people.hintColumn' as Key)}</span></> : t('access.noFloors' as Key)}</p>
       {!users && !usersFailed && <p className="hm-muted" role="status">{t('access.people.loading' as Key)}</p>}
       {usersFailed && <p className="at-field-err" role="alert">{t('access.people.fail' as Key)}</p>}
       {users && <div className="at-access-table" role="table" aria-label={t('access.people.title' as Key)} style={{ '--at-cols': cols } as Record<string, string>}>
         <div className="at-access-tr at-access-thead" role="row"><span role="columnheader">{t('access.person' as Key)}</span>
           {floors.map(f => <span role="columnheader" className="at-access-th" data-floor={f.floor_id}>{chipHead(f.floor_id, f.name)}</span>)}<span role="columnheader"><span className="at-vh">{t('access.viewAs' as Key)}</span></span></div>
-        {people.map(u => { const m = access.members[u.id], expired = !!m?.until && today > m.until, open = more === u.id;
-          const sub = [u.login && (sameName(u) || u.login.toLowerCase() !== u.name.toLowerCase()) && u.login, m?.until && (expired ? t('access.expiredOn' as Key, { date: shortDate(m.until) }) : t('access.untilOn' as Key, { date: shortDate(m.until) })), u.localOnly && t('access.localOnly' as Key), !u.active && t('access.inactive' as Key)].filter(Boolean).join(' · ');
-          return <div className={`at-access-person ${expired ? 'is-expired' : ''} ${open ? 'is-more' : ''}`} data-user={u.id} role="rowgroup">
+        {people.map(u => { const own = Object.hasOwn(access.members, u.id), m: AccessMember = effectiveMember(access, u.id), expired = !!m.until && today > m.until, open = more === u.id;
+          const sub = [!own && t(!access.enabled ? 'access.byDefault.off' as Key : access.newUsers === 'default' ? 'access.byDefault.on' as Key : 'access.byDefault.none' as Key), u.login && (sameName(u) || u.login.toLowerCase() !== u.name.toLowerCase()) && u.login, m.until && (expired ? t('access.expiredOn' as Key, { date: shortDate(m.until) }) : t('access.untilOn' as Key, { date: shortDate(m.until) })), u.localOnly && t('access.localOnly' as Key), !u.active && t('access.inactive' as Key)].filter(Boolean).join(' · ');
+          return <div className={`at-access-person ${own ? '' : 'is-default'} ${expired ? 'is-expired' : ''} ${open ? 'is-more' : ''}`} data-user={u.id} role="rowgroup">
             <div className="at-access-tr" role="row">
               <span role="rowheader" className="at-access-name"><button type="button" className="at-access-name-hit" data-action="person-more" aria-expanded={open} onClick={() => setMore(open ? null : u.id)}><strong>{u.name}</strong>{sub && <small>{sub}</small>}</button></span>
-              {m?.all ? <span role="cell" className="at-access-td is-all" style={{ "--at-span": String(Math.max(floors.length, 1)) } as Record<string, string>}><span className="at-access-where">{t('access.allBuildings' as Key)}</span>{chip({ user: u.id, floor: ALL_BUILDINGS }, m.role, t('access.roleIn' as Key, { building: t('access.allBuildings' as Key), name: u.name }))}</span>
+              {m.all ? <span role="cell" aria-colspan={Math.max(floors.length, 1)} className="at-access-td is-all" style={{ "--at-span": String(Math.max(floors.length, 1)) } as Record<string, string>}><span className="at-access-where">{t('access.allBuildings' as Key)}</span>{chip({ user: u.id, floor: ALL_BUILDINGS }, m.role, t('access.roleIn' as Key, { building: t('access.allBuildings' as Key), name: u.name }))}</span>
                 : floors.map(f => <span role="cell" className="at-access-td" data-floor={f.floor_id}><span className="at-access-where">{f.name}</span>{chip({ user: u.id, floor: f.floor_id }, cellRole(m, f.floor_id), t('access.roleIn' as Key, { building: f.name, name: u.name }))}</span>)}
               <span role="cell" className="at-access-acts">{onViewAs && <button type="button" className="hm-icon-btn" data-action="view-as" aria-label={`${t('access.viewAs' as Key)}: ${u.name}`} title={t('access.viewAs' as Key)} onClick={() => onViewAs(u)}><Icon name="eye" size={20} /></button>}</span>
             </div>
             {open && <div className="at-access-more" data-more={u.id} role="row"><div role="cell" className="at-access-more-in">
-              <label className="at-check at-access-all"><Switch on={!!m?.all} label={`${t('access.allBuildings' as Key)}: ${u.name}`} onToggle={() => setMember(u.id, x => { if (x.all) { delete x.all; delete x.role; } else { x.all = true; x.role = x.role ?? Object.values(x.buildings ?? {})[0] ?? (access.roles.staff ? 'staff' : roles[0]?.[0]); } })} /><span>{t('access.allBuildings.long' as Key)}</span></label>
-              <label className="at-field at-access-until"><span>{t('access.until' as Key)}</span><Field type="date" value={m?.until ?? ''} label={`${t('access.until' as Key)}: ${u.name}`} onCommit={v => setMember(u.id, x => { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) x.until = v; else delete x.until; })} /></label>
-              {people.length > 1 && <label className="at-field at-access-copy"><span>{t('access.copyFrom' as Key)}</span><select aria-label={`${t('access.copyFrom' as Key)}: ${u.name}`} value="" onChange={e => { const from = (e.target as HTMLSelectElement).value; if (!from) return; void edit(a => { const src = a.members[from]; const next: AccessMember = src ? structuredClone(src) : {}; delete next.until; if (a.members[u.id]?.until) next.until = a.members[u.id].until; a.members = { ...a.members, [u.id]: next }; }); }}><option value="">—</option>{people.filter(o => o.id !== u.id).map(o => <option value={o.id}>{o.name}{sameName(o) && o.login ? ` (${o.login})` : ''}</option>)}</select></label>}
+              <label className="at-check at-access-all"><Switch on={!!m.all} label={`${t('access.allBuildings' as Key)}: ${u.name}`} onToggle={() => setMember(u.id, x => { if (x.all) { const r = x.role; putRole(x, ALL_BUILDINGS, undefined, floorIds); if (r) x.buildings = Object.fromEntries(floorIds.map(f => [f, r])); } else putRole(x, ALL_BUILDINGS, Object.values(x.buildings ?? {})[0] ?? (access.roles.staff ? 'staff' : roles[0]?.[0]), floorIds); })} /><span>{t('access.allBuildings.long' as Key)}</span></label>
+              <label className="at-field at-access-until"><span>{t('access.until' as Key)}</span><Field type="date" value={m.until ?? ''} label={`${t('access.until' as Key)}: ${u.name}`} onCommit={v => setMember(u.id, x => { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) x.until = v; else delete x.until; })} /></label>
+              {people.length > 1 && <label className="at-field at-access-copy"><span>{t('access.copyFrom' as Key)}</span><select aria-label={`${t('access.copyFrom' as Key)}: ${u.name}`} value="" onChange={e => { const from = (e.target as HTMLSelectElement).value; if (!from) return; void edit(a => { const next: AccessMember = structuredClone(effectiveMember(a, from)); delete next.until; if (a.members[u.id]?.until) next.until = a.members[u.id].until; a.members = { ...a.members, [u.id]: next }; }); }}><option value="">—</option>{people.filter(o => o.id !== u.id).map(o => <option value={o.id}>{o.name}{sameName(o) && o.login ? ` (${o.login})` : ''}</option>)}</select></label>}
             </div></div>}
           </div>; })}
-        {!people.length && <p className="hm-muted at-access-empty">{t('access.people.none' as Key)}</p>}
       </div>}
+      {users && !people.length && <p className="hm-muted at-access-empty">{t('access.people.none' as Key)}</p>}
       {admins.length > 0 && <p className="hm-muted at-access-admins">{t('access.admins' as Key, { n: admins.length })} {admins.map((u, i) => <span data-user={u.id}>{i ? ', ' : ''}{u.name}</span>)}</p>}
       {users && <div className="at-access-legend" aria-hidden="true">{(['full', 'lights', 'view'] as const).map(mode => <span className={`tone-${mode}`}><i />{t(`access.can.${mode}` as Key)}</span>)}<span className="tone-none"><i />{t('access.noAccess' as Key)}</span></div>}
       {free.length > 0 && <p className="at-access-warn at-access-free">{t('access.unassigned.short' as Key, { rooms: roomsOf(free.map(a => a.area_id)) })}</p>}
@@ -193,11 +193,7 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
     const at = { user: '*', floor }, open = isOpen(at);
     return <span className="at-access-cell-in" onKeyDown={escape}>
       <button type="button" className="at-access-colbtn" data-opens="menu" data-action="column" data-floor={floor} aria-haspopup="menu" aria-expanded={open} title={t('access.column.title' as Key, { building: name })} onClick={() => setMenu(open ? null : at)}><span>{name}</span><Icon name="chevronDown" size={14} /></button>
-      {open && <div className="at-access-menu" role="menu" aria-label={t('access.column.title' as Key, { building: name })}>
-        <p className="at-access-menu-title" aria-hidden="true">{t('access.column.title' as Key, { building: name })}</p>
-        {[undefined, ...roles.map(([id]) => id)].map(id => { const rr = id ? access.roles[id] : undefined;
-          return <button type="button" role="menuitemradio" aria-checked={false} className={`at-access-opt tone-${rr ? rr.mode : 'none'}`} data-role={id ?? ''} onClick={() => pick(at, id)}><i aria-hidden="true" /><span><strong>{id ? rn(id) : t('access.noAccess' as Key)}</strong><small>{rr ? roleLine(rr, t) : t('access.noAccess.line' as Key)}</small></span></button>; })}
-      </div>}
+      {open && roleMenu(at, undefined, t('access.column.title' as Key, { building: name }))}
     </span>;
   }
 }

@@ -1225,16 +1225,28 @@
 @container (max-width:600px){
   .hm-shell .at-access-hint-wide{display:none}
   .hm-shell .at-access-thead{display:none}
-  .hm-shell .at-access-person:first-of-type{border-radius:16px 16px 0 0}
-  .hm-shell .at-access-person:only-of-type{border-radius:16px}
+  .hm-shell .at-access-thead+.at-access-person{border-radius:16px 16px 0 0}
+  .hm-shell .at-access-thead+.at-access-person:last-child{border-radius:16px}
   .hm-shell .at-access-tr{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:6px 6px 10px 14px}
   .hm-shell .at-access-name{grid-row:1;grid-column:1}.hm-shell .at-access-acts{grid-row:1;grid-column:2}
   .hm-shell .at-access-td,.hm-shell .at-access-td.is-all{grid-column:1/-1;justify-content:space-between;gap:10px;padding-right:8px}
   .hm-shell .at-access-where,.hm-shell .at-access-td.is-all .at-access-where{position:static;width:auto;height:auto;clip-path:none;margin:0;font-size:.875rem;font-weight:400;color:var(--ah-ink);overflow:hidden;text-overflow:ellipsis;min-width:0}
   .hm-shell .at-access-menu,.hm-shell .at-access-tr>:nth-child(2) .at-access-menu{right:0;left:auto}
-}
+}/* five buildings and more: always the list (a row of chips would not fit) */
+.hm-shell .is-stacked .at-access-hint-wide{display:none}
+.hm-shell .is-stacked .at-access-thead{display:none}
+.hm-shell .is-stacked .at-access-thead+.at-access-person{border-radius:16px 16px 0 0}
+.hm-shell .is-stacked .at-access-thead+.at-access-person:last-child{border-radius:16px}
+.hm-shell .is-stacked .at-access-tr{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:6px 6px 10px 14px}
+.hm-shell .is-stacked .at-access-name{grid-row:1;grid-column:1}.hm-shell .is-stacked .at-access-acts{grid-row:1;grid-column:2}
+.hm-shell .is-stacked .at-access-td,.hm-shell .is-stacked .at-access-td.is-all{grid-column:1/-1;justify-content:space-between;gap:10px;padding-right:8px}
+.hm-shell .is-stacked .at-access-where,.hm-shell .is-stacked .at-access-td.is-all .at-access-where{position:static;width:auto;height:auto;clip-path:none;margin:0;font-size:.875rem;font-weight:400;color:var(--ah-ink);overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hm-shell .is-stacked .at-access-menu,.hm-shell .is-stacked .at-access-tr>:nth-child(2) .at-access-menu{right:0;left:auto}
+
 .hm-shell .at-access-th{display:flex;min-width:0}
 .hm-shell .at-access-name-hit{align-content:center}
 .hm-shell .at-access-status .hm-pill:not(.is-primary){background:var(--ah-group);color:var(--ah-ink)}
 .hm-shell.ah-shell[data-theme="dark"] .at-access-warn,.hm-shell.ah-shell[data-theme="dark"] .at-access-person.is-expired .at-access-name small{color:#ffb84d}
 .hm-shell.ah-shell[data-theme="dark"] .at-access-status.is-on .at-access-status-icon{background:#30d15840;color:#8ff0a8}
+.hm-shell .at-access-menu{max-height:420px;overflow-y:auto;overscroll-behavior:contain}
+.hm-shell .at-access-person.is-default .at-access-name small{font-style:italic}

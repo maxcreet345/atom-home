@@ -75,7 +75,7 @@ try {
     }
     check(`«Доступ» ${theme} ${w}: nothing wider than the screen`, !tab.overflow);
     check(`«Доступ» ${theme} ${w}: no raw word key on the tab`, !tab.raw.length, JSON.stringify(tab.raw));
-    if (theme === 'light' && w === 1070) check('«Доступ»: the login under a name only where it tells people apart (two «faur», a long name)', tab.logins.u_faur === 'faur' && tab.logins.u_faur2 === 'faur.ion' && tab.logins.u_long === 'alexg' && tab.logins.u_vasile === '', JSON.stringify(tab.logins));
+    if (theme === 'light' && w === 1070) check('«Доступ»: the login under a name only where it tells people apart (two «faur», a long name)', tab.logins.u_faur === 'faur' && tab.logins.u_faur2 === 'не настроен · faur.ion' && tab.logins.u_long === 'не настроен · alexg' && tab.logins.u_daniela === '', JSON.stringify(tab.logins));
     check(`«Доступ» ${theme} ${w}: the building's name ${w < 600 ? 'written beside each chip' : 'is the column head'}`, tab.where.every(v => v === (w < 600)), JSON.stringify(tab.where));
     if (theme === 'light' && w === 1070) {
       // a chip opens the roles with a line each; picking one writes it
@@ -84,6 +84,7 @@ try {
       check('a chip opens «Нет доступа» and the five roles, each with what it allows', opts.length === 6 && /Нет доступа/.test(opts[0]) && opts.slice(1).every(o => /Управляет|Только свет|Только смотрит/.test(o)), JSON.stringify(opts));
       await page.screenshot({ path: `${out}/admin-access-menu-light-1070.png` });
       await page.click('.at-access-menu [data-role="guest"]'); await page.waitForTimeout(400);
+      check('after picking, the focus is back on the chip', await page.evaluate(() => document.activeElement?.matches('.at-access-person[data-user="u_faur"] .at-access-chip[data-floor="office"]') ?? false));
       let saved = await page.evaluate(async () => (await window.atomPreview.store.load()).config.access);
       check('picking «Гость» for faur in the office writes it and keeps «Бухгалтерия»', saved.members.u_faur.buildings.office === 'guest' && saved.members.u_faur.buildings.contabilitate === 'staff' && !(await page.$('.at-access-menu')), JSON.stringify(saved.members.u_faur));
       // Escape closes a list without writing
@@ -271,7 +272,9 @@ try {
   // fill them, so the card and the switch-on question name them before anything changes
   { const { page, close } = await open('u_ararat', { admin: true, access: null, hash: '#setup?filter=access' });
     await page.waitForSelector('.at-access-person');
-    for (const role of ['staff', '']) { await page.click('.at-access-person[data-user="u_vasile"] .at-access-chip[data-floor="servis_i_shourum"]'); await page.waitForSelector('.at-access-menu'); await page.click(`.at-access-menu [data-role="${role}"]`); await page.waitForTimeout(350); }
+    const before = await page.evaluate(() => [...document.querySelectorAll('.at-access-person')].map(x => x.dataset.user + ':' + (x.querySelector('.at-access-td.is-all .at-access-chip')?.innerText ?? '') + ':' + x.classList.contains('is-default')));
+    check('off, nobody set: each row shows what «Включить» will give — «Все здания · Сотрудник», marked as not set', before.every(r => /:Сотрудник:true$/.test(r)), JSON.stringify(before));
+    await page.click('.at-access-person[data-user="u_vasile"] .at-access-chip[data-floor="*"]'); await page.waitForSelector('.at-access-menu'); await page.click('.at-access-menu [data-role=""]'); await page.waitForTimeout(350);
     const warn = await page.evaluate(() => document.querySelector('.at-access-status .at-access-warn')?.innerText ?? '');
     check('off, vasile cleared: the card says he stays without access after switching on', /vasile/.test(warn) && /После включения/.test(warn), warn);
     await page.click('[data-action="access-turn"]'); await page.waitForSelector('.at-setup-ask');
