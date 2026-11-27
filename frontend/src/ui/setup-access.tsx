@@ -70,6 +70,7 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
   const today = dayKey(houseDate());
   const people = (users ?? []).filter(u => !u.admin), admins = (users ?? []).filter(u => u.admin);
   const sameName = (u: AccessUser) => people.some(o => o !== u && o.name === u.name);
+  const who = (u: AccessUser) => sameName(u) && u.login ? `${u.name} (${u.login})` : u.name;
   const setMember = (uid: string, fn: (m: AccessMember) => void) => void edit(a => { const cur: AccessMember = structuredClone(a.members[uid] ?? {}); fn(cur); a.members = { ...a.members, [uid]: cur }; });
   /** What picking a role (or «Нет доступа») in a cell writes. */
   const put = (m: AccessMember, floor: string, role: string | undefined) => {
@@ -89,7 +90,7 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
     if (access.enabled) { ask({ text: t('access.disable.ask' as Key), yes: t('access.disable.yes' as Key), run: () => { void edit(a => ({ ...a, enabled: false })); } }); return; }
     if (!users) return;
     const fresh = people.filter(u => !access.members[u.id]).length;
-    ask({ text: fresh ? t('access.wizard.text' as Key, { n: fresh }) : t('access.wizard.ready' as Key), yes: t('access.wizard.yes' as Key), run: () => { void edit(a => starterAccess(config.access ? a : undefined, users)); } });
+    ask({ text: `${fresh ? t('access.wizard.text' as Key, { n: fresh }) : t('access.wizard.ready' as Key)}${nobody.length ? ' ' + t('access.nobody.after' as Key, { names: nobody.map(who).join(', ') }) : ''}`, yes: t('access.wizard.yes' as Key), run: () => { void edit(a => starterAccess(config.access ? a : undefined, users)); } });
   };
   // Escape closes an open list (and only it: the settings stay) and gives the focus back to its chip
   const escape = (e: KeyboardEvent) => { if (e.key !== 'Escape' || !menu) return; e.preventDefault(); e.stopPropagation(); const opener = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-opens="menu"]'); setMenu(null); opener?.focus(); };
@@ -101,7 +102,7 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
       <button type="button" className={`at-access-chip tone-${r ? r.mode : 'none'}`} data-opens="menu" data-floor={at.floor} aria-haspopup="menu" aria-expanded={open} aria-label={label} disabled={held}
         onClick={() => setMenu(open ? null : at)}><span>{r ? rn(role!) : t('access.noAccess' as Key)}</span><Icon name="chevronDown" size={14} /></button>
       {open && <div className="at-access-menu" role="menu" aria-label={label}>
-        {at.user === '*' && <p className="at-access-menu-title">{t('access.column.title' as Key, { building: floorName(at.floor) })}</p>}
+        {at.user === '*' && <p className="at-access-menu-title" aria-hidden="true">{t('access.column.title' as Key, { building: floorName(at.floor) })}</p>}
         {[undefined, ...roles.map(([id]) => id)].map(id => { const rr = id ? access.roles[id] : undefined, on = at.user !== '*' && id === role;
           return <button type="button" role="menuitemradio" aria-checked={on} className={`at-access-opt tone-${rr ? rr.mode : 'none'}`} data-role={id ?? ''}
             onClick={() => pick(at, id)} onKeyDown={e => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault(); const all = [...(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role=menuitemradio]') ?? [])], i = all.indexOf(e.currentTarget as HTMLElement); all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus(); }}>
@@ -110,19 +111,22 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
     </span>;
   };
   const cols = `minmax(150px,1.4fr) repeat(${Math.max(floors.length, 1)},minmax(112px,1fr)) auto`;
-  const nobody = access.enabled ? people.filter(u => { const m = access.members[u.id]; if (!m) return !(access.newUsers === 'default' && access.defaultBuilding && access.defaultRole); if (m.until && today > m.until) return true; return m.all ? !m.role : !Object.keys(m.buildings ?? {}).length; }) : [];
+  /** Who sees nothing: with the split on — now; with it off — after «Включить» (the starting point fills only people with no entry at all, so a
+   * person whose every cell was cleared, or whose date has passed, stays without access). */
+  const gives = (m: AccessMember) => !(m.until && today > m.until) && (m.all ? !!m.role && Object.hasOwn(access.roles, m.role) : Object.values(m.buildings ?? {}).some(r => Object.hasOwn(access.roles, r)));
+  const nobody = people.filter(u => { const m = access.members[u.id]; if (!m) return access.enabled && !(access.newUsers === 'default' && access.defaultBuilding && access.defaultRole); return !gives(m); });
 
   return <div className="at-setup-access" inert={lock} ref={root}>
     <div className={`hm-card at-access-status at-access-honest ${access.enabled ? 'is-on' : ''}`} data-access="enabled">
       <div className="at-access-status-head"><span className="at-access-status-icon"><Icon name="shield" size={22} /></span>
         <span className="at-access-status-text"><strong>{t(access.enabled ? 'access.status.on' as Key : 'access.status.off' as Key)}</strong><small>{t(access.enabled ? 'access.enabled.on' as Key : 'access.enabled.off' as Key)}</small></span>
         <button type="button" className={`hm-pill ${access.enabled ? '' : 'is-primary'}`} data-action="access-turn" aria-disabled={!access.enabled && !users || undefined} onClick={turn}>{t(access.enabled ? 'access.disable.yes' as Key : 'access.wizard.yes' as Key)}</button></div>
-      {nobody.length > 0 && <p className="at-access-warn" role="status">{t('access.nobody' as Key, { n: nobody.length, names: nobody.map(u => u.name).join(', ') })}</p>}
+      {users && nobody.length > 0 && <p className="at-access-warn" role="status">{t(access.enabled ? 'access.nobody' as Key : 'access.nobody.after' as Key, { n: nobody.length, names: nobody.map(who).join(', ') })}</p>}
       <p className="hm-muted at-access-small">{t('access.honest' as Key)} {t('access.kiosk' as Key)}</p>
     </div>
 
     <section className="hm-section" data-access="people"><div className="hm-section-head"><h2>{t('access.people.title' as Key)}</h2></div>
-      <p className="hm-muted at-access-hint">{floors.length ? t('access.people.hint' as Key) : t('access.noFloors' as Key)}</p>
+      <p className="hm-muted at-access-hint">{floors.length ? <>{t('access.people.hint' as Key)}<span className="at-access-hint-wide"> {t('access.people.hintColumn' as Key)}</span></> : t('access.noFloors' as Key)}</p>
       {!users && !usersFailed && <p className="hm-muted" role="status">{t('access.people.loading' as Key)}</p>}
       {usersFailed && <p className="at-field-err" role="alert">{t('access.people.fail' as Key)}</p>}
       {users && <div className="at-access-table" role="table" aria-label={t('access.people.title' as Key)} style={{ '--at-cols': cols } as Record<string, string>}>
@@ -137,11 +141,11 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
                 : floors.map(f => <span role="cell" className="at-access-td" data-floor={f.floor_id}><span className="at-access-where">{f.name}</span>{chip({ user: u.id, floor: f.floor_id }, cellRole(m, f.floor_id), t('access.roleIn' as Key, { building: f.name, name: u.name }))}</span>)}
               <span role="cell" className="at-access-acts">{onViewAs && <button type="button" className="hm-icon-btn" data-action="view-as" aria-label={`${t('access.viewAs' as Key)}: ${u.name}`} title={t('access.viewAs' as Key)} onClick={() => onViewAs(u)}><Icon name="eye" size={20} /></button>}</span>
             </div>
-            {open && <div className="at-access-more" data-more={u.id}>
+            {open && <div className="at-access-more" data-more={u.id} role="row"><div role="cell" className="at-access-more-in">
               <label className="at-check at-access-all"><Switch on={!!m?.all} label={`${t('access.allBuildings' as Key)}: ${u.name}`} onToggle={() => setMember(u.id, x => { if (x.all) { delete x.all; delete x.role; } else { x.all = true; x.role = x.role ?? Object.values(x.buildings ?? {})[0] ?? (access.roles.staff ? 'staff' : roles[0]?.[0]); } })} /><span>{t('access.allBuildings.long' as Key)}</span></label>
               <label className="at-field at-access-until"><span>{t('access.until' as Key)}</span><Field type="date" value={m?.until ?? ''} label={`${t('access.until' as Key)}: ${u.name}`} onCommit={v => setMember(u.id, x => { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) x.until = v; else delete x.until; })} /></label>
               {people.length > 1 && <label className="at-field at-access-copy"><span>{t('access.copyFrom' as Key)}</span><select aria-label={`${t('access.copyFrom' as Key)}: ${u.name}`} value="" onChange={e => { const from = (e.target as HTMLSelectElement).value; if (!from) return; void edit(a => { const src = a.members[from]; const next: AccessMember = src ? structuredClone(src) : {}; delete next.until; if (a.members[u.id]?.until) next.until = a.members[u.id].until; a.members = { ...a.members, [u.id]: next }; }); }}><option value="">—</option>{people.filter(o => o.id !== u.id).map(o => <option value={o.id}>{o.name}{sameName(o) && o.login ? ` (${o.login})` : ''}</option>)}</select></label>}
-            </div>}
+            </div></div>}
           </div>; })}
         {!people.length && <p className="hm-muted at-access-empty">{t('access.people.none' as Key)}</p>}
       </div>}
@@ -190,7 +194,7 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
     return <span className="at-access-cell-in" onKeyDown={escape}>
       <button type="button" className="at-access-colbtn" data-opens="menu" data-action="column" data-floor={floor} aria-haspopup="menu" aria-expanded={open} title={t('access.column.title' as Key, { building: name })} onClick={() => setMenu(open ? null : at)}><span>{name}</span><Icon name="chevronDown" size={14} /></button>
       {open && <div className="at-access-menu" role="menu" aria-label={t('access.column.title' as Key, { building: name })}>
-        <p className="at-access-menu-title">{t('access.column.title' as Key, { building: name })}</p>
+        <p className="at-access-menu-title" aria-hidden="true">{t('access.column.title' as Key, { building: name })}</p>
         {[undefined, ...roles.map(([id]) => id)].map(id => { const rr = id ? access.roles[id] : undefined;
           return <button type="button" role="menuitemradio" aria-checked={false} className={`at-access-opt tone-${rr ? rr.mode : 'none'}`} data-role={id ?? ''} onClick={() => pick(at, id)}><i aria-hidden="true" /><span><strong>{id ? rn(id) : t('access.noAccess' as Key)}</strong><small>{rr ? roleLine(rr, t) : t('access.noAccess.line' as Key)}</small></span></button>; })}
       </div>}

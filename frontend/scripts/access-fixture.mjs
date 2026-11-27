@@ -27,10 +27,13 @@ export function accessHouse() {
 }
 /** Home Assistant's users as `config/auth/list` answers (a system user and an owner among them). */
 export const USERS = [
-  { id: 'u_ararat', name: 'ararat', is_owner: true, is_active: true, system_generated: false, local_only: false, group_ids: ['system-admin'] },
-  { id: 'u_faur', name: 'faur', is_owner: false, is_active: true, system_generated: false, local_only: false, group_ids: ['system-users'] },
-  { id: 'u_daniela', name: 'daniela', is_owner: false, is_active: true, system_generated: false, local_only: false, group_ids: ['system-users'] },
-  { id: 'u_vasile', name: 'vasile', is_owner: false, is_active: true, system_generated: false, local_only: false, group_ids: ['system-users'] },
+  { id: 'u_ararat', name: 'ararat', username: 'ararat', is_owner: true, is_active: true, system_generated: false, local_only: false, group_ids: ['system-admin'] },
+  { id: 'u_faur', name: 'faur', username: 'faur', is_owner: false, is_active: true, system_generated: false, local_only: false, group_ids: ['system-users'] },
+  { id: 'u_daniela', name: 'daniela', username: 'daniela', is_owner: false, is_active: true, system_generated: false, local_only: false, group_ids: ['system-users'] },
+  { id: 'u_vasile', name: 'vasile', username: 'vasile', is_owner: false, is_active: true, system_generated: false, local_only: false, group_ids: ['system-users'] },
+  // a second «faur» (as the house has two «Ararat Melconean») and a long name: the login under the name tells them apart; neither has an entry
+  { id: 'u_faur2', name: 'faur', username: 'faur.ion', is_owner: false, is_active: true, system_generated: false, local_only: false, group_ids: ['system-users'] },
+  { id: 'u_long', name: 'Alexandru Constantin Guzun-Odagiu', username: 'alexg', is_owner: false, is_active: true, system_generated: false, local_only: false, group_ids: ['system-users'] },
   { id: 'u_super', name: 'Supervisor', is_owner: false, is_active: true, system_generated: true, local_only: false, group_ids: ['system-admin'] },
 ];
 /** faur — «Сотрудник» of «Бухгалтерия»; daniela — «Планшет» in the main building and «Гость» (only looks) in the office; vasile — nothing. */
@@ -41,4 +44,4 @@ export const ACCESS = { enabled: true, newUsers: 'none', roles: {
   tablet: { name: '', sections: ['lights', 'climate'], modules: ['clock', 'climate'], mode: 'lights' },
   guest: { name: '', sections: ['lights'], modules: [], mode: 'view' },
 }, members: { u_faur: { buildings: { contabilitate: 'staff' } }, u_daniela: { buildings: { servis_i_shourum: 'tablet', office: 'guest' } } }, profiles: {} };
-export const config = (theme = 'light', access = ACCESS) => ({ schemaVersion: 1, home: { name: 'Atom', language: 'ru', theme }, rooms: {}, devices: {}, entities: {}, buttons: [], sections: {}, modules: {}, alarms: [], ...(access ? { access } : {}) });
+export const config = (theme = 'light', access = ACCESS, language = 'ru') => ({ schemaVersion: 1, home: { name: 'Atom', language, theme }, rooms: {}, devices: {}, entities: {}, buttons: [], sections: {}, modules: {}, alarms: [], ...(access ? { access } : {}) });
