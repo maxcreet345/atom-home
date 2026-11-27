@@ -61,15 +61,44 @@ try {
     }
     await go(page, '#setup?filter=access'); await page.waitForSelector('.at-setup-access');
     await page.waitForFunction(() => document.querySelectorAll('.at-access-person').length > 0, null, { timeout: 4000 }).catch(() => undefined);
-    const tab = await page.evaluate(() => ({ honest: !!document.querySelector('.at-access-honest'), floors: [...document.querySelectorAll('.at-access-building')].map(x => x.dataset.floor), people: [...document.querySelectorAll('.at-access-person')].map(x => x.dataset.user), adminGrants: !!document.querySelector('.at-access-person[data-user="u_ararat"] .at-access-grants'), roles: document.querySelectorAll('.at-access-role').length, overflow: document.documentElement.scrollWidth > innerWidth + 1 || [...document.querySelectorAll('.at-setup-access *')].some(e => e.getBoundingClientRect().right > innerWidth + 1) }));
+    const tab = await page.evaluate(() => ({ honest: !!document.querySelector('.at-access-honest'), floors: [...document.querySelectorAll('.at-access-building')].map(x => x.dataset.floor), people: [...document.querySelectorAll('.at-access-person')].map(x => x.dataset.user), admins: [...document.querySelectorAll('.at-access-admins [data-user]')].map(x => x.dataset.user), chips: document.querySelectorAll('.at-access-person[data-user="u_daniela"] .at-access-chip').length, faurChips: [...document.querySelectorAll('.at-access-person[data-user="u_faur"] .at-access-chip')].map(x => x.className.match(/tone-(\w+)/)?.[1] + ':' + x.dataset.floor).join(' '), where: [...document.querySelectorAll('.at-access-person[data-user="u_daniela"] .at-access-where')].map(x => x.getBoundingClientRect().width > 2), status: !!document.querySelector('[data-access="enabled"] [data-action="access-turn"]'), heads: [...document.querySelectorAll('.at-access-colbtn span')].map(x => [x.scrollWidth, x.clientWidth, x.closest('.at-access-th').clientWidth, x.closest('.at-access-cell-in').clientWidth]), roles: document.querySelectorAll('.at-access-role').length, overflow: document.documentElement.scrollWidth > innerWidth + 1 || [...document.querySelectorAll('.at-setup-access *')].some(e => e.getBoundingClientRect().right > innerWidth + 1) }));
     if (theme === 'light' && w === 1070) {
       check('«Доступ»: the honest note is there', tab.honest);
       check('«Доступ»: the three buildings and «Без здания» for the yard', JSON.stringify(tab.floors) === JSON.stringify(['servis_i_shourum', 'contabilitate', 'office', '_none']), JSON.stringify(tab.floors));
-      check('«Доступ»: the people of Home Assistant without the system user', JSON.stringify(tab.people) === JSON.stringify(['u_ararat', 'daniela', 'faur', 'vasile'].map(n => n.startsWith('u_') ? n : `u_${n}`)), JSON.stringify(tab.people));
-      check('«Доступ»: an administrator gets no role to choose («Администратор — видит всё»)', !tab.adminGrants);
+      check('«Доступ»: the people of Home Assistant without the system user', JSON.stringify(tab.people) === JSON.stringify(['u_daniela', 'u_faur', 'u_vasile']), JSON.stringify(tab.people));
+      check('«Доступ»: the administrator is one line «Администраторы видят всё», not a row to fill', JSON.stringify(tab.admins) === JSON.stringify(['u_ararat']), JSON.stringify(tab.admins));
+      check('«Доступ»: a chip per building in a person\'s row', tab.chips === 3, String(tab.chips));
+      check('«Доступ»: faur\'s row — «Сотрудник» (green) in «Бухгалтерия», no access elsewhere', tab.faurChips === 'none:servis_i_shourum full:contabilitate none:office', tab.faurChips);
+      check('«Доступ»: the status card has the on/off button', tab.status);
+      check('«Доступ»: the buildings\' names in the column heads are not cut', tab.heads.length === 3 && tab.heads.every(([s, c]) => s <= c + 1), JSON.stringify(tab.heads));
       check('«Доступ»: the five ready roles', tab.roles === 5, String(tab.roles));
     }
     check(`«Доступ» ${theme} ${w}: nothing wider than the screen`, !tab.overflow);
+    check(`«Доступ» ${theme} ${w}: the building's name ${w < 600 ? 'written beside each chip' : 'is the column head'}`, tab.where.every(v => v === (w < 600)), JSON.stringify(tab.where));
+    if (theme === 'light' && w === 1070) {
+      // a chip opens the roles with a line each; picking one writes it
+      await page.click('.at-access-person[data-user="u_faur"] .at-access-chip[data-floor="office"]'); await page.waitForSelector('.at-access-menu');
+      const opts = await page.evaluate(() => [...document.querySelectorAll('.at-access-menu [role=menuitemradio]')].map(x => x.innerText.replace(/\s+/g, ' ').trim()));
+      check('a chip opens «Нет доступа» and the five roles, each with what it allows', opts.length === 6 && /Нет доступа/.test(opts[0]) && opts.slice(1).every(o => /Управляет|Только свет|Только смотрит/.test(o)), JSON.stringify(opts));
+      await page.screenshot({ path: `${out}/admin-access-menu-light-1070.png` });
+      await page.click('.at-access-menu [data-role="guest"]'); await page.waitForTimeout(400);
+      let saved = await page.evaluate(async () => (await window.atomPreview.store.load()).config.access);
+      check('picking «Гость» for faur in the office writes it and keeps «Бухгалтерия»', saved.members.u_faur.buildings.office === 'guest' && saved.members.u_faur.buildings.contabilitate === 'staff' && !(await page.$('.at-access-menu')), JSON.stringify(saved.members.u_faur));
+      // Escape closes a list without writing
+      await page.click('.at-access-person[data-user="u_vasile"] .at-access-chip[data-floor="office"]'); await page.waitForSelector('.at-access-menu'); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+      check('Escape closes the list', !(await page.$('.at-access-menu')));
+      // a column's head gives one role to everybody in that building, after a question
+      await page.click('[data-action="column"][data-floor="servis_i_shourum"]'); await page.waitForSelector('.at-access-menu'); await page.click('.at-access-menu [data-role="staff"]');
+      await page.waitForSelector('.at-setup-ask'); await page.click('.at-setup-ask [data-answer="yes"]'); await page.waitForTimeout(400);
+      saved = await page.evaluate(async () => (await window.atomPreview.store.load()).config.access);
+      check('«Всем в здании»: «Сотрудник» in the main building for all three', ['u_faur', 'u_daniela', 'u_vasile'].every(u => saved.members[u]?.buildings?.servis_i_shourum === 'staff') && saved.members.u_faur.buildings.contabilitate === 'staff', JSON.stringify(saved.members));
+      // the name opens «Все здания», the end date and «Скопировать доступ с»
+      await page.click('.at-access-person[data-user="u_vasile"] [data-action="person-more"]'); await page.waitForSelector('[data-more="u_vasile"]');
+      await page.selectOption('[data-more="u_vasile"] .at-access-copy select', 'u_daniela'); await page.waitForTimeout(400);
+      saved = await page.evaluate(async () => (await window.atomPreview.store.load()).config.access);
+      check('«Скопировать доступ с daniela» gives vasile her buildings', JSON.stringify(saved.members.u_vasile.buildings) === JSON.stringify(saved.members.u_daniela.buildings), JSON.stringify(saved.members.u_vasile));
+      await page.screenshot({ path: `${out}/admin-access-more-light-1070.png` });
+    }
     await page.screenshot({ path: `${out}/admin-access-${theme}-${w}.png`, fullPage: false });
     await page.evaluate(() => document.querySelector('.at-access-person[data-user="u_faur"]')?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(150);
     await page.screenshot({ path: `${out}/admin-access-people-${theme}-${w}.png` });
@@ -210,7 +239,7 @@ try {
     await close(); }
   // 7. switching it on from «Доступ»: the starting point gives everybody «Сотрудник» everywhere — nobody loses the panel
   { const { page, close } = await open('u_ararat', { admin: true, access: null, hash: '#setup?filter=access' });
-    await page.waitForSelector('.at-access-person'); await page.click('[data-access="enabled"] [role=switch]'); await page.waitForSelector('.at-setup-ask'); await page.click('.at-setup-ask [data-answer="yes"]'); await page.waitForTimeout(500);
+    await page.waitForSelector('.at-access-person'); await page.click('[data-action="access-turn"]'); await page.waitForSelector('.at-setup-ask'); await page.click('.at-setup-ask [data-answer="yes"]'); await page.waitForTimeout(500);
     const saved = await page.evaluate(async () => (await window.atomPreview.store.load()).config.access);
     check('switch-on: enabled, every non-administrator «Сотрудник» in every building, the administrator not named', saved?.enabled === true && ['u_faur', 'u_daniela', 'u_vasile'].every(u => saved.members[u]?.all === true && saved.members[u]?.role === 'staff') && !saved.members.u_ararat && !saved.members.u_super, JSON.stringify(saved?.members));
     await page.screenshot({ path: `${out}/admin-switched-on-light-1070.png` });

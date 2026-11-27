@@ -1161,12 +1161,78 @@
 .hm-shell .at-access-role-body{display:grid;gap:12px;padding:4px 14px 14px}
 .hm-shell .at-access-checks{display:flex;flex-wrap:wrap;gap:6px 14px;border:0;padding:0;margin:0}.hm-shell .at-access-checks legend{font-size:.8125rem;color:var(--ah-muted);margin-bottom:6px;padding:0}
 .hm-shell .at-check{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:.9375rem;color:var(--ah-ink);cursor:pointer}.hm-shell .at-check input[type=checkbox]{width:20px;height:20px;accent-color:var(--ah-accent-ink);margin:0}
-.hm-shell .at-access-person{display:grid;gap:10px;padding:12px 14px;align-items:stretch}
-.hm-shell .at-access-who{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.hm-shell .at-access-who .hm-row-text{min-width:0}
-.hm-shell .at-access-grants{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;align-items:end}
-.hm-shell .at-access-grants .at-access-all{grid-column:1/-1}
 .hm-shell .at-access-tablet{flex-wrap:wrap}
 .hm-shell .at-access-whosees{grid-column:1/-1}
 /* a panel with its own controls standing for what this screen may not command (runtime/actions.ts readOnlyClass, docs/ACCESS.md): the readings
    stay, the buttons, switches and fields are not drawn — only what opens the panel */
 .hm-shell .is-readonly :is(button,[role=switch],input,select,textarea):not([class*="-open"]):not([class*="-hit"]):not([data-keep]){display:none!important}
+/* «Доступ» for the person setting it up (1.44.0): the status card, the table of people × buildings, the role list under a chip, the folds */
+.hm-shell .at-access-status{display:grid;gap:10px;padding:14px 16px}
+.hm-shell .at-access-status-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hm-shell .at-access-status-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--ah-line);color:var(--ah-muted);flex:none}
+.hm-shell .at-access-status.is-on .at-access-status-icon{background:#30d15826;color:#1d7a35}
+.hm-shell .at-access-status-text{display:grid;gap:2px;flex:1 1 220px;min-width:0}.hm-shell .at-access-status-text strong{font-size:1rem}.hm-shell .at-access-status-text small{font-size:.875rem;color:var(--ah-muted)}
+.hm-shell .at-access-status .hm-pill{min-height:44px;padding:0 18px;flex:none}
+.hm-shell .at-access-small{font-size:.8125rem;line-height:1.4;margin:0}
+.hm-shell .at-access-table{position:relative;z-index:1;container-type:inline-size;display:grid;gap:1px;border-radius:16px;background:var(--ah-line)}
+.hm-shell .at-access-tr{display:grid;grid-template-columns:var(--at-cols);gap:8px;align-items:center;min-height:56px;padding:4px 8px 4px 12px}
+.hm-shell .at-access-thead{min-height:44px;background:var(--ah-tile);border-radius:16px 16px 0 0;font-size:.8125rem;font-weight:600;color:var(--ah-muted)}
+.hm-shell .at-access-person{background:var(--ah-group)}.hm-shell .at-access-person:last-child{border-radius:0 0 16px 16px}
+.hm-shell .at-access-person.is-expired .at-access-name small{color:var(--ah-orange-ink,#a35200)}
+.hm-shell .at-access-name{min-width:0}
+.hm-shell .at-access-name-hit{display:grid;gap:2px;width:100%;min-height:44px;padding:4px 0;border:0;background:none;color:var(--ah-ink);font:inherit;text-align:left;cursor:pointer;border-radius:8px}
+.hm-shell .at-access-name-hit strong{font-size:.9375rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm-shell .at-access-name-hit small{font-size:.75rem;color:var(--ah-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-shell .at-access-td{display:flex;align-items:center;min-width:0}
+.hm-shell .at-access-td.is-all{grid-column:2 / span var(--at-span,1)}
+.hm-shell .at-access-where{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.hm-shell .at-access-td.is-all .at-access-where{position:static;width:auto;height:auto;clip-path:none;margin-right:8px;font-size:.8125rem;font-weight:600;color:var(--ah-muted)}
+.hm-shell .at-access-cell-in{position:relative;display:inline-flex;max-width:100%;min-width:0}
+.hm-shell .at-access-chip{display:inline-flex;align-items:center;gap:4px;min-height:40px;max-width:100%;padding:0 10px 0 12px;border:0;border-radius:999px;font:inherit;font-size:.875rem;font-weight:600;white-space:nowrap;cursor:pointer}
+.hm-shell .at-access-chip>span{overflow:hidden;text-overflow:ellipsis}.hm-shell .at-access-chip svg{flex:none;opacity:.7}
+.hm-shell .at-access-chip::after{content:"";position:absolute;inset:-2px 0}/* a 44-pixel target around a 40-pixel chip */
+.hm-shell .tone-full{--at-tone:#30d158;--at-tone-bg:#30d15829;--at-tone-ink:#16692c}
+.hm-shell .tone-lights{--at-tone:#0a84ff;--at-tone-bg:#0a84ff22;--at-tone-ink:#0b55ad}
+.hm-shell .tone-view{--at-tone:#ff9f0a;--at-tone-bg:#ff9f0a2b;--at-tone-ink:#7f3b05}
+.hm-shell .tone-none{--at-tone:transparent;--at-tone-bg:transparent;--at-tone-ink:var(--ah-muted)}
+.hm-shell.ah-shell[data-theme="dark"] :is(.tone-full,.tone-lights,.tone-view){--at-tone-ink:#fff}
+.hm-shell.ah-shell[data-theme="dark"] .tone-full{--at-tone-bg:#30d15840;--at-tone-ink:#8ff0a8}.hm-shell.ah-shell[data-theme="dark"] .tone-lights{--at-tone-bg:#0a84ff40;--at-tone-ink:#a9d1ff}.hm-shell.ah-shell[data-theme="dark"] .tone-view{--at-tone-bg:#ff9f0a40;--at-tone-ink:#ffcf8a}
+.hm-shell .at-access-chip{background:var(--at-tone-bg);color:var(--at-tone-ink)}
+.hm-shell .at-access-chip.tone-none{box-shadow:inset 0 0 0 1.5px var(--ah-line);background:none;font-weight:500}
+.hm-shell .at-access-chip[aria-expanded="true"]{box-shadow:0 0 0 2px var(--ah-accent)}
+.hm-shell .at-access-colbtn{display:inline-flex;align-items:center;gap:4px;min-height:44px;max-width:100%;padding:0 6px 0 0;border:0;border-radius:8px;background:none;color:inherit;font:inherit;cursor:pointer}.hm-shell .at-access-colbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-shell .at-access-colbtn:hover{color:var(--ah-ink)}
+.hm-shell .at-access-menu{position:absolute;top:calc(100% + 4px);right:0;z-index:30;display:grid;gap:2px;width:300px;max-width:calc(100cqi - 16px);padding:6px;border-radius:14px;background:var(--ah-sheet);color:var(--ah-ink);box-shadow:0 10px 30px #0003,0 0 0 1px var(--ah-line)}
+.hm-shell .at-access-tr>:nth-child(2) .at-access-menu{right:auto;left:0}
+.hm-shell .at-access-menu-title{margin:4px 8px 4px;font-size:.75rem;font-weight:600;color:var(--ah-muted)}
+.hm-shell .at-access-opt{display:grid;grid-template-columns:12px 1fr auto;gap:10px;align-items:center;min-height:48px;padding:6px 10px;border:0;border-radius:10px;background:none;color:var(--ah-ink);font:inherit;text-align:left;cursor:pointer}
+.hm-shell .at-access-opt:hover,.hm-shell .at-access-opt:focus-visible{background:var(--ah-line)}.hm-shell .at-access-opt[aria-checked="true"]{background:var(--at-tone-bg)}
+.hm-shell .at-access-opt>span{display:grid;gap:1px;min-width:0}.hm-shell .at-access-opt strong{font-size:.9375rem}.hm-shell .at-access-opt small{font-size:.75rem;color:var(--ah-muted);line-height:1.3}
+.hm-shell :is(.at-access-opt,.at-access-legend span,.at-access-role-head)>i{width:12px;height:12px;border-radius:50%;background:var(--at-tone);flex:none}
+.hm-shell :is(.at-access-opt,.at-access-legend span).tone-none>i{background:none;box-shadow:inset 0 0 0 1.5px var(--ah-muted)}
+.hm-shell .at-access-acts{display:flex;justify-content:flex-end}.hm-shell .at-access-acts .hm-icon-btn{width:44px;height:44px;background:none;color:var(--ah-muted)}.hm-shell .at-access-acts .hm-icon-btn:hover{color:var(--ah-ink);background:var(--ah-line)}
+.hm-shell .at-access-more{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:end;padding:4px 14px 14px;border-top:1px solid var(--ah-line)}.hm-shell .at-access-more .at-field{min-width:180px}
+.hm-shell .at-access-empty{padding:14px 16px;background:var(--ah-group);border-radius:0 0 16px 16px}
+.hm-shell .at-access-admins{font-size:.8125rem;margin:10px 2px 0}
+.hm-shell .at-access-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 2px 0;font-size:.75rem;color:var(--ah-muted)}.hm-shell .at-access-legend span{display:inline-flex;align-items:center;gap:6px}
+.hm-shell .at-access-free{margin:8px 2px 0}
+.hm-shell .at-access-newusers{margin-top:14px}.hm-shell .at-access-newusers .at-setting-row>span:first-child{display:grid;gap:2px}.hm-shell .at-access-newusers small{font-size:.75rem}
+.hm-shell .at-access-extras{display:grid;gap:8px}
+.hm-shell .at-access-fold>summary>span{display:grid;gap:2px;padding:8px 0;min-width:0}.hm-shell .at-access-fold>summary small{font-size:.75rem;font-weight:400}
+.hm-shell .at-access-fold-body{display:grid;gap:8px;padding:12px}
+.hm-shell .at-access-role{background:var(--ah-tile)}.hm-shell .at-access-role-head{display:flex;align-items:center;gap:10px;padding:8px 0;min-width:0}.hm-shell .at-access-role-head>span{display:grid;gap:2px;min-width:0}.hm-shell .at-access-role-head small{font-size:.75rem;font-weight:400}
+.hm-shell .at-access-building .hm-badge{white-space:nowrap;flex:none}
+@container (max-width:600px){
+  .hm-shell .at-access-thead{display:none}
+  .hm-shell .at-access-person:first-of-type{border-radius:16px 16px 0 0}
+  .hm-shell .at-access-person:only-of-type{border-radius:16px}
+  .hm-shell .at-access-tr{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:6px 6px 10px 14px}
+  .hm-shell .at-access-name{grid-row:1;grid-column:1}.hm-shell .at-access-acts{grid-row:1;grid-column:2}
+  .hm-shell .at-access-td,.hm-shell .at-access-td.is-all{grid-column:1/-1;justify-content:space-between;gap:10px;padding-right:8px}
+  .hm-shell .at-access-where,.hm-shell .at-access-td.is-all .at-access-where{position:static;width:auto;height:auto;clip-path:none;margin:0;font-size:.875rem;font-weight:400;color:var(--ah-ink);overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .hm-shell .at-access-menu,.hm-shell .at-access-tr>:nth-child(2) .at-access-menu{right:0;left:auto}
+}
+.hm-shell .at-access-th{display:flex;min-width:0}
+.hm-shell .at-access-name-hit{align-content:center}
+.hm-shell .at-access-status .hm-pill:not(.is-primary){background:var(--ah-group);color:var(--ah-ink)}
+.hm-shell.ah-shell[data-theme="dark"] .at-access-warn,.hm-shell.ah-shell[data-theme="dark"] .at-access-person.is-expired .at-access-name small{color:#ffb84d}
+.hm-shell.ah-shell[data-theme="dark"] .at-access-status.is-on .at-access-status-icon{background:#30d15840;color:#8ff0a8}

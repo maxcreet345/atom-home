@@ -289,14 +289,14 @@ export function mergeAlarms(house: readonly Alarm[], visible: readonly Alarm[], 
 }
 
 /** A user of Home Assistant as «Acces» lists them (`config/auth/list`, administrators only; system users are left out). */
-export interface AccessUser { id: string; name: string; admin: boolean; active: boolean; localOnly: boolean }
+export interface AccessUser { id: string; name: string; admin: boolean; active: boolean; localOnly: boolean; login?: string }
 export function accessUsers(raw: unknown): AccessUser[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((u): u is Record<string, unknown> => plain(u) && typeof u.id === 'string' && u.system_generated !== true).map(u => ({
     id: String(u.id), name: typeof u.name === 'string' && u.name.trim() ? u.name.trim() : typeof u.username === 'string' ? u.username : String(u.id),
     // `is_admin` where Home Assistant gives it; the owner and the «system-admin» group are administrators too (components/config/auth.py)
     admin: u.is_admin === true || u.is_owner === true || (Array.isArray(u.group_ids) && u.group_ids.includes('system-admin')),
-    active: u.is_active !== false, localOnly: u.local_only === true,
+    active: u.is_active !== false, localOnly: u.local_only === true, ...(typeof u.username === 'string' && u.username ? { login: u.username } : {}),
   })).sort((a, b) => Number(b.admin) - Number(a.admin) || a.name.localeCompare(b.name));
 }
 /** The starting point the switch-on offers: every present person who is not an administrator gets «Сотрудник» in every building, so nobody

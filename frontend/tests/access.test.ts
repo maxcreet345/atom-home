@@ -233,3 +233,12 @@ test('a button aimed wider than its entities, or at several in one string, is he
   assert.ok(switchChoices(all, reg.floors, reg.areas).includes(NO_BUILDING), 'the yard has no floor: «Без здания» is a choice');
   assert.ok(!switchChoices(all, reg.floors, reg.areas.filter(x => x.floor_id)).includes(NO_BUILDING), 'every area has a floor: no empty choice');
 });
+
+test('«Доступ» shows the login under a name: two people of the same name stay apart (1.44.0)', () => {
+  const users = accessUsers([
+    { id: 'a', name: 'Ararat Melconean', username: 'ararat', is_owner: true, system_generated: false, group_ids: ['system-admin'] },
+    { id: 'b', name: 'Ararat Melconean', username: 'araratnoo', system_generated: false, group_ids: ['system-users'] },
+    { id: 'c', name: 'Tableta', system_generated: false, group_ids: ['system-users'] },
+  ]);
+  assert.deepEqual(users.map(u => [u.id, u.login ?? null, u.admin]), [['a', 'ararat', true], ['b', 'araratnoo', false], ['c', null, false]]);
+});
