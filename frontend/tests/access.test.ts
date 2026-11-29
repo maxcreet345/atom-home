@@ -234,7 +234,7 @@ test('a button aimed wider than its entities, or at several in one string, is he
   assert.ok(!switchChoices(all, reg.floors, reg.areas.filter(x => x.floor_id)).includes(NO_BUILDING), 'every area has a floor: no empty choice');
 });
 
-test('«Доступ» shows the login under a name: two people of the same name stay apart (1.44.0)', () => {
+test('«Доступ» shows the login under a name: two people of the same name stay apart (1.45.0)', () => {
   const users = accessUsers([
     { id: 'a', name: 'Ararat Melconean', username: 'ararat', is_owner: true, system_generated: false, group_ids: ['system-admin'] },
     { id: 'b', name: 'Ararat Melconean', username: 'araratnoo', system_generated: false, group_ids: ['system-users'] },
@@ -243,7 +243,7 @@ test('«Доступ» shows the login under a name: two people of the same name
   assert.deepEqual(users.map(u => [u.id, u.login ?? null, u.admin]), [['a', 'ararat', true], ['b', 'araratnoo', false], ['c', null, false]]);
 });
 
-test('«Все здания» keeps no hidden buildings: «Нет доступа» on it, or its role deleted, leaves nothing behind (1.44.0)', () => {
+test('«Все здания» keeps no hidden buildings: «Нет доступа» on it, or its role deleted, leaves nothing behind (1.45.0)', () => {
   const floors = ['servis_i_shourum', 'contabilitate', 'office'];
   const m = putRole({ buildings: { office: 'staff' } }, ALL_BUILDINGS, 'guest', floors);
   assert.deepEqual(m, { all: true, role: 'guest' }, 'turning «Все здания» on drops the old list');
@@ -255,7 +255,7 @@ test('«Все здания» keeps no hidden buildings: «Нет доступа
   assert.deepEqual(putRole({}, 'office', 'guest', floors), { buildings: { office: 'guest' } });
 });
 
-test('an edit starts from what the person would get: the starting point when off, «Новые пользователи видят» when on (1.44.0)', () => {
+test('an edit starts from what the person would get: the starting point when off, «Новые пользователи видят» when on (1.45.0)', () => {
   assert.deepEqual(effectiveMember(access({ enabled: false }), 'nobody'), { all: true, role: 'staff' });
   assert.deepEqual(effectiveMember(access({ enabled: true }), 'nobody'), {});
   assert.deepEqual(effectiveMember(access({ enabled: true, newUsers: 'default', defaultBuilding: 'office', defaultRole: 'guest' }), 'nobody'), { buildings: { office: 'guest' } });

@@ -2,7 +2,7 @@
  * floors and areas, read only; the roles, the people (Home Assistant's users) and the named screens are the owner's. Everything is written
  * into `config.access` through the same save as the rest of the settings (config/set, administrators only).
  *
- * The tab is built for the person setting it up (1.44.0): one line saying whether the split is on, then a table — a person per row, a
+ * The tab is built for the person setting it up (1.45.0): one line saying whether the split is on, then a table — a person per row, a
  * building per column, a coloured chip of the role in each cell; a chip opens a short list of roles, each with one line of what it allows.
  * Roles, buildings, screens and the policy for new people are folded below: the everyday work never reaches them. */
 import { useEffect, useRef, useState } from 'preact/hooks';

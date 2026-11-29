@@ -1166,7 +1166,7 @@
 /* a panel with its own controls standing for what this screen may not command (runtime/actions.ts readOnlyClass, docs/ACCESS.md): the readings
    stay, the buttons, switches and fields are not drawn — only what opens the panel */
 .hm-shell .is-readonly :is(button,[role=switch],input,select,textarea):not([class*="-open"]):not([class*="-hit"]):not([data-keep]){display:none!important}
-/* «Доступ» for the person setting it up (1.44.0): the status card, the table of people × buildings, the role list under a chip, the folds */
+/* «Доступ» for the person setting it up (1.45.0): the status card, the table of people × buildings, the role list under a chip, the folds */
 .hm-shell .at-access-status{display:grid;gap:10px;padding:14px 16px}
 .hm-shell .at-access-status-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .hm-shell .at-access-status-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--ah-line);color:var(--ah-muted);flex:none}
