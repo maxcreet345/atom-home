@@ -1250,3 +1250,24 @@
 .hm-shell.ah-shell[data-theme="dark"] .at-access-status.is-on .at-access-status-icon{background:#30d15840;color:#8ff0a8}
 .hm-shell .at-access-menu{max-height:420px;overflow-y:auto;overscroll-behavior:contain}
 .hm-shell .at-access-person.is-default .at-access-name small{font-style:italic}
+/* MOCK 30.11.2026 — the street's sheet (ui/weather-sheet.tsx): the shade's temperature large, the sky's word, four readings, the sensors */
+.hm-shell .at-street .at-boiler-tile{background:var(--ah-group);border:0;padding:12px 14px;border-radius:18px}
+.hm-shell .at-street-hero{display:grid;gap:6px;padding:18px 20px;border-radius:18px;background:var(--ah-group)}
+.hm-shell .at-street-now{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:16px;align-items:end}
+.hm-shell .at-street-now b{grid-row:1/3;font-size:4.25rem;line-height:.95;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.hm-shell .at-street-now b i{font-style:normal;font-weight:400;opacity:.55}
+.hm-shell .at-street-now span{font-size:1.25rem;font-weight:600}
+.hm-shell .at-street-now small{font-size:.8125rem;color:var(--ah-muted,var(--hm-muted))}
+.hm-shell .at-street-warn{margin:0;font-size:.8125rem;color:#8a4006}
+.hm-shell .at-street-grid .at-boiler-tile{align-content:start}
+.hm-shell .at-street-grid .at-boiler-tile.is-down>span{color:#8a4006}
+.hm-shell.ah-shell[data-theme="dark"] .at-street-grid .at-boiler-tile.is-down>span,.hm-shell.ah-shell[data-theme="dark"] .at-street-warn{color:#ffc266}
+.hm-shell .at-street-unit{font-style:normal;font-size:.8125rem;font-weight:500;color:var(--ah-muted,var(--hm-muted))}
+.hm-shell .at-street-arrow{font-weight:700}
+.hm-shell .at-street-sensors{gap:2px}.hm-shell .at-street-sensors .ah-row{padding:6px 0;min-height:52px;background:transparent}
+.hm-shell .at-street-sensors h3{margin:0 0 2px}
+.hm-shell .at-street-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+.hm-shell .at-street-row.is-off{opacity:.6}
+.hm-shell .at-street-val{font-size:1.125rem;font-weight:650;font-variant-numeric:tabular-nums}
+.hm-shell .at-street-note{margin:0 4px;font-size:.75rem;color:var(--ah-muted,var(--hm-muted))}
+.is-narrow .at-street-now b{font-size:3.5rem}

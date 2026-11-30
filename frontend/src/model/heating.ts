@@ -1,5 +1,6 @@
 import type { Registry, StateRow } from './registry.ts';
 import { unavailable } from './registry.ts';
+import { street } from './street.ts';
 import { houseToday } from '../runtime/zone.ts';
 import { readHeatingLayout, type HeatLayout } from './heating-layout.ts';
 /** The house's heating as the owner built it (book/04-automations/HEATING.md, 04.11.2026):
@@ -128,7 +129,7 @@ export function readHeating(reg: Registry, now = Date.now(), layout?: HeatLayout
     rooms,
     boiler: { online: busOn && B('flow_temp') !== null, flame: !busOn ? null : flame === 'on' ? true : flame === 'off' ? false : null, flow: B2('flow_temp'), flowTarget: B2('flow_temp_target'), ret: B2('return_temp'),
       dhw: B2('dhw_temp'), dhwTarget: (x => x === null || x <= 0 ? null : x)(B2('dhw_temp_target')) /* the bus says 0 when the boiler has no target for hot water: not a target */, name: boilerName(reg), pressure, pressureLow: pressure !== null && (pLow ?? pressure < 1), pressureHigh: pressure !== null && (pHigh ?? pressure > 2.5), relay: relay === 'on' ? true : relay === 'off' ? false : null, state: s('sensor.kitchen_boiler_state_code')?.state ?? null },
-    outdoor: { temp: weather && typeof S[weather].attributes.temperature === 'number' ? S[weather].attributes.temperature as number : null, state: weather ? S[weather].state : null },
+    outdoor: { temp: street(reg).temp /* MOCK 30.11: the street sensor in the shade, the forecast when it is silent */, state: weather ? S[weather].state : null },
     parts: ALL_PARTS, ids: LEGACY_IDS,
   };
 }

@@ -28,7 +28,7 @@ export const boilerEbus: ModuleDef = {
     </section>;
   },
 };
-function Spark({ points, band }: { points?: Array<[number, number]>; band?: [number, number] }) {
+export function Spark({ points, band }: { points?: Array<[number, number]>; band?: [number, number] }) {
   const H = 28;
   if (!points || points.length < 2) return <svg className="at-spark is-empty" viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" aria-hidden="true"><path d={`M0 ${H - 2}H100`} /></svg>;
   const t0 = points[0][0], t1 = points[points.length - 1][0] || t0 + 1, vals = points.map(p => p[1]).concat(band ?? []);
