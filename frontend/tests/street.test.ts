@@ -60,13 +60,19 @@ test('toMmHg: hPa and mbar are converted, mmHg is kept, kPa and inHg too', () =>
   assert.equal(toMmHg(752, 'mmHg'), 752); assert.equal(Math.round(toMmHg(101.325, 'kPa')), 760); assert.equal(Math.round(toMmHg(29.92, 'inHg')), 760);
 });
 
-test('pressureTrend: ±1 hPa over three hours is a trend, less is steady, no history no word', () => {
+test('pressureTrend: under 1.5 hPa in three hours is steady, 1.5–3 rising/falling, a fall of 3+ warns; no history no word', () => {
   const now = 10 * 3600_000, at = (h: number, v: number): [number, number] => [now - h * 3600_000, v];
-  assert.equal(pressureTrend([at(4, 1012.2), at(3, 1012.2), at(0, 1008.6)], now), 'down');
-  assert.equal(pressureTrend([at(3, 1008), at(0, 1009.5)], now), 'up');
-  assert.equal(pressureTrend([at(3, 1008), at(0, 1008.4)], now), 'steady');
-  assert.equal(pressureTrend([at(1, 1008), at(0, 1006)], now), null, 'an hour of history says nothing about three');
+  assert.equal(pressureTrend([at(3, 1038.7), at(0, 1037.7)], now), 'steady', 'the 1 hPa dip of 30.11 under a sunny 778 mm is not a trend');
+  assert.equal(pressureTrend([at(4, 1012.2), at(3, 1012.2), at(0, 1010.2)], now), 'down');
+  assert.equal(pressureTrend([at(3, 1012.2), at(0, 1009.2)], now), 'downFast', 'exactly 3 hPa warns');
+  assert.equal(pressureTrend([at(3, 1012.2), at(0, 1008.6)], now), 'downFast');
+  assert.equal(pressureTrend([at(3, 1008), at(0, 1009.5)], now), 'up', 'exactly 1.5 hPa');
+  assert.equal(pressureTrend([at(3, 1008), at(0, 1012)], now), 'up', 'a fast rise is just rising');
+  assert.equal(pressureTrend([at(3, 1008), at(0, 1009.4)], now), 'steady');
+  assert.equal(pressureTrend([at(1, 1008), at(0, 1004)], now), null, 'an hour of history says nothing about three');
   assert.equal(pressureTrend(undefined, now), null);
-  assert.equal(pressureTrend([at(3, 757.3), at(0, 756.5)], now, 0.75), 'down', 'mm of mercury with the step of 1 hPa');
-  assert.equal(pressureTrend([at(3, 757.3), at(0, 756.8)], now, 0.75), 'steady');
+  const mm = (h: number) => h * 0.750062;
+  assert.equal(pressureTrend([at(3, mm(1038.7)), at(0, mm(1037.7))], now, 0.750062), 'steady', 'mm of mercury, the same steps in hPa');
+  assert.equal(pressureTrend([at(3, mm(1012)), at(0, mm(1010))], now, 0.750062), 'down');
+  assert.equal(pressureTrend([at(3, mm(1012)), at(0, mm(1009))], now, 0.750062), 'downFast');
 });

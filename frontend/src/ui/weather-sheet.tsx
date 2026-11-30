@@ -19,7 +19,7 @@ export function WeatherSheet({ registry, host, t, lang, onClose }: { registry: R
   const [hist, setHist] = useState<Record<string, Array<[number, number]>>>({});
   useEffect(() => { let alive = true; const ids = [s.tempId, s.pressureId].filter((x): x is string => !!x); if (!ids.length || !host.history) return; const load = () => host.history!(ids, 24).then(d => { if (alive) setHist(d); }).catch(() => undefined); void load(); const i = setInterval(load, 10 * 60_000); /* a sheet left open on the wall keeps its trend and its day fresh */ return () => { alive = false; clearInterval(i); }; }, [s.tempId, s.pressureId]);
   const tPts = s.tempId ? hist[s.tempId] : undefined, pPts = s.pressureId ? hist[s.pressureId] : undefined;
-  const unit = s.pressureId ? registry.states[s.pressureId]?.attributes.unit_of_measurement : undefined, pMm = pPts?.map(p => [p[0], toMmHg(p[1], unit)] as [number, number]), trend = pressureTrend(pMm, Date.now(), 0.75);
+  const unit = s.pressureId ? registry.states[s.pressureId]?.attributes.unit_of_measurement : undefined, pMm = pPts?.map(p => [p[0], toMmHg(p[1], unit)] as [number, number]), trend = pressureTrend(pMm, Date.now(), 0.750062);
   const tVals = tPts?.map(p => p[1]) ?? [], tMin = tVals.length ? Math.min(...tVals) : null, tMax = tVals.length ? Math.max(...tVals) : null;
   const skyKey = s.sky ? `clock.weather.${s.sky}` as Key : null, sky = skyKey && t(skyKey) !== skyKey ? t(skyKey) : null;
   const sideName = (side: string, name: string) => side === 'shade' ? w('shadeSide') : side === 'sun' ? w('sunSide') : name;
@@ -35,7 +35,7 @@ export function WeatherSheet({ registry, host, t, lang, onClose }: { registry: R
     <div className="at-boiler-grid at-street-grid">
       <div className="at-boiler-tile"><small>{w('sun')}</small><strong>{s.sunTemp === null ? '—' : `${deg(s.sunTemp, lang)}°`}</strong><span>{sunSub}</span></div>
       <div className="at-boiler-tile"><small>{w('hum')}</small><strong>{s.hum === null ? '—' : `${num(s.hum, lang, 0)} %`}</strong><span>{humWord}</span></div>
-      <div className={`at-boiler-tile ${trend === 'down' ? 'is-down' : ''}`}><small>{w('pres')}</small><strong>{s.pressure === null ? '—' : num(Math.round(s.pressure), lang, 0)} {s.pressure !== null && <em className="at-street-unit">{w('mm')}</em>}</strong><span>{trend ? <><b className="at-street-arrow" aria-hidden="true">{trend === 'up' ? '↑' : trend === 'down' ? '↓' : '→'}</b> {w(trend)}</> : ''}</span>{pMm && pMm.length > 1 && <Spark points={pMm} />}</div>
+      <div className={`at-boiler-tile ${trend === 'downFast' ? 'is-down' : ''}`}><small>{w('pres')}</small><strong>{s.pressure === null ? '—' : num(Math.round(s.pressure), lang, 0)} {s.pressure !== null && <em className="at-street-unit">{w('mm')}</em>}</strong><span>{trend ? <><b className="at-street-arrow" aria-hidden="true">{trend === 'up' ? '↑' : trend === 'steady' ? '→' : '↓'}</b> {w(trend)}</> : ''}</span>{pMm && pMm.length > 1 && <Spark points={pMm} />}</div>
       {tMin !== null && tMax !== null && <div className="at-boiler-tile"><small>{w('day')}</small><strong>{`${deg(tMin, lang, 0)}° … ${deg(tMax, lang, 0)}°`}</strong><span>{w('minMax')}</span><Spark points={tPts} /></div>}
     </div>
     {s.sides.length > 0 && <section className="ah-group at-street-sensors" aria-label={w('sensors')}>

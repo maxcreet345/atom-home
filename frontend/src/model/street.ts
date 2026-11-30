@@ -25,11 +25,15 @@ export function toMmHg(v: number, unit: unknown): number {
 }
 /** The last three hours: ±`step` or more is a trend («падает» foretells bad weather), less is steady; no history, no word.
  *  The points and the step are in one unit: the sheet passes mm of mercury and 0,75 mm (= 1 hPa). */
-export function pressureTrend(points: Array<[number, number]> | undefined, now = Date.now(), step = 1): 'up' | 'down' | 'steady' | null {
+/** Three hours of pressure, read as a barometer is (owner, 30.11.2026: «падает — к непогоде» on a 1 hPa dip under a sunny 778 mm was alarmist):
+ *  under 1.5 hPa is noise — steady; 1.5–3 hPa rising or falling; a fall of 3 hPa and more is the one that warns of bad weather.
+ *  `perHpa` turns the hPa steps into the points' unit (0.750062 for mm of mercury). */
+export const TREND_HPA = 1.5, TREND_FAST_HPA = 3;
+export function pressureTrend(points: Array<[number, number]> | undefined, now = Date.now(), perHpa = 1): 'up' | 'down' | 'downFast' | 'steady' | null {
   if (!points || points.length < 2) return null;
   const last = points[points.length - 1], ago = points.filter(p => p[0] <= now - 3 * 3600_000).at(-1);
-  if (!ago) return null; const d = last[1] - ago[1];
-  return d >= step ? 'up' : d <= -step ? 'down' : 'steady';
+  if (!ago) return null; const d = (last[1] - ago[1]) / perHpa, eps = 1e-9;
+  return d <= -TREND_FAST_HPA + eps ? 'downFast' : d <= -TREND_HPA + eps ? 'down' : d >= TREND_HPA - eps ? 'up' : 'steady';
 }
 
 /** Read once per registry: Home, the heating, «Воздух» and the sheet all ask on the same snapshot. */
