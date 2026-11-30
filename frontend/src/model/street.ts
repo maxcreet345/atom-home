@@ -1,15 +1,16 @@
 import { unavailable, type Registry, type StateRow } from './registry.ts';
 import { climateSensors, type ClimateReading } from './climate-sensors.ts';
 
-/** The street as the house's own sensors measure it (mock 30.11.2026): the thermometer in the shade is the air's temperature,
+/** The street as the house's own sensors measure it (owner, 30.11.2026): the thermometer in the shade is the air's temperature,
  *  the one on the sunny side is «на солнце»; humidity and pressure come from the shade's device. The forecast (`weather.*`) only gives
  *  the sky's word (a sensor cannot see clouds) and stands in for the temperature when no street sensor answers. */
 export interface StreetSide { reading: ClimateReading; side: 'shade' | 'sun' | 'other'; pressure: number | null; pressureId: string | null; humId: string | null }
 export interface Street {
   /** the air's temperature: the shade sensor, else the forecast */ temp: number | null; source: 'sensor' | 'forecast' | null;
-  hum: number | null; /** hPa as HA keeps it */ pressure: number | null; /** the sunny side, null at night or without one */ sunTemp: number | null;
+  hum: number | null; /** mm of mercury (HA keeps hPa) */ pressure: number | null; /** the sunny side, null at night or without one */ sunTemp: number | null;
   /** HA's weather state («cloudy») */ sky: string | null; forecastTemp: number | null;
   shade: StreetSide | null; sun: StreetSide | null; sides: StreetSide[]; tempId: string | null; pressureId: string | null;
+  /** the sun is up (`sun.sun`; a house without it counts as day) */ day: boolean;
 }
 
 const num = (s: StateRow | undefined): number | null => s && !unavailable(s.state) && s.state.trim() !== '' && Number.isFinite(Number(s.state)) ? Number(s.state) : null;
@@ -22,15 +23,19 @@ export function toMmHg(v: number, unit: unknown): number {
   if (u.includes('mm')) return v; if (u === 'kpa') return v * 7.50062; if (u === 'pa') return v * 0.00750062; if (u.includes('inhg')) return v * 25.4;
   return v * 0.750062; // hPa, mbar
 }
-/** The last three hours: ±1 hPa or more is a trend («падает» foretells rain), less is steady; no history, no word. */
-export function pressureTrend(points: Array<[number, number]> | undefined, now = Date.now()): 'up' | 'down' | 'steady' | null {
+/** The last three hours: ±`step` or more is a trend («падает» foretells bad weather), less is steady; no history, no word.
+ *  The points and the step are in one unit: the sheet passes mm of mercury and 0,75 mm (= 1 hPa). */
+export function pressureTrend(points: Array<[number, number]> | undefined, now = Date.now(), step = 1): 'up' | 'down' | 'steady' | null {
   if (!points || points.length < 2) return null;
   const last = points[points.length - 1], ago = points.filter(p => p[0] <= now - 3 * 3600_000).at(-1);
   if (!ago) return null; const d = last[1] - ago[1];
-  return d >= 1 ? 'up' : d <= -1 ? 'down' : 'steady';
+  return d >= step ? 'up' : d <= -step ? 'down' : 'steady';
 }
 
-export function street(reg: Registry): Street {
+/** Read once per registry: Home, the heating, «Воздух» and the sheet all ask on the same snapshot. */
+const memo = new WeakMap<Registry, Street>();
+export function street(reg: Registry): Street { let s = memo.get(reg); if (!s) { s = readStreet(reg); memo.set(reg, s); } return s; }
+function readStreet(reg: Registry): Street {
   const S = reg.states, outdoor = climateSensors(reg).outdoor;
   const sides: StreetSide[] = outdoor.map(r => {
     const dev = reg.entities.find(e => e.entity_id === r.tempId)?.device_id ?? null;
@@ -53,6 +58,6 @@ export function street(reg: Registry): Street {
     hum: shade?.reading.hum ?? (typeof w?.attributes.humidity === 'number' ? w.attributes.humidity as number : null),
     pressure: pSide?.pressure !== null && pSide?.pressure !== undefined ? toMmHg(pSide.pressure, pUnit) : null,
     sunTemp: day && sunSide ? sunSide.reading.temp : null, sky: w ? w.state : null, forecastTemp: fT,
-    shade, sun: sunSide, sides, tempId: shade?.reading.tempId ?? null, pressureId: pSide?.pressureId ?? null,
+    shade, sun: sunSide, sides, tempId: shade?.reading.tempId ?? null, pressureId: pSide?.pressureId ?? null, day,
   };
 }

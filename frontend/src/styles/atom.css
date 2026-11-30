@@ -1250,7 +1250,7 @@
 .hm-shell.ah-shell[data-theme="dark"] .at-access-status.is-on .at-access-status-icon{background:#30d15840;color:#8ff0a8}
 .hm-shell .at-access-menu{max-height:420px;overflow-y:auto;overscroll-behavior:contain}
 .hm-shell .at-access-person.is-default .at-access-name small{font-style:italic}
-/* MOCK 30.11.2026 — the street's sheet (ui/weather-sheet.tsx): the shade's temperature large, the sky's word, four readings, the sensors */
+/* 30.11.2026 — the street's sheet (ui/weather-sheet.tsx): the shade's temperature large, the sky's word, four readings, the sensors */
 .hm-shell .at-street .at-boiler-tile{background:var(--ah-group);border:0;padding:12px 14px;border-radius:18px}
 .hm-shell .at-street-hero{display:grid;gap:6px;padding:18px 20px;border-radius:18px;background:var(--ah-group)}
 .hm-shell .at-street-now{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:16px;align-items:end}

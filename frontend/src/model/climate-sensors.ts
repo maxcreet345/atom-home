@@ -28,7 +28,7 @@ export function climateSensors(reg: Registry, order: string[] = []): ClimateSens
   for (const e of reg.entities) {
     const id = e.entity_id;
     if (!id.startsWith('sensor.') || used.has(id) || e.disabled_by || e.hidden_by || e.entity_category || !S[id]) continue;
-    if (classOf(reg, id) !== 'temperature' || e.area_id) continue;
+    if ((e.device_class ?? S[id].attributes.device_class) !== 'temperature' || e.area_id) continue; // the entity in hand: no second search of the registry (2000 entities on a wall tablet)
     const dev = e.device_id ? reg.devices.find(d => d.id === e.device_id) : undefined;
     if (dev?.area_id) continue; // a thermometer in a room is that room's, not the street's
     const label = `${devName(e.device_id)} ${e.name ?? ''} ${e.original_name ?? ''} ${String(S[id].attributes.friendly_name ?? '')} ${id}`;
