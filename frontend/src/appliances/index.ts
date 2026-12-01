@@ -8,5 +8,6 @@ import { ui as scale } from './scale.tsx';
 import { ui as dashcam } from './dashcam.tsx';
 import { ui as nas } from './nas.tsx';
 import { ui as gasmeter } from './gasmeter.tsx';
-export const APPLIANCE_UI: ApplianceUi[] = [media, speaker, laundry, humidifier, scale, dashcam, nas, gasmeter];
+import { ui as car } from './car.tsx';
+export const APPLIANCE_UI: ApplianceUi[] = [media, speaker, laundry, humidifier, scale, dashcam, nas, gasmeter, car];
 export const applianceUi = (id: string | undefined) => APPLIANCE_UI.find(f => f.id === id) ?? null;
