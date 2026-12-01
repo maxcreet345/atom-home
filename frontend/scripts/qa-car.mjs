@@ -12,7 +12,7 @@
 //   - the same car after Teslemetry changed its mode to streaming (its second dump of that evening, as it is: the car charging at home), the
 //     browser's clock set to the dump's moment — a card bound in streaming (94 fields, each drawn) and the card the house has, bound while the
 //     car was polled (it reads on, and nothing is shouted over it); the tyre counters, the guard's word; `stream-…` screenshots.
-// usage: node scripts/qa-car.mjs [out-dir]
+// usage: node scripts/qa-car.mjs [out-dir]      (QA_CAR_ONLY=stream: the streamed car alone — a quick look while working; the gate is the whole run)
 import { chromium } from '../node_modules/playwright/index.mjs';
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -53,7 +53,7 @@ function streamVariant(name) {
   const reg = structuredClone(sbase), set = (role, state) => { const id = SB[role]; if (!id || !reg.states[id]) return; reg.states[id] = { ...reg.states[id], state: String(state), last_updated: iso(S_AT - 40_000), last_changed: iso(S_AT - 40_000) }; };
   if (name === 'ssoft') set('tireSoft', 1);
   if (name === 'shard') { set('tireSoft', 2); set('tireHard', 1); }
-  if (name === 'sguard') { set('sentry', 'on'); set('sentryState', 'armed'); }
+  if (name === 'sguard') { set('sentry', 'on'); set('sentryState', 'aware'); }
   return reg;
 }
 // a room of the house that has the most devices (no room is named in this file)
@@ -127,6 +127,7 @@ try {
     const small = sel => page.evaluate(`[...${R}.querySelectorAll(${JSON.stringify(sel)})].filter(b => b.getAttribute('role') !== 'switch' && b.offsetWidth && (b.offsetWidth < 44 || b.offsetHeight < 44)).map(b => (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 24) + ' ' + b.offsetWidth + 'x' + b.offsetHeight)`);
     const runAxe = async sel => { await page.addScriptTag({ content: axe }); return page.evaluate(async sel => { const el = document.getElementById('root').shadowRoot.querySelector(sel); if (!el) return ['nothing to check']; const r = await window.axe.run(el, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'], rules: { region: { enabled: false } } }); return r.violations.filter(v => ['critical', 'serious'].includes(v.impact)).map(v => `${v.id}: ${v.nodes.slice(0, 3).map(n => `${n.target.flat().join(' ')} ${(n.any[0]?.message ?? '').slice(0, 90)}`).join(' | ').slice(0, 400)}`); }, sel); };
     const roles = () => page.evaluate(`[...${R}.querySelectorAll('.at-car-tile [data-role], .at-car-page [data-role], .at-car-page[data-role]')].flatMap(e => e.dataset.role.split(' ')).filter(Boolean)`);
+    polled: { if (process.env.QA_CAR_ONLY === 'stream') break polled;
     // ---- Home: the tile in every state, beside the heating tile
     for (const state of STATES) {
       await open('#home', state);
@@ -299,7 +300,7 @@ try {
         await open(`#car?device=card:${ID}`, 'parked', { wait: 1000 }); await page.evaluate(`${R}.querySelector('[data-part="preview"]')?.scrollIntoView({ block: 'start' })`); await page.waitForTimeout(300);
         check(`${tag}: the catalog's preview draws the car's own tile`, (await q('.at-cards-preview .at-car-tile')).length === 1 && (await sent()).length === 0); await shot('catalog-preview'); }
     }
-
+    }
     // ---- the streamed car (the second dump, as it is): a context whose clock stands at the dump's moment, so «завтра в …» is what the house saw
     const sctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: vp === 'phone' }); await sctx.clock.setFixedTime(new Date(S_AT)); page = listen(await sctx.newPage()); pre = 'stream-';
     {
@@ -361,7 +362,7 @@ try {
         check(`${stag}: a ${kind} tyre warning — said in words, no wheel blamed`, norm(await one('.at-car-blk h3')) === `Шины ${side}` && text.test(norm(await one(`[data-car-tires="${kind}"]`))) && (await q('.at-car-stat.is-bad')).length === 0, { h: norm(await one('.at-car-blk h3')) });
         const l = await layout(page, '.at-car-page'), a = await runAxe('.at-car-page'); check(`${stag}: a ${kind} tyre warning — layout, axe, no commands`, !l.length && !a.length && (await sent()).length === 0, { l, a }); await shot(`tires-${kind}`);
       }
-      await open('#car', 'sguard', { cfg: scfg(SB) }); check(`${stag}: the guard's own word («Следит») from its sensor`, norm(await one('[data-car-act="sentry"]')) === 'Охрана Следит' && (await q('[data-role="sentry sentryState"]')).length === 1 && (await sent()).length === 0, { said: norm(await one('[data-car-act="sentry"]')) });
+      await open('#car', 'sguard', { cfg: scfg(SB) }); check(`${stag}: the guard's own word («Насторожилась»: more than on and off) from its sensor`, norm(await one('[data-car-act="sentry"]')) === 'Охрана Насторожилась' && (await q('[data-role="sentry sentryState"]')).length === 1 && (await sent()).length === 0, { said: norm(await one('[data-car-act="sentry"]')) });
       if (theme === 'light') {
         // Romanian and English: the day is said there too, and nothing is cut off
         for (const lang of ['ro', 'en']) { await open('#home', 'sreal', { cfg: scfg(SB, lang) }); const rr = readCar(served.sreal.reg, SB, S_AT), tile = await tileOf(), l = await layout(page, '.at-car-tile');
@@ -372,7 +373,14 @@ try {
         if (vp === 'tablet') { await open(`#car?device=card:${ID}`, 'sreal', { cfg: scfg(B), wait: 1000 });
           const form = await page.evaluate(`(() => { const f = ${R}.querySelector('.at-cards[data-step="form"]'); return f ? { lost: [...f.querySelectorAll('.at-cards-field.is-lost')].map(x => x.dataset.role), offered: [...f.querySelectorAll('.at-cards-field')].filter(x => !x.querySelector('select').value && x.querySelectorAll('option').length > 1).map(x => x.dataset.role) } : null; })()`);
           check(`${stag}: the form marks the thirteen fields whose entities are gone and offers streaming's own`, !!form && form.lost.length === 13 && ['energyLeft', 'sentryState', 'wifi', 'cellular', 'guest', 'hvacState', 'tireSoft', 'tireHard', 'seatOccupied', 'atHome', 'atWork'].every(r => form.offered.includes(r)) && (await sent()).length === 0, form ?? {});
-          await page.evaluate(`${R}.querySelector('.at-cards-field.is-lost')?.scrollIntoView({ block: 'center' })`); await page.waitForTimeout(200); await shot('flip-form'); }
+          await page.evaluate(`${R}.querySelector('.at-cards-field.is-lost')?.scrollIntoView({ block: 'center' })`); await page.waitForTimeout(200); await shot('flip-form');
+          // the device's row pressed again binds the card anew — the catalog's own way; then «Сохранить». What the form does not edit stays with the card
+          await page.evaluate(`${R}.querySelector('.at-cards-device[data-device=${JSON.stringify(sdev.id)}]').click()`); await page.waitForTimeout(400);
+          const again = await page.evaluate(`(() => { const f = ${R}.querySelector('.at-cards[data-step="form"]'); return { lost: f.querySelectorAll('.at-cards-field.is-lost').length, bound: [...f.querySelectorAll('.at-cards-field')].filter(x => x.querySelector('select').value).map(x => x.dataset.role) }; })()`);
+          check(`${stag}: the device's row pressed again — the 94 fields of the streamed car are filled, none lost; the relay's five are the installer's to pick again`, again.lost === 0 && again.bound.length === 94 && Object.keys(sown).every(r => again.bound.includes(r)), { lost: again.lost, n: again.bound.length });
+          await page.evaluate(`${R}.querySelector('.at-cards [data-action="add-card"]').click()`); await page.waitForTimeout(700);
+          const saved = await page.evaluate(id => JSON.parse(localStorage.getItem('atom-home:config') ?? '{}').profileInstances?.[id] ?? null, ID);
+          check(`${stag}: saved — the card has the streamed bindings, and still its own pictures`, !!saved && Object.keys(saved.bindings).length === 94 && Object.keys(sown).every(r => saved.bindings[r] === sown[r]) && JSON.stringify(saved.photos) === JSON.stringify(PHOTOS) && (await sent()).length === 0, { n: saved ? Object.keys(saved.bindings).length : null, photos: !!saved?.photos }); }
       }
     }
     await sctx.close();

@@ -130,7 +130,9 @@ function CardForm({ registry, config, rooms, t, lang, host, roomId, page, fromHo
         // the auto-made card of the same appliance gives its name once (the installer's own name wins), so the house keeps calling it what it did
         const carried = legacy && !editing ? c.devices[legacy]?.name ?? (deviceId ? c.devices[`d:${deviceId}`]?.name : undefined) : undefined;
         const undo = profile.module ? tellModule(c, profile.module, profile.roles.map(r => r.id), bindings, optionFields.map(f => f.key), opts, found, (editing as { moduleUndo?: ModuleUndo } | undefined)?.moduleUndo) : undefined;
-        all[id] = { ...draft, ...(legacy ? { legacyKey: legacy } : {}), ...(carried && !draft.name ? { name: carried } : {}), ...(undo ? { moduleUndo: undo } : {}) } as ProfileInstance;
+        // what the form does not edit stays with the card: a family's own fields (the car's pictures by state), which the settings carry as they are
+        const kept = editing ? Object.fromEntries(Object.entries(editing).filter(([k]) => !FORM_FIELDS.has(k))) : {};
+        all[id] = { ...kept, ...draft, ...(legacy ? { legacyKey: legacy } : {}), ...(carried && !draft.name ? { name: carried } : {}), ...(undo ? { moduleUndo: undo } : {}) } as ProfileInstance;
         c.profileInstances = all;
       });
       if (ok) { setNote(ck(t, editing ? 'savedEdit' : 'saved')); onClose(); }
@@ -213,6 +215,8 @@ function Preview({ view, registry, host, t, lang, roomName }: { view: NonNullabl
   return <div className="at-cards-preview" inert aria-hidden="true"><div className="ah-grid ah-face at-cards-preview-tile">{tile}</div>{sheet && <div className="at-cards-preview-sheet">{sheet}</div>}</div>;
 }
 /** The note a card shows its residents when a field it was set up with is gone: what is missing, and for the administrator the way to replace it. */
+/** The fields of a card the form itself writes (or drops on purpose): everything else of an edited card is kept as it was. */
+const FORM_FIELDS = new Set(['profileId', 'profileVersion', 'bindings', 'placement', 'deviceId', 'name', 'roomId', 'rooms', 'legacyKey', 'moduleUndo']);
 export function LostNote({ lost, profile, t, onFix }: { lost: string[]; profile: Profile; t: T; onFix?: () => void }) {
   if (!lost.length) return null;
   const names = lost.map(m => { const [a, b] = m.includes('.') ? m.split('.') : [null, m]; const r = (a ? profile.roomRoles : profile.roles)?.find(x => x.id === b); return r ? t(r.labelKey as Key) : m; });

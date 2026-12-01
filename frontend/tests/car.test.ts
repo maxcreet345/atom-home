@@ -464,6 +464,9 @@ test('the car’s own pictures by state: kept with the card through the settings
   assert.deepEqual(carPhotos(inst), { closed: '/atom_home_photos/car-closed.webp', door: '/atom_home_photos/car door.webp' });
   // only a whole path: the integration keeps a photo from being deleted by finding its URL in the settings (config_state.references_url), and a bare file name is not one
   assert.deepEqual(carPhotos({ profileId: P.id, profileVersion: '1.0.0', bindings: {}, placement: [] }), {});
+  // «Настроить карточку» writes the card anew from its form: what the form does not edit (these pictures) must stay with the card
+  const form = readFileSync(new URL('../src/ui/catalog.tsx', import.meta.url), 'utf8');
+  assert.match(form, /const kept = editing \? Object\.fromEntries\(Object\.entries\(editing\)\.filter\(\(\[k\]\) => !FORM_FIELDS\.has\(k\)\)\) : \{\};\s+all\[id\] = \{ \.\.\.kept, \.\.\.draft,/); assert.ok(!/FORM_FIELDS = new Set\(\[[^\]]*'photos'/.test(form));
 });
 test('history: which readings can be drawn, a counter by days, power statistics rescaled; the journal from HA’s history', () => {
   const items = historyItems(house(), B), by = Object.fromEntries(items.map(i => [i.key, i]));
