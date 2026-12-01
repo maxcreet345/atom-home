@@ -23,6 +23,9 @@ model has in HA), drawn in the panel's style.
   house has a complete card of the family) — or the Sheet when that page is hidden. Families without them keep the generic tile and sheet.
 - `kin: true` on a role = the appliance's own reading that its integration keeps on a companion device (Teslemetry's command quota): suggested
   when it is named after the appliance and comes from the profile's integration.
+- `fleeting: true` on a role = an entity its integration gives in one of its modes only and may take away by itself (Teslemetry: a car polled
+  or streaming). Gone, it is not named in the «Нет данных: …» notice over the card (`loudLost` in card-catalog.ts; a required field always is, and
+  the form still marks it); the family's reader finds the same fact in its other shape on the appliance's own HA device (car.profiles.ts `carBindings`).
 - `sibling: true` on a role = the same appliance via a second HA integration (SmartThings, AirPlay…): offered only from devices in the chosen
   device's room, and the card hides that device's auto-made tiles.
 - Words: src/i18n/words-<family>.ts — ru, ro, en with the SAME keys (ro and ru are equal citizens; en too). Typed so a missing key fails tsc.

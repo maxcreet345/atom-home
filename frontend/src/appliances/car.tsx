@@ -1,7 +1,8 @@
 /* The car family's UI (car.profiles.ts): the big tile on Home (the heating tile's footprint), the «Машина» page with its five tabs — Обзор,
  * Климат, Зарядка, История, Сервис — and the sheet, which is the same body inside the sheet's chrome. Reference: the Tesla app; the layout is
  * the owner's mock of 01.12.2026, drawn with the panel's own tokens and mechanics (the panel's `Ask`, `useRun`, segments, switch).
- * Reads and drives only the entities bound to the card. Commands: one at a time, nothing while there is no link, a refusal said in words.
+ * Reads and drives only the entities bound to the card (a reading the integration moved to its other mode's entity is read there:
+ * car.profiles.ts `carBindings`; a command goes only where the installer bound it). Commands: one at a time, nothing while there is no link, a refusal said in words.
  * What cannot be taken back from afar asks first: unlocking, both trunks, letting the windows down, valet mode, the horn, keyless driving.
  * A screen that may not command the car (the access split) gets the readings and none of the controls. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -21,7 +22,7 @@ import { useRun } from '../modules/kettle.tsx';
 import { mayControl } from '../runtime/actions.ts';
 import { layoutX } from '../model/energy-report.ts';
 import { houseDate } from '../runtime/zone.ts';
-import { family, readCar, depict, carPhotos, carNum, withUnit, unitText, unitSuffix, degrees, pressureText, clock, spanText, agoText, placeText, tagText, chargingText, fullText, statusWord, statusLine, captionLine, barTone, historyItems, journalOf, journalText,
+import { family, readCarBound, carBindings, depict, carPhotos, carNum, withUnit, unitText, unitSuffix, degrees, pressureText, clock, dayText, whenText, spanText, agoText, placeText, tagText, chargingText, fullText, statusWord, statusLine, captionLine, barTone, historyItems, journalOf, journalText,
   PICTURES, CORNERS, HIST_GROUPS, JOURNAL_ROLES, LOW_SOC, type CarRead, type Picture, type Corner, type Heater, type HistItem, type JournalRow, type PartKey, type CarButton } from './car.profiles.ts';
 
 const w = (t: T, k: string, p?: Record<string, string | number>) => t(`car.${k}` as Key, p);
@@ -96,21 +97,22 @@ function TopCar({ r, t }: { r: CarRead; t: T }) {
 // ---------------------------------------------------------------- one car's state and commands
 type Run = ReturnType<typeof useRun>;
 interface Ctx {
-  r: CarRead; B: Record<string, string>; t: T; lang: Lang; now: number; ui: Run; name: string; photos: Partial<Record<Picture, string>>; fallback: string | null;
+  r: CarRead; /** what the card reads by (`carBindings`) */ B: Record<string, string>; t: T; lang: Lang; now: number; ui: Run; name: string; photos: Partial<Record<Picture, string>>; fallback: string | null;
   /** this screen may not command the car: readings only */ ro: boolean; /** no link: nothing is sent */ off: boolean; admin: boolean;
   ask: (q: Question) => void; /** one service call to the entity of a field */ send: (key: string, role: string, domain: string, service: string, data?: Record<string, unknown>) => Promise<boolean>;
-  /** a field the card has and may show a control for */ can: (role: string) => boolean;
+  /** a field the card has and may show a control for */ can: (role: string) => boolean; /** `data-role` of what is drawn from several fields: those of them the card has */ roles: (...roles: string[]) => string | undefined;
   lock: () => void; climate: () => void; charge: () => void; port: () => void;
 }
 function useCar(view: InstanceView, registry: Registry, host: Host, t: T, lang: Lang, inert = false): Ctx & { question: Question | null; closeAsk: () => void } {
-  const now = useNow(), B = view.instance.bindings, r = useMemo(() => readCar(registry, B, now, host.online), [registry, B, Math.floor(now / 20_000), host.online]);
-  const ui = useRun(host, t), [question, setQuestion] = useState<Question | null>(null), fallback = usePhoto(B.battery) ?? view.device.photo ?? null;
-  const ro = inert || !mayControl(B.lock ?? B.battery, 'lock'), off = r.link === 'offline';
-  const send: Ctx['send'] = (key, role, domain, service, data = {}) => B[role] && !ro ? ui.run(key, [[domain, service, { entity_id: B[role], ...data }]]) : Promise.resolve(false);
+  const now = useNow(), stored = view.instance.bindings, B = useMemo(() => carBindings(registry, stored), [registry, stored]), r = useMemo(() => readCarBound(registry, B, now, host.online), [registry, B, Math.floor(now / 20_000), host.online]);
+  const ui = useRun(host, t), [question, setQuestion] = useState<Question | null>(null), fallback = usePhoto(stored.battery) ?? view.device.photo ?? null;
+  const ro = inert || !mayControl(stored.lock ?? stored.battery, 'lock'), off = r.link === 'offline';
+  // a command goes to the entity the installer bound, never to one the card found by itself
+  const send: Ctx['send'] = (key, role, domain, service, data = {}) => stored[role] && stored[role] === B[role] && !ro ? ui.run(key, [[domain, service, { entity_id: stored[role], ...data }]]) : Promise.resolve(false);
   const ask = (q: Question) => { if (!ro && !off) setQuestion(q); };
   return {
     r, B, t, lang, now, ui, ro, off, admin: !!host.admin, ask, send, name: view.device.name, photos: carPhotos(view.instance), fallback, question, closeAsk: () => setQuestion(null),
-    can: role => r.has(role),
+    can: role => r.has(role), roles: (...list) => list.filter(x => r.has(x)).join(' ') || undefined,
     // an unknown lock state is locked again, never opened
     lock: () => r.locked === true ? ask({ text: w(t, 'ask.unlock'), yes: w(t, 'ask.unlock.yes'), run: () => void send('lock', 'lock', 'lock', 'unlock') }) : void send('lock', 'lock', 'lock', 'lock'),
     climate: () => void send('climate', 'climate', 'climate', r.climate.on ? 'turn_off' : 'turn_on'),
@@ -119,7 +121,7 @@ function useCar(view: InstanceView, registry: Registry, host: Host, t: T, lang: 
   };
 }
 /** A command's button. On a screen that may not command the car it is not drawn — or, when it carries a reading (`keep`), drawn as plain text. */
-function Do({ c, k, role, cls = 'hm-pill at-car-btn', primary, disabled, label, pressed, onClick, keep, children }: { c: Ctx; k: string; role: string; cls?: string; primary?: boolean; disabled?: boolean; label?: string; pressed?: boolean; onClick: () => void; keep?: boolean; children: ComponentChildren }) {
+function Do({ c, k, role, cls = 'hm-pill at-car-btn', primary, disabled, label, pressed, onClick, keep, children }: { c: Ctx; k: string; role: string | undefined; cls?: string; primary?: boolean; disabled?: boolean; label?: string; pressed?: boolean; onClick: () => void; keep?: boolean; children: ComponentChildren }) {
   if (c.ro) return keep ? <span className={`${cls} is-static`} data-role={role}>{children}</span> : null;
   return <button type="button" className={`${cls} ${primary ? 'is-primary' : ''}`} data-role={role} data-car-act={k} aria-label={label} aria-pressed={pressed} aria-busy={c.ui.busy === k || undefined} disabled={c.off || disabled} onClick={onClick}>{children}</button>;
 }
@@ -142,7 +144,12 @@ function Opts({ c, k, role, label, items, current, onPick }: { c: Ctx; k: string
   if (c.ro) return <p className="at-car-sub" data-role={role}>{label}: <b>{items.find(i => i[0] === current)?.[1] ?? '—'}</b></p>;
   return <div className="at-car-opts" role="group" aria-label={label} data-role={role}>{items.map(([v, text]) => <button type="button" aria-pressed={current === v} className={current === v ? 'is-on' : ''} aria-busy={c.ui.busy === `${k}:${v}` || undefined} disabled={c.off} onClick={() => { if (current !== v) onPick(v); }}>{text}</button>)}</div>;
 }
-const Flag = ({ on, bad, role, children }: { on?: boolean; bad?: boolean; role: string; children: ComponentChildren }) => <span className={`at-car-flag ${on ? 'is-on' : ''} ${bad ? 'is-bad' : ''}`} data-role={role}>{children}</span>;
+const Flag = ({ on, bad, role, children }: { on?: boolean; bad?: boolean; role: string | undefined; children: ComponentChildren }) => <span className={`at-car-flag ${on ? 'is-on' : ''} ${bad ? 'is-bad' : ''}`} data-role={role}>{children}</span>;
+/** A line of several things told with «·» between them: it breaks only after a «·», never inside one («через 24 ч» / «15 мин»). */
+function Parts({ items, lead, icon }: { items: Array<string | null | false | undefined>; /** the first one stands out */ lead?: boolean; /** a mark before the first one, on its line */ icon?: ComponentChildren }) {
+  const list = items.filter((x): x is string => !!x);
+  return <span className="at-car-pcs">{list.map((x, i) => <>{i > 0 && '\u00a0· '}{i === 0 && lead ? <b>{icon}{x}</b> : <span>{i === 0 && icon}{x}</span>}</>)}</span>;
+}
 const Cell = ({ value, label, role }: { value: string; label: string; role: string }) => <div data-role={role}><b>{value}</b><small>{label}</small></div>;
 
 // ---------------------------------------------------------------- the tile
@@ -159,7 +166,7 @@ export function CarTile({ view, registry, host, t, lang, onOpen, inert }: Applia
     <div className="at-car-tile-body">
       <div className="at-car-tile-pic"><CarPicture r={r} photos={c.photos} fallback={c.fallback} name={c.name} compact t={t} /></div>
       <Soc r={r} t={t} lang={lang} /><Bar r={r} t={t} lang={lang} />
-      {c.ui.err ? <p className="at-car-cap is-err" role="alert">{c.ui.err}</p> : <p className="at-car-cap" data-role="inside outside chargerPower">{cap.bolt && <Bolt />}{cap.lead && <b>{cap.lead}</b>}{cap.lead && cap.rest ? ' · ' : ''}{cap.rest}</p>}
+      {c.ui.err ? <p className="at-car-cap is-err" role="alert">{c.ui.err}</p> : <p className="at-car-cap" data-role="inside outside chargerPower"><Parts icon={cap.bolt ? <Bolt /> : null} items={[cap.lead, ...cap.rest.split(' · ')]} lead={!!cap.lead} /></p>}
     </div>
     <div className="at-car-acts">
       {act('lock', 'lock', r.locked === false ? 'unlock' : 'lock', w(t, r.locked === false ? 'lock.open' : r.locked === true ? 'lock.closed' : 'lock.name'), r.locked === false, `${w(t, 'lock.name')}: ${w(t, r.locked === false ? 'lock.open' : 'lock.closed').toLowerCase()}. ${w(t, r.locked === false ? 'lock.do' : 'lock.undo')}`, c.lock)}
@@ -175,15 +182,16 @@ function Overview({ c }: { c: Ctx }) {
   const { r, t, lang, now } = c, [all, setAll] = useState(false);
   const opened = r.parts.filter(p => p.open === true), rows = all ? r.parts : opened, moving = r.driving || r.hasRoute;
   const say = r.isCharging ? null : r.link === 'offline' ? w(t, 'dataAgo', { ago: agoText(r.seen, now, t) }) : r.cable === true ? chargingText(r, t) : [w(t, r.soc !== null && r.soc < LOW_SOC ? 'lowSoc' : 'notCharging'), r.limit.value !== null ? w(t, 'chargeTo', { p: carNum(r.limit.value, lang) }) : null].filter(Boolean).join(' · ');
-  const q = (k: string, role: string, icon: string, name: string, state: string, tone: '' | 'on' | 'open', run: () => void, dis = false) => c.can(role) ? <Do c={c} k={k} role={role} cls={`at-car-q ${tone ? `is-${tone}` : ''}`} keep label={`${name}: ${state}`} disabled={dis} onClick={run}><span className="at-car-q-ring"><Glyph name={icon} /></span><b>{name}</b><small>{state}</small></Do> : null;
+  const q = (k: string, role: string, icon: string, name: string, state: string, tone: '' | 'on' | 'open', run: () => void, dis = false, also: string[] = []) => c.can(role) ? <Do c={c} k={k} role={c.roles(role, ...also)} cls={`at-car-q ${tone ? `is-${tone}` : ''}`} keep label={`${name}: ${state}`} disabled={dis} onClick={run}><span className="at-car-q-ring"><Glyph name={icon} /></span><b>{name}</b><small>{state}</small></Do> : null;
   const cover = (role: 'trunk' | 'frunk' | 'vent', state: 'open' | 'closed' | null, canClose: boolean) => () => state === 'open' ? (canClose ? void c.send(role, role, 'cover', 'close_cover') : undefined) : c.ask({ text: w(t, `ask.${role}`), yes: w(t, `ask.${role}.yes`), run: () => void c.send(role, role, 'cover', 'open_cover') });
   return <>
     <Blk cls="at-car-stage">
       <div className="at-car-stage-pic"><CarPicture r={r} photos={c.photos} fallback={c.fallback} name={c.name} t={t} /></div>
       <div className="at-car-stage-info"><Soc r={r} t={t} lang={lang} /><Bar r={r} t={t} lang={lang} />
-        {r.isCharging ? <p className="at-car-kwline" data-role="chargerPower timeToFull charging">{<Bolt />}{[r.kw !== null ? withUnit(r.kw, 'kW', t, lang, 1) : w(t, 'st.charging'), fullText(r, now, t, lang)].filter(Boolean).join(' · ')}</p> : <p className="at-car-sub" data-role="charging timeToFull">{say}</p>}
+        {r.isCharging ? <p className="at-car-kwline" data-role="chargerPower timeToFull charging"><Parts icon={<Bolt />} items={[r.kw !== null ? withUnit(r.kw, 'kW', t, lang, 1) : w(t, 'st.charging'), ...(fullText(r, now, t, lang) ?? '').split(' · ')]} /></p> : <p className="at-car-sub" data-role="charging timeToFull">{say}</p>}
         <div className="at-car-flags">
           {c.can('usable') && <Flag role="usable">{w(t, 'usable', { p: carNum(r.usable, lang) })}</Flag>}
+          {c.can('energyLeft') && <Flag role="energyLeft">{w(t, 'energyLeft', { v: withUnit(r.energyLeft, 'kWh', t, lang, 1) })}</Flag>}
           {c.can('rangeIdeal') && <Flag role="rangeIdeal">{w(t, 'rangeIdeal', { v: withUnit(r.rangeIdeal, r.rangeUnit, t, lang) })}</Flag>}
           {c.can('rangeEst') && <Flag role="rangeEst">{w(t, 'rangeEst', { v: withUnit(r.rangeEst, r.rangeUnit, t, lang) })}</Flag>}
         </div></div>
@@ -191,7 +199,7 @@ function Overview({ c }: { c: Ctx }) {
     <section className="at-car-qa" aria-label={w(t, 'quick')}>
       {q('lock', 'lock', r.locked === false ? 'unlock' : 'lock', w(t, 'lock.name'), r.locked === null ? '—' : w(t, r.locked ? 'lock.closed' : 'lock.open'), r.locked === false ? 'open' : '', c.lock)}
       {q('climate', 'climate', 'fan', w(t, 'climate.name'), r.climate.on === null ? '—' : r.climate.on ? degrees(r.climate.target, lang) : w(t, 'off'), r.climate.on ? 'on' : '', c.climate)}
-      {q('sentry', 'sentry', 'eye', w(t, 'sentry.name'), r.sentry === null ? '—' : w(t, r.sentry ? 'sentry.on' : 'off'), r.sentry ? 'on' : '', () => void c.send('sentry', 'sentry', 'switch', r.sentry ? 'turn_off' : 'turn_on'), r.sentry === null)}
+      {q('sentry', 'sentry', 'eye', w(t, 'sentry.name'), r.sentry === null ? '—' : r.sentry && r.sentryState ? w(t, `sentry.s.${r.sentryState}`) : w(t, r.sentry ? 'sentry.on' : 'off'), r.sentryState === 'panic' ? 'open' : r.sentry ? 'on' : '', () => void c.send('sentry', 'sentry', 'switch', r.sentry ? 'turn_off' : 'turn_on'), r.sentry === null, ['sentryState'])}
       {q('trunk', 'trunk', 'trunk', w(t, 'trunk.name'), r.trunk === null ? '—' : w(t, r.trunk === 'open' ? (r.canClose.trunk ? 'isOpen.m' : 'byHand') : 'isClosed.m'), r.trunk === 'open' ? 'open' : '', cover('trunk', r.trunk, r.canClose.trunk), r.trunk === null || (r.trunk === 'open' && !r.canClose.trunk))}
       {q('frunk', 'frunk', 'frunk', w(t, 'frunk.name'), r.frunk === null ? '—' : w(t, r.frunk === 'open' ? (r.canClose.frunk ? 'isOpen.m' : 'byHand') : 'isClosed.m'), r.frunk === 'open' ? 'open' : '', cover('frunk', r.frunk, r.canClose.frunk), r.frunk === null || (r.frunk === 'open' && !r.canClose.frunk))}
       {q('vent', 'vent', 'window', w(t, 'vent.name'), r.vent === null ? '—' : w(t, r.vent === 'open' ? 'vent.open' : 'vent.closed'), r.vent === 'open' ? 'open' : '', cover('vent', r.vent, r.canClose.vent), r.vent === null || (r.vent === 'open' && !r.canClose.vent))}
@@ -199,7 +207,7 @@ function Overview({ c }: { c: Ctx }) {
     <div className="at-car-cols"><div className="at-car-col">
       <Blk title={w(t, 'parts.title')} side={opened.length ? w(t, 'parts.open', { n: opened.length }) : w(t, 'allClosed')}>
         <div className="at-car-body2">
-          <div className="at-car-topbox"><TopCar r={r} t={t} />{r.tires.map(x => <span className={`at-car-tp is-${x.corner.toLowerCase()} ${x.warn ? 'is-bad' : ''}`} data-role={`tire${x.corner} tireWarn${x.corner}`}>{pressureText(x.pressure, r.tireUnit, lang)}</span>)}</div>
+          <div className="at-car-topbox"><TopCar r={r} t={t} />{r.tires.map(x => <span className={`at-car-tp is-${x.corner.toLowerCase()} ${x.warn ? 'is-bad' : ''}`} data-role={c.roles(`tire${x.corner}`, `tireWarn${x.corner}`)}>{pressureText(x.pressure, r.tireUnit, lang)}</span>)}</div>
           <div className="at-car-parts" data-role={all ? r.parts.map(p => p.key).join(' ') : undefined}>
             {rows.length ? rows.map(p => <Row title={tagText(p.key, t)} role={p.key}><Val tone={p.open ? 'open' : ''}>{p.open === null ? '—' : w(t, p.open ? 'isOpen.n' : 'isClosed.n')}</Val></Row>)
               : <p className="at-car-sub">{w(t, r.tireWarn ? 'parts.calmTires' : 'parts.calm', { u: unitText(r.tireUnit, t) })}</p>}
@@ -209,20 +217,20 @@ function Overview({ c }: { c: Ctx }) {
       </Blk>
     </div><div className="at-car-col">
       <Blk title={w(t, 'where.title')} side={<span data-role="status">{w(t, `link.${r.link}`)}</span>}>
-        {c.can('location') && <Row title={placeText(r, t) ?? w(t, 'where.unknown')} sub={r.placeAt === null ? null : w(t, r.link === 'offline' ? 'where.last' : 'where.updated', { ago: agoText(r.placeAt, now, t) })} role="location" />}
-        {c.can('userPresent') && <Row title={w(t, 'user.title')} sub={r.userPresent === null ? null : w(t, r.userPresent ? 'user.yes' : 'user.no')} role="userPresent"><Val>{onOff(r.userPresent, t, 'yes', 'no')}</Val></Row>}
+        {(c.can('location') || c.can('atHome') || c.can('atWork')) && <Row title={placeText(r, t) ?? w(t, 'where.unknown')} sub={r.placeAt === null ? null : w(t, r.link === 'offline' ? 'where.last' : 'where.updated', { ago: agoText(r.placeAt, now, t) })} role={c.roles('location', 'atHome', 'atWork')} />}
+        {(c.can('userPresent') || c.can('seatOccupied')) && <Row title={w(t, 'user.title')} sub={r.userPresent === null ? null : r.userBy === 'seat' ? w(t, r.userPresent ? 'user.seat.yes' : 'user.seat.no') : w(t, r.userPresent ? 'user.yes' : 'user.no')} role={c.roles('userPresent', 'seatOccupied')}><Val>{onOff(r.userPresent, t, 'yes', 'no')}</Val></Row>}
         {c.can('shift') && <Row title={w(t, 'gear.title')} role="shift"><Val>{r.shift ? w(t, `gear.${r.shift}`) : '—'}</Val></Row>}
       </Blk>
       <Blk title={w(t, 'trip.title')} side={r.driving ? w(t, 'trip.on') : r.hasRoute ? w(t, 'trip.route') : w(t, 'trip.none')}>
         {moving ? <><div className="at-car-dl">
           {c.can('speed') && <Cell role="speed" value={withUnit(r.speed, r.speedUnit, t, lang)} label={w(t, 'trip.speed')} />}
           {c.can('power') && <Cell role="power" value={withUnit(r.power, 'kW', t, lang)} label={w(t, 'trip.power')} />}
-          {c.can('arrival') && <Cell role="arrival" value={r.arriveAt === null ? '—' : clock(r.arriveAt, lang)} label={w(t, 'trip.arrival')} />}
+          {c.can('arrival') && <Cell role="arrival" value={r.arriveAt === null ? '—' : clock(r.arriveAt, lang)} label={(day => day ? w(t, 'trip.arrivalOn', { day }) : w(t, 'trip.arrival'))(r.arriveAt === null ? null : dayText(r.arriveAt, now, t, lang))} />}
           {c.can('distance') && <Cell role="distance" value={withUnit(r.distance, r.distanceUnit, t, lang, r.distance !== null && r.distance < 10 ? 1 : 0)} label={w(t, 'trip.left')} />}
           {c.can('socArrival') && <Cell role="socArrival" value={r.socArrival === null ? '—' : `${carNum(r.socArrival, lang)}\u00a0%`} label={w(t, 'trip.soc')} />}
           {c.can('traffic') && <Cell role="traffic" value={r.traffic === null ? '—' : withUnit(r.traffic, 'min', t, lang)} label={w(t, 'trip.traffic')} />}
-        </div>{(c.can('destination') || c.can('route')) && <Row title={w(t, 'trip.dest')} role="destination route"><Val>{r.destination ?? (r.routePlace ? (r.routePlace.kind === 'home' ? w(t, 'atHome') : r.routePlace.zone) : null) ?? '—'}</Val></Row>}</>
-          : <p className="at-car-sub" data-role="speed power arrival distance socArrival traffic destination route">{w(t, 'trip.empty')}</p>}
+        </div>{(c.can('destination') || c.can('route')) && <Row title={w(t, 'trip.dest')} role={c.roles('destination', 'route')}><Val>{r.destination ?? (r.routePlace ? (r.routePlace.kind === 'home' ? w(t, 'atHome') : r.routePlace.zone) : null) ?? '—'}</Val></Row>}</>
+          : <p className="at-car-sub" data-role={c.roles('speed', 'power', 'arrival', 'distance', 'socArrival', 'traffic', 'destination', 'route')}>{w(t, 'trip.empty')}</p>}
       </Blk>
     </div></div>
   </>;
@@ -264,7 +272,7 @@ function Climate({ c }: { c: Ctx }) {
       <Flip c={c} k="defrost" role="defrost" title={w(t, 'defrost.title')} sub={w(t, 'defrost.sub')} value={r.defrost} />
       {c.can('rearDefrost') && <Row title={w(t, 'rear.title')} role="rearDefrost"><Val>{onOff(r.rearDefrost, t, 'works', 'off')}</Val></Row>}
       <div className="at-car-flags">
-        {c.can('precond') && <Flag role="precond" on={r.precond === true}>{w(t, 'precond', { v: onOff(r.precond, t, 'goes', 'no').toLowerCase() })}</Flag>}
+        {(c.can('precond') || c.can('hvacState')) && <Flag role={c.roles('precond', 'hvacState')} on={r.precond === true}>{w(t, 'precond', { v: onOff(r.precond, t, 'goes', 'no').toLowerCase() })}</Flag>}
         {c.can('precondEnabled') && <Flag role="precondEnabled" on={r.precondEnabled === true}>{w(t, 'precondEnabled', { v: onOff(r.precondEnabled, t).toLowerCase() })}</Flag>}
         {c.can('batteryHeater') && <Flag role="batteryHeater" on={r.batteryHeater === true}>{w(t, 'batteryHeater', { v: onOff(r.batteryHeater, t).toLowerCase() })}</Flag>}
       </div>
@@ -278,7 +286,7 @@ function Climate({ c }: { c: Ctx }) {
       <Flip c={c} k="autoSeatR" role="autoSeatR" title={w(t, 'auto.seatR')} value={r.autoSeatR} />
       <Flip c={c} k="autoWheel" role="autoWheel" title={w(t, 'auto.wheel')} value={r.autoWheel} />
     </Blk>}
-    {c.can('overheat') && <Blk title={w(t, 'cop.title')} side={c.can('overheatActive') ? <span data-role="overheatActive">{w(t, r.overheat.active ? 'cop.active' : 'cop.idle')}</span> : undefined}>
+    {c.can('overheat') && <Blk title={w(t, 'cop.title')} side={c.can('overheatActive') || c.can('hvacState') ? <span data-role={c.roles('overheatActive', 'hvacState')}>{w(t, r.overheat.active ? 'cop.active' : 'cop.idle')}</span> : undefined}>
       <Opts c={c} k="cop" role="overheat" label={w(t, 'cop.title')} items={oh.modes.map(m => [m, opt(t, 'cop', m)])} current={oh.mode} onPick={v => void c.send(`cop:${v}`, 'overheat', 'climate', 'set_hvac_mode', { hvac_mode: v })} />
       <p className="at-car-sub">{w(t, 'cop.when')}</p>
       <Opts c={c} k="copT" role="overheat" label={w(t, 'cop.when')} items={temps.map(v => [String(v), degrees(v, lang, 0)])} current={oh.target === null ? null : String(oh.target)} onPick={v => void c.send(`copT:${v}`, 'overheat', 'climate', 'set_temperature', { temperature: Number(v) })} />
@@ -314,14 +322,14 @@ function Charge({ c }: { c: Ctx }) {
         <p className="at-car-kw" data-role={c.can('relayPower') ? 'chargerPower relayPower' : 'chargerPower'}>{carNum(r.kw ?? (r.isCharging ? null : 0), lang, 1, true)}<i>{unitText('kW', t)}</i></p>
         <p className="at-car-sub">{source}</p>
         <Bar r={r} t={t} lang={lang} />
-        <p className="at-car-sub" data-role="battery limit timeToFull">{[w(t, 'chg.of', { p: carNum(r.soc, lang), l: carNum(r.limit.value, lang) }), fullText(r, now, t, lang)].filter(Boolean).join(' · ')}</p>
+        <p className="at-car-sub" data-role="battery limit timeToFull"><Parts items={[w(t, 'chg.of', { p: carNum(r.soc, lang), l: carNum(r.limit.value, lang) }), ...(fullText(r, now, t, lang) ?? '').split(' · ')]} /></p>
       </div>
     </Blk>
     <div className="at-car-cols"><div className="at-car-col">
       <Blk title={w(t, 'now.title')} side={r.isCharging ? w(t, viaRelay ? 'now.relay' : 'now.car') : undefined}>
         <div className="at-car-dl">
           {c.can('chargeRate') && <Cell role="chargeRate" value={r.rate === null ? '—' : `+${withUnit(r.rate, r.rateUnit, t, lang)}`} label={w(t, 'now.rate')} />}
-          {c.can('timeToFull') && <Cell role="timeToFull" value={r.fullAt === null ? '—' : spanText(r.fullAt - now, t)} label={r.fullAt === null ? w(t, 'now.toLimit') : w(t, 'now.toLimitAt', { at: clock(r.fullAt, lang) })} />}
+          {c.can('timeToFull') && <Cell role="timeToFull" value={r.fullAt === null ? '—' : spanText(r.fullAt - now, t)} label={r.fullAt === null ? w(t, 'now.toLimit') : w(t, 'now.toLimitAt', { when: whenText(r.fullAt, now, t, lang) })} />}
           {c.can('energyAdded') && <Cell role="energyAdded" value={withUnit(r.added, 'kWh', t, lang, 1)} label={w(t, 'now.added')} />}
           {c.can('chargerVoltage') && <Cell role="chargerVoltage" value={r.isCharging ? withUnit(r.volts, 'V', t, lang) : '—'} label={w(t, 'now.volts')} />}
           {c.can('chargerCurrent') && <Cell role="chargerCurrent" value={withUnit(r.current, 'A', t, lang)} label={w(t, 'now.amps')} />}
@@ -336,6 +344,7 @@ function Charge({ c }: { c: Ctx }) {
         {!c.ro && r.cable !== true && !r.isCharging && c.can('charge') && <p className="at-car-sub">{w(t, 'chg.needCable')}</p>}
         {rl.bound && <Row title={w(t, 'relay.title')} sub={[relayNow, relayOther ? w(t, r.place?.kind === 'home' ? 'relay.other' : 'relay.away') : null].filter(Boolean).join(' · ') || null} role="relayPower relayCurrent relayVoltage relaySwitch">{c.can('relaySwitch') && <Val>{onOff(rl.on, t, 'relay.on', 'relay.off')}</Val>}</Row>}
         <div className="at-car-flags">
+          {c.can('energyLeft') && <Flag role="energyLeft">{w(t, 'energyLeft', { v: withUnit(r.energyLeft, 'kWh', t, lang, 1) })}</Flag>}
           {c.can('cableType') && <Flag role="cableType">{w(t, 'flag.cable', { v: r.cableType ? opt(t, 'cableType', r.cableType) : '—' })}</Flag>}
           {c.can('phases') && <Flag role="phases">{w(t, 'flag.phases', { v: r.phases === null ? '—' : w(t, r.phases ? 'flag.many' : 'flag.one') })}</Flag>}
           {c.can('fastType') && <Flag role="fastType">{w(t, 'flag.fast', { v: r.fastType ?? '—' })}</Flag>}
@@ -464,14 +473,16 @@ function Service({ c }: { c: Ctx }) {
   const volume = (d: number) => () => feat(F.step) ? void c.send(d > 0 ? 'vol+' : 'vol-', 'media', 'media_player', d > 0 ? 'volume_up' : 'volume_down') : void c.send(d > 0 ? 'vol+' : 'vol-', 'media', 'media_player', 'volume_set', { volume_level: Math.max(0, Math.min(1, Math.round(((m.volume ?? 0) + d * 0.05) * 100) / 100)) });
   const mediaOff = m.state === null || m.state === 'off';
   return <div className="at-car-cols"><div className="at-car-col">
-    {r.tires.length > 0 && <Blk title={w(t, 'tires.title')} side={r.tireWarn ? w(t, 'tires.warn') : r.tires.some(x => x.warn === null) ? undefined : w(t, 'tires.ok')}>
-      <div className="at-car-stats">{r.tires.map(x => <div className={`at-car-stat ${x.warn ? 'is-bad' : ''}`} data-role={`tire${x.corner} tireWarn${x.corner}`}><b>{x.pressure === null ? '—' : `${pressureText(x.pressure, r.tireUnit, lang)}\u00a0${unitText(r.tireUnit, t)}`}</b><small>{w(t, `tire.${x.corner as Corner}`)}{x.warn ? ` · ${w(t, 'tires.low')}` : ''}</small></div>)}</div>
+    {r.tires.length > 0 && <Blk title={w(t, 'tires.title')} side={r.tireWarn ? w(t, r.tireAlert === 'hard' ? 'tires.warnHard' : 'tires.warn') : r.tireKnown ? w(t, 'tires.ok') : undefined} role={c.roles('tireSoft', 'tireHard')}>
+      {r.tireAlert && <p className="at-car-sub at-car-alert" role="status" data-car-tires={r.tireAlert}>{w(t, `tires.${r.tireAlert}`)}</p>}
+      <div className="at-car-stats">{r.tires.map(x => <div className={`at-car-stat ${x.warn ? 'is-bad' : ''}`} data-role={c.roles(`tire${x.corner}`, `tireWarn${x.corner}`)}><b>{x.pressure === null ? '—' : `${pressureText(x.pressure, r.tireUnit, lang)}\u00a0${unitText(r.tireUnit, t)}`}</b><small>{w(t, `tire.${x.corner as Corner}`)}{x.warn ? ` · ${w(t, 'tires.low')}` : ''}</small></div>)}</div>
     </Blk>}
     <Blk title={w(t, 'about.title')}>
       {c.can('odometer') && <Row title={w(t, 'about.odometer')} role="odometer"><Val>{withUnit(r.odometer, r.odometerUnit, t, lang)}</Val></Row>}
       {c.can('update') && <Row title={w(t, 'about.software')} sub={sw.installing ? w(t, 'about.installing', { p: carNum(sw.percent, lang) }) : sw.available ? w(t, 'about.newer', { v: sw.latest ?? '' }) : sw.installed ? w(t, 'about.upToDate') : null} role="update"><Val tone={sw.available ? 'open' : ''}>{sw.installed ?? '—'}</Val></Row>}
       {c.can('dashcam') && <Row title={w(t, 'about.dashcam')} sub={w(t, 'about.dashcamSub')} role="dashcam"><Val>{onOff(r.dashcam, t, 'works', 'worksNot')}</Val></Row>}
-      <Row title={w(t, 'about.link')} sub={w(t, `link.sub.${r.link}`)} role="status wake">{r.buttons.wake || c.can('wake') ? <Do c={c} k="wake" role="wake" disabled={r.link !== 'asleep' || !r.buttons.wake} onClick={press('wake')}>{w(t, 'btn.wake')}</Do> : <Val>{w(t, `link.${r.link}`)}</Val>}</Row>
+      {(c.can('wifi') || c.can('cellular')) && <Row title={w(t, 'net.title')} role={c.roles('wifi', 'cellular')}><Val>{[r.wifi === true ? w(t, 'net.wifi') : null, r.cellular === true ? w(t, 'net.cell') : null].filter(Boolean).join(' · ') || (r.wifi === null && r.cellular === null ? '—' : w(t, 'net.none'))}</Val></Row>}
+      <Row title={w(t, 'about.link')} sub={w(t, `link.sub.${r.link}`)} role={c.roles('status', 'wake')}>{r.buttons.wake || c.can('wake') ? <Do c={c} k="wake" role="wake" disabled={r.link !== 'asleep' || !r.buttons.wake} onClick={press('wake')}>{w(t, 'btn.wake')}</Do> : <Val>{w(t, `link.${r.link}`)}</Val>}</Row>
     </Blk>
     {c.can('media') && <Blk title={w(t, 'media.title')} side={<span data-role="media">{mediaOff ? w(t, 'media.off') : w(t, playing ? 'media.playing' : m.state === 'paused' ? 'media.paused' : 'media.idle')}</span>}>
       {(m.title || m.volume !== null) && <p className="at-car-sub">{[[m.title, m.artist].filter(Boolean).join(' — '), m.volume !== null ? w(t, 'media.volume', { p: carNum(m.volume * 100, lang) }) : null].filter(Boolean).join(' · ')}</p>}
@@ -487,6 +498,7 @@ function Service({ c }: { c: Ctx }) {
       <div className="at-car-btns">{btn('honk', true)}{btn('flash')}{btn('homelink')}{btn('boombox')}</div>
       {(c.can('accOn') || c.can('accOff')) && <Row title={w(t, 'acc.title')} sub={w(t, 'acc.sub')} role="accOn accOff"><span className="at-car-btns">{btn('accOn')}{btn('accOff')}</span></Row>}
       <Flip c={c} k="valet" role="valet" title={w(t, 'valet.title')} sub={w(t, 'valet.sub')} value={r.valet} onAsk={{ text: w(t, 'ask.valet'), yes: w(t, 'ask.valet.yes'), run: () => undefined }} />
+      <Flip c={c} k="guest" role="guest" title={w(t, 'guest.title')} sub={w(t, 'guest.sub')} value={r.guest} />
       {c.admin && c.can('keyless') && <Row title={w(t, 'keyless.title')} sub={w(t, 'keyless.sub')} role="keyless">{btn('keyless', true)}</Row>}
     </Blk>
     {(c.can('quota') || c.can('credits')) && <Blk title={w(t, 'quota.title')} side={r.quota === null ? undefined : <span data-role="quota">{w(t, 'quota.used', { p: carNum(r.quota, lang) })}</span>}>
