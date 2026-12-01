@@ -12,9 +12,9 @@ import { translator } from '../src/i18n/index.ts';
 const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 const app = src('ui/app.tsx');
 
-test('the rail: Дом, Комнаты, Свет, Устройства, Энергия, Безопасность, then Настройка for an administrator', () => {
+test('the rail: Дом, Комнаты, Свет, Устройства, Машина, Энергия, Безопасность, then Настройка for an administrator', () => {
   const nav = /const NAV[^=]*= \[(.*?)\];/.exec(app)?.[1] ?? '';
-  assert.deepEqual([...nav.matchAll(/id: '(\w+)'/g)].map(m => m[1]), ['home', 'rooms', 'lights', 'systems', 'energy', 'security']);
+  assert.deepEqual([...nav.matchAll(/id: '(\w+)'/g)].map(m => m[1]), ['home', 'rooms', 'lights', 'systems', 'car', 'energy', 'security']);
   assert.match(app, /host\.admin \? \[\{ id: 'setup' as const, icon: 'gear' \}\]/, 'Настройка last, for the administrator');
   assert.match(app, /const DEVICE_TABS: Section\[\] = \['systems', 'climate', 'cleaning', 'camera'\]/, '«Устройства» keeps «Климат» and «Уборка» (and «Камеры»); «Энергия» and «Безопасность» left it');
   for (const [lang, want] of [['ru', 'Устройства'], ['en', 'Devices'], ['ro', 'Dispozitive']] as const) assert.equal(translator(lang)('section.systems'), want);

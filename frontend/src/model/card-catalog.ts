@@ -46,6 +46,9 @@ export interface RoleSpec {
   /** the socket the appliance is plugged into, or that socket's meter: another device's, so it is suggested only by its name — the appliance's own
    * name with `plug` or `socket` after it (`humidifier.living_humidifier` → `switch.living_humidifier_plug`) */
   plug?: boolean;
+  /** the appliance's own reading that its integration keeps on a companion device (Teslemetry: the command quota stands on the account's
+   * device, not on the car's): suggested only when it has the field's suffix, is named after the appliance and comes from the profile's integration */
+  kin?: boolean;
 }
 export interface Profile {
   id: string; version: string; category: Category; brand: string | null; titleKey: string; descKey: string;
@@ -354,6 +357,8 @@ export function suggestBindings(reg: Registry, p: Profile, deviceId?: string): R
     if (!s && r.plug) { const bys = [stem.includes('_') ? stem : '', main ? oid(main) : ''].filter(Boolean);
       const mine = new Set<string>([dev?.id ?? '', ...p.roles.filter(x => x.sibling && out[x.id]).map(x => devOf(out[x.id]) ?? '')]); // itself and its copies already found — not every device of its model: a second humidifier is another appliance
       s = one(others.filter(c => !reg.entities.find(e => e.entity_id === c.id)?.entity_category && bys.some(by => socketOf(oid(c.id), by) && !calledBy(reg, by, new Set([...mine, devOf(c.id) ?? '']))))); }
+    // the appliance's own reading on a companion device of its integration: named after the appliance (`sensor.<car>_command_credits`)
+    if (!s && r.kin && r.suffix && stem) { const plat = p.integration?.platform; s = one(others.filter(c => oid(c.id).startsWith(`${stem}_`) && (!plat || reg.entities.find(e => e.entity_id === c.id)?.platform === plat))); }
     put(r, s);
   }
   // what the module finds by itself fills the fields still open — only with entities of the chosen appliance (two feeders never mix)

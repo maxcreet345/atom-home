@@ -14,6 +14,7 @@ import { words_scale } from './words-scale.ts';
 import { words_dashcam } from './words-dashcam.ts';
 import { words_nas } from './words-nas.ts';
 import { words_gasmeter } from './words-gasmeter.ts';
+import { words_car } from './words-car.ts';
 import { wordsStatus } from './words-status.ts';
 import { wordsStreet } from './words-street.ts';
 export const ru = {
@@ -1091,5 +1092,6 @@ export const ru = {
   ...words_dashcam.ru,
   ...words_nas.ru,
   ...words_gasmeter.ru,
+  ...words_car.ru,
 };
 export type Dictionary = typeof ru;

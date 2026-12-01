@@ -149,7 +149,7 @@ test('modes: full presses anything, lights only lights and sockets, view nothing
 });
 test('the settings drawn: pages and cards of no role hidden, buttons and alarms of other buildings gone', () => {
   const a = access({ members: { u1: { buildings: { contabilitate: 'tablet' } } } }), sc = scopeFor(a, 'u1'), idx = areaIndex(reg.areas);
-  assert.deepEqual(hiddenSections(sc), ['systems', 'cleaning', 'camera', 'energy', 'security']);
+  assert.deepEqual(hiddenSections(sc), ['systems', 'cleaning', 'camera', 'energy', 'security', 'car']);
   assert.deepEqual(hiddenModules(sc, ['camera_go2rtc', 'doorbell', 'clock', 'boiler_ebus', 'kettle']), ['camera_go2rtc', 'doorbell']);
   assert.deepEqual(hiddenModules(scopeFor(access({ members: { u: { buildings: { contabilitate: 'guest' } } } }), 'u'), ['clock', 'boiler_ebus']), ['clock', 'boiler_ebus']);
   const alarm = (id: string, room: string): Alarm => normaliseConfig({ schemaVersion: 1, alarms: [{ id, room, time: '07:00' }] }).config.alarms[0];

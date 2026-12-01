@@ -13,7 +13,7 @@ import type { HomeDevice } from './discover.ts';
 export type AccessMode = 'full' | 'lights' | 'view';
 export const ACCESS_MODES: readonly AccessMode[] = ['full', 'lights', 'view'];
 /** The pages a role may show; «Обзор» and «Комнаты» are always there (as «Настройка → Разделы» never hides them). */
-export const ACCESS_SECTIONS = ['lights', 'systems', 'climate', 'cleaning', 'camera', 'energy', 'security'] as const;
+export const ACCESS_SECTIONS = ['lights', 'systems', 'climate', 'cleaning', 'camera', 'energy', 'security', 'car'] as const;
 export type AccessSection = typeof ACCESS_SECTIONS[number];
 /** The panel's own cards a role may show. Without `cameras` no camera of its buildings is shown; without `security` no alarm panel
  * (Alarmo) and no «Безопасность»; without `energy` no «Энергия»; without `clock` the clock is a plain clock (no timers, no alarms);

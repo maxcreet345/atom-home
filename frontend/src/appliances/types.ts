@@ -23,5 +23,22 @@ export interface ApplianceSheetProps {
   view: InstanceView; registry: Registry; host: Host; t: T; lang: Lang; runner: Runner;
   onClose: () => void; room?: string; /** a tablet or a phone on its side: two columns */ wide: boolean;
 }
+/** A family's own tile (optional): the card on Home, in its room and on a page, in the heating tile's footprint — two by two, the whole row on a phone. */
+export interface ApplianceTileProps {
+  view: InstanceView; registry: Registry; host: Host; t: T; lang: Lang;
+  /** a tap anywhere but its buttons: the family's page when it has one and it is shown, else its sheet */ onOpen: () => void;
+  /** the catalog's preview: drawn, never pressed */ inert?: boolean;
+}
+/** A family's own page (optional): a section of the menu, shown while the house has a complete card of the family. */
+export interface AppliancePageProps {
+  /** every complete card of the family, and the one shown */ views: InstanceView[]; view: InstanceView; onPick: (id: string) => void;
+  registry: Registry; host: Host; t: T; lang: Lang; wide: boolean;
+  /** the page's own switch (a tab), kept in the address */ tab: string | null; onTab: (tab: string) => void;
+  /** «Настроить карточку», for the administrator */ onEdit?: () => void;
+}
 /** UI part of a family. */
-export interface ApplianceUi { id: string; Sheet: ComponentType<ApplianceSheetProps> }
+export interface ApplianceUi {
+  id: string; Sheet: ComponentType<ApplianceSheetProps>;
+  /** its own tile in place of the generic one, and the cells it takes when it first appears */ Tile?: ComponentType<ApplianceTileProps>; tileSpan?: { w: number; h: number };
+  /** its own page and the section of the menu that opens it (model/kinds.ts SECTIONS) */ Page?: ComponentType<AppliancePageProps>; section?: string;
+}
