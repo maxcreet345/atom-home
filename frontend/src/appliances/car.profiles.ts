@@ -2,9 +2,14 @@
  * and in which order) drawn in the panel's look; the owner's mock of 01.12.2026 is the contract for the tile and the «Машина» page.
  * Pure: the profile, the reader the tile and the page draw, the tile's line. Never calls a service.
  *
- * One role per entity the integration gives the car (92 of them: 90 on the car's own device, the two command-quota sensors on the account's):
- * the reader reads every one, so a field left unbound is a function the card
- * does not have, never a guess. Most of them are `diagnostic` in Home Assistant, and the catalog offers a diagnostic entity only to a field that
+ * One role per entity the integration gives the car: the reader reads every one, so a field left unbound is a function the card does not have,
+ * never a guess. Teslemetry keeps a car in one of two modes and may change it by itself after a restart: POLLING (92 entities: 90 on the car's
+ * own device, the two command-quota sensors with the account) and STREAMING (Fleet Telemetry: 94 enabled ones, most of the same and some in
+ * another shape). One profile binds either. The same fact under another name is the same field (the range is `…_battery_range` or
+ * `…_rated_range`); the same fact in another shape is a second optional field, and the reader takes it from whichever is there (the cabin being
+ * warmed: the old yes/no sensor or the «HVAC power state» list). A card bound in one mode keeps reading in the other: `carBindings` finds the
+ * other shape on the car's own device — readings only, a command never goes anywhere but where the installer bound it.
+ * Most of the entities are `diagnostic` in Home Assistant, and the catalog offers a diagnostic entity only to a field that
  * stands `as: 'parameter'` — so every field but the main one is a parameter (none is a `metric`: the car's power must not count in «Энергия»).
  * The home charger's relay is ANOTHER device (a metering channel in the panel board): five optional fields the installer picks. Its power is
  * «скорость зарядки» only while the car itself says it charges AND stands at home — the relay may feed something else while the car is away. */
@@ -13,12 +18,13 @@ import type { Profile, ProfileInstance, RoleSpec } from '../model/card-catalog.t
 import type { Registry, StateRow } from '../model/registry.ts';
 import type { Key, T } from '../i18n/index.ts';
 import type { Lang } from '../ui/format.ts';
-import { numberFormat, dateFormat } from '../runtime/zone.ts';
+import { numberFormat, dateFormat, houseDate, zoneOption } from '../runtime/zone.ts';
 // format.ts's `num`, without its imports: this file is read by the catalog (model/card-catalog.ts → appliances/profiles.ts), and format.ts leads back there
 const LOCALE: Record<Lang, string> = { ru: 'ru-RU', ro: 'ro-RO', en: 'en-GB' };
 export const carNum = (v: number | null | undefined, lang: Lang, digits = 0, fixed = false) => v === null || v === undefined || !Number.isFinite(v) ? '—' : numberFormat(LOCALE[lang], { maximumFractionDigits: digits, minimumFractionDigits: fixed ? digits : 0 }).format(Number(v.toFixed(digits)) || 0);
 
-const own = (id: string, domain: string, key: string, extra: Partial<RoleSpec> = {}): RoleSpec => ({ id, labelKey: `cat.r.car.${id}`, domains: [domain], suffix: new RegExp(`_${key}$`), required: false, source: 'own', as: 'parameter', ...extra });
+/** A field of the car itself. `fleeting`: the integration may take its entity away by itself (the other mode), which is no fault of the card. */
+const own = (id: string, domain: string, key: string, extra: Partial<RoleSpec> = {}): RoleSpec => ({ id, labelKey: `cat.r.car.${id}`, domains: [domain], suffix: new RegExp(`_${key}$`), required: false, source: 'own', as: 'parameter', fleeting: true, ...extra });
 export const CORNERS = ['Fl', 'Fr', 'Rl', 'Rr'] as const;
 export type Corner = typeof CORNERS[number];
 const WHEEL: Record<Corner, string> = { Fl: 'front_left', Fr: 'front_right', Rl: 'rear_left', Rr: 'rear_right' };
@@ -30,33 +36,38 @@ const SEAT: Record<Seat, string> = { Fl: 'front_left', Fr: 'front_right', Rl: 'r
 export const BUTTONS = ['wake', 'flash', 'honk', 'keyless', 'accOn', 'accOff', 'boombox', 'homelink'] as const;
 export type CarButton = typeof BUTTONS[number];
 const BUTTON: Record<CarButton, string> = { wake: 'wake', flash: 'flash_lights', honk: 'honk_horn', keyless: 'keyless_driving', accOn: 'enable_keep_accessory_power', accOff: 'disable_keep_accessory_power', boombox: 'play_fart', homelink: 'homelink' };
-/** The Teslemetry entities of one car (2026: `sensor.<car>_battery_level` …). Suffixes are exact (`$`); where one ends another, the longer is excluded. */
+/** The Teslemetry entities of one car (2026: `sensor.<car>_battery_level` …). Suffixes are exact (`$`); where one ends another, the longer is
+ * excluded — among them the streaming mode's own diagnostics a house may switch on (`…_axle_speed`, `…_dc_charging_power`). `(a|b)`: the same
+ * fact as polling names it and as streaming does. */
 const TESLA_ROLES: RoleSpec[] = [
   own('battery', 'sensor', 'battery_level', { required: true, as: 'primary', hintKey: 'cat.r.car.battery.hint', exclude: /_usable_battery_level$/ }),
   own('usable', 'sensor', 'usable_battery_level'),
-  own('range', 'sensor', 'battery_range', { exclude: /_(ideal|estimate)_battery_range$/ }), own('rangeIdeal', 'sensor', 'ideal_battery_range'), own('rangeEst', 'sensor', 'estimate_battery_range'),
+  own('range', 'sensor', '(battery_range|rated_range)', { exclude: /_(ideal|estimate)_battery_range$/ }), own('rangeIdeal', 'sensor', 'ideal_battery_range'), own('rangeEst', 'sensor', 'estimate_battery_range'),
   own('status', 'binary_sensor', 'status'), own('location', 'device_tracker', 'location'), own('route', 'device_tracker', 'route'),
-  own('lock', 'lock', 'lock', { exclude: /_charge_cable_lock$/ }), own('sentry', 'switch', 'sentry_mode'), own('valet', 'switch', 'valet_mode'),
+  own('lock', 'lock', 'lock', { exclude: /_charge_cable_lock$/ }), own('sentry', 'switch', 'sentry_mode'), own('sentryState', 'sensor', 'sentry_mode'), own('valet', 'switch', 'valet_mode'), own('guest', 'switch', 'guest_mode'),
   ...CORNERS.map(c => own(`door${c}`, 'binary_sensor', `${SIDE[c]}_door`)), ...CORNERS.map(c => own(`window${c}`, 'binary_sensor', `${SIDE[c]}_window`)),
   own('trunk', 'cover', 'trunk'), own('frunk', 'cover', 'frunk'), own('vent', 'cover', 'vent_windows'), own('port', 'cover', 'charge_port_door'),
-  own('userPresent', 'binary_sensor', 'user_present'), own('shift', 'sensor', 'shift_state'), own('speed', 'sensor', 'speed'), own('power', 'sensor', 'power', { exclude: /_charger_power$/ }),
+  own('userPresent', 'binary_sensor', 'user_present'), own('seatOccupied', 'binary_sensor', 'driver_seat_occupied'), own('atHome', 'binary_sensor', 'located_at_home'), own('atWork', 'binary_sensor', 'located_at_work'),
+  own('shift', 'sensor', 'shift_state'), own('speed', 'sensor', 'speed', { exclude: /_(axle|fan|set)_speed$/ }), own('power', 'sensor', 'power', { exclude: /_(charger|charging|instantaneous)_power$/ }),
   own('destination', 'sensor', 'destination'), own('arrival', 'sensor', 'time_to_arrival'), own('distance', 'sensor', 'distance_to_arrival'), own('socArrival', 'sensor', 'state_of_charge_at_arrival'), own('traffic', 'sensor', 'traffic_delay'),
   // climate
-  own('climate', 'climate', 'climate'), own('overheat', 'climate', 'cabin_overheat_protection'), own('overheatActive', 'binary_sensor', 'cabin_overheat_protection_active'),
-  own('inside', 'sensor', 'inside_temperature'), own('outside', 'sensor', 'outside_temperature'), own('driverTemp', 'sensor', 'driver_temperature_setting'), own('passengerTemp', 'sensor', 'passenger_temperature_setting'),
-  own('defrost', 'switch', 'defrost'), own('rearDefrost', 'binary_sensor', 'rear_defroster'), own('precond', 'binary_sensor', 'preconditioning', { exclude: /_preconditioning_enabled$/ }), own('precondEnabled', 'binary_sensor', 'preconditioning_enabled'),
+  own('climate', 'climate', 'climate'), own('overheat', 'climate', 'cabin_overheat_protection'), own('overheatActive', 'binary_sensor', 'cabin_overheat_protection_active'), own('hvacState', 'sensor', 'hvac_power_state'),
+  own('inside', 'sensor', 'inside_temperature'), own('outside', 'sensor', 'outside_temperature'), own('driverTemp', 'sensor', '(driver_temperature_setting|left_temperature_request)'), own('passengerTemp', 'sensor', '(passenger_temperature_setting|right_temperature_request)'),
+  own('defrost', 'switch', 'defrost'), own('rearDefrost', 'binary_sensor', 'rear_defroster'), own('precond', 'binary_sensor', 'preconditioning', { exclude: /_for_preconditioning$/ }), own('precondEnabled', 'binary_sensor', 'preconditioning_enabled'),
   ...SEATS.map(s => own(`seat${s}`, 'select', `seat_heater_${SEAT[s]}`)), own('wheel', 'select', 'steering_wheel_heater'),
   own('autoSeatL', 'switch', 'auto_seat_climate_left'), own('autoSeatR', 'switch', 'auto_seat_climate_right'), own('autoWheel', 'switch', 'auto_steering_wheel_heater'),
   // charging
   own('charging', 'sensor', 'charging'), own('charge', 'switch', 'charge'), own('cable', 'binary_sensor', 'charge_cable'), own('cableType', 'sensor', 'charge_cable'), own('cableLock', 'lock', 'charge_cable_lock'),
-  own('chargerPower', 'sensor', 'charger_power'), own('chargerVoltage', 'sensor', 'charger_voltage'), own('chargerCurrent', 'sensor', 'charger_current'), own('chargeRate', 'sensor', 'charge_rate'), own('energyAdded', 'sensor', 'charge_energy_added'),
+  own('chargerPower', 'sensor', 'charger_power'), own('chargerVoltage', 'sensor', 'charger_voltage'), own('chargerCurrent', 'sensor', 'charger_current'), own('chargeRate', 'sensor', 'charge_rate'), own('energyAdded', 'sensor', 'charge_energy_added'), own('energyLeft', 'sensor', 'energy_remaining'),
   own('timeToFull', 'sensor', 'time_to_full_charge'), own('limit', 'number', 'charge_limit'), own('amps', 'number', 'charge_current'),
-  own('phases', 'binary_sensor', 'charger_has_multiple_phases'), own('fastType', 'sensor', 'fast_charger_type'), own('scheduled', 'binary_sensor', 'scheduled_charging_pending'), own('tripCharging', 'binary_sensor', 'trip_charging'), own('batteryHeater', 'binary_sensor', 'battery_heater'),
+  own('phases', 'binary_sensor', 'charger_has_multiple_phases'), own('fastType', 'sensor', 'fast_charger_type'), own('scheduled', 'binary_sensor', 'scheduled_charging_pending'), own('tripCharging', 'binary_sensor', '(trip_charging|supercharger_session_trip_planner)'), own('batteryHeater', 'binary_sensor', 'battery_heater'),
   // service
   ...CORNERS.map(c => own(`tire${c}`, 'sensor', `tire_pressure_${WHEEL[c]}`)), ...CORNERS.map(c => own(`tireWarn${c}`, 'binary_sensor', `tire_pressure_warning_${WHEEL[c]}`)),
-  own('odometer', 'sensor', 'odometer'), own('update', 'update', 'update'), own('dashcam', 'binary_sensor', 'dashcam'), own('media', 'media_player', 'media_player'),
+  own('tireSoft', 'sensor', 'tire_pressure_soft_warnings'), own('tireHard', 'sensor', 'tire_pressure_hard_warnings'),
+  own('odometer', 'sensor', 'odometer'), own('update', 'update', 'update'), own('dashcam', 'binary_sensor', 'dashcam'), own('media', 'media_player', 'media_player'), own('wifi', 'binary_sensor', 'wi_fi'), own('cellular', 'binary_sensor', 'cellular'),
   ...BUTTONS.map(b => own(b, 'button', BUTTON[b])),
-  // Teslemetry keeps the command quota on the account's own device, named after the car: `kin` finds it there, `claim` keeps its tile off the lists
+  // Teslemetry keeps the command quota with the account — on the account's device, or on no device at all — named after the car: `kin` finds it
+  // there, `claim` keeps its tile off the lists
   own('quota', 'sensor', 'command_quota_used', { source: 'prefer', kin: true, claim: true }), own('credits', 'sensor', 'command_credits', { source: 'prefer', kin: true, claim: true }),
 ];
 /** The home charger's relay: another device, the installer's choice (`plug`: suggested only when it is named after the car). */
@@ -87,6 +98,8 @@ const list = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is str
 export const CHARGING_STATES = ['starting', 'charging', 'stopped', 'complete', 'disconnected', 'no_power'] as const;
 export type ChargingState = typeof CHARGING_STATES[number];
 export type Link = 'online' | 'asleep' | 'offline';
+export const SENTRY_STATES = ['off', 'idle', 'armed', 'aware', 'panic', 'quiet'] as const;
+export type SentryState = typeof SENTRY_STATES[number];
 export type Opened = 'open' | 'closed' | null;
 /** a thing of the car that can stand open: the four doors, the four windows, both trunks, the charge port */
 export type PartKey = `door${Corner}` | `window${Corner}` | 'trunk' | 'frunk' | 'port';
@@ -104,13 +117,14 @@ export interface CarRead {
   limit: NumberSet; amps: NumberSet;
   charging: ChargingState | null; /** the car says energy flows or is about to */ isCharging: boolean; cable: boolean | null; cableType: string | null; cableLocked: boolean | null; port: Opened; /** the «charge» switch */ chargeOn: boolean | null;
   /** «скорость зарядки»: the home relay's while the car charges at home, else the car's own */ kw: number | null; kwSource: 'relay' | 'car' | null; carKw: number | null;
-  volts: number | null; current: number | null; rate: number | null; rateUnit: string; added: number | null; /** the moment the limit is reached */ fullAt: number | null;
+  volts: number | null; current: number | null; rate: number | null; rateUnit: string; added: number | null; /** kWh in the battery now */ energyLeft: number | null; /** the moment the limit is reached */ fullAt: number | null;
   phases: boolean | null; fastType: string | null; scheduled: boolean | null; tripCharging: boolean | null; batteryHeater: boolean | null;
   relay: { bound: boolean; watts: number | null; amps: number | null; volts: number | null; today: number | null; on: boolean | null };
-  locked: boolean | null; sentry: boolean | null; valet: boolean | null; parts: Array<{ key: PartKey; open: boolean | null }>; vent: Opened; trunk: Opened; frunk: Opened;
+  locked: boolean | null; sentry: boolean | null; /** what the guard does, where the car tells more than on and off */ sentryState: SentryState | null; valet: boolean | null; guest: boolean | null; parts: Array<{ key: PartKey; open: boolean | null }>; vent: Opened; trunk: Opened; frunk: Opened;
   /** the trunk and the frunk as their covers allow: Tesla's front trunk opens from afar and closes by hand only */ canClose: { trunk: boolean; frunk: boolean; vent: boolean; port: boolean };
   /** what is open, the charge port apart (a port open at a charger is no warning) */ open: Tag[]; picture: Picture; tags: Tag[];
-  place: { kind: 'home' | 'away' | 'zone'; zone: string | null } | null; placeAt: number | null; userPresent: boolean | null;
+  place: { kind: 'home' | 'away' | 'zone' | 'work'; zone: string | null } | null; placeAt: number | null;
+  /** somebody is in the car — as the car says it (`car`), or only that the driver's seat is taken (`seat`: streaming tells no more) */ userPresent: boolean | null; userBy: 'car' | 'seat' | null;
   shift: 'p' | 'd' | 'r' | 'n' | null; driving: boolean; speed: number | null; speedUnit: string; power: number | null;
   destination: string | null; /** the zone the route ends in, when Home Assistant knows it as one */ routePlace: { kind: 'home' | 'zone'; zone: string | null } | null; arriveAt: number | null; distance: number | null; distanceUnit: string; socArrival: number | null; traffic: number | null; hasRoute: boolean;
   climate: { on: boolean | null; target: number | null; min: number; max: number; step: number; preset: string | null; presets: string[]; onMode: string } ;
@@ -118,8 +132,9 @@ export interface CarRead {
   defrost: boolean | null; rearDefrost: boolean | null; precond: boolean | null; precondEnabled: boolean | null;
   seats: Array<Heater & { seat: Seat }>; wheel: Heater | null; autoSeatL: boolean | null; autoSeatR: boolean | null; autoWheel: boolean | null;
   overheat: { mode: string | null; modes: string[]; target: number | null; min: number; max: number; step: number; active: boolean | null };
-  tires: Array<{ corner: Corner; pressure: number | null; warn: boolean | null }>; tireUnit: string; tireWarn: boolean;
-  odometer: number | null; odometerUnit: string; software: { installed: string | null; latest: string | null; available: boolean; installing: boolean; percent: number | null }; dashcam: boolean | null;
+  tires: Array<{ corner: Corner; pressure: number | null; warn: boolean | null }>; tireUnit: string; /** the car warns of a tyre: a wheel's own sensor, or one of the two counters */ tireWarn: boolean;
+  /** the counters' warning, which names no wheel: `hard` is the stronger one */ tireAlert: 'soft' | 'hard' | null; /** the car tells of warnings at all (else «in order» is not said) */ tireKnown: boolean;
+  odometer: number | null; odometerUnit: string; software: { installed: string | null; latest: string | null; available: boolean; installing: boolean; percent: number | null }; dashcam: boolean | null; wifi: boolean | null; cellular: boolean | null;
   media: { state: string | null; title: string | null; artist: string | null; volume: number | null; features: number };
   /** the buttons the car has and that answer now */ buttons: Record<CarButton, boolean>; quota: number | null; credits: number | null;
   /** one semantic colour at a time: a warning (not locked, something open), else «on» (charging, the climate), else none; nothing while there is no link */ tone: 'warn' | 'on' | 'none';
@@ -152,8 +167,45 @@ export function carPhotos(inst: ProfileInstance): Partial<Record<Picture, string
     const x = v.trim(); if (/^\/(?!\/)[^"'<>\\]*$/.test(x)) out[k] = x; }
   return out;
 }
+/** The same fact in the other mode's shape: what polling tells with a yes/no sensor of its own, streaming tells with a list or a counter. */
+const TWINS: Record<string, string[]> = { precond: ['hvacState'], overheatActive: ['hvacState'], hvacState: ['precond', 'overheatActive'], userPresent: ['seatOccupied'], seatOccupied: ['userPresent'],
+  tireSoft: CORNERS.map(c => `tireWarn${c}`), tireHard: CORNERS.map(c => `tireWarn${c}`), ...Object.fromEntries(CORNERS.map(c => [`tireWarn${c}`, ['tireSoft', 'tireHard']])) };
+/** only a reading is ever found by the card itself */
+const READ_ONLY = new Set(['sensor', 'binary_sensor']);
+/** The bindings the card reads by. They are the stored ones — until the integration changes its mode and takes some entities away: a field whose
+ * entity is gone from Home Assistant then reads the same fact where the car's own HA device has it now, under the other mode's name
+ * (`…_battery_range` → `…_rated_range`) or in its other shape (the four tyre warnings → the two counters), when exactly one entity fits.
+ * Readings only (sensors and yes/no sensors): a control is never found this way. A field that was left empty and lost nothing stays empty; a
+ * field whose entity is gone and has no other shape is dropped. Nothing gone: the stored bindings themselves. */
+export function carBindings(reg: Registry, stored: Record<string, string>): Record<string, string> {
+  const rows = new Map<string, Registry['entities'][number]>(); for (const e of reg.entities) if (!e.disabled_by) rows.set(e.entity_id, e);
+  const gone = TESLA_ROLES.filter(r => stored[r.id] && !rows.has(stored[r.id]));
+  if (!gone.length) return stored;
+  const out = { ...stored }; for (const r of gone) delete out[r.id];
+  // the car's own HA device: the main field's, or (that one gone too) the one most of the fields still stand on
+  const count = new Map<string, number>(); for (const r of TESLA_ROLES) { const d = r.source === 'own' && out[r.id] ? rows.get(out[r.id])?.device_id : null; if (d) count.set(d, (count.get(d) ?? 0) + 1); }
+  const device = rows.get(stored.battery ?? '')?.device_id ?? [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (!device) return out;
+  const want = new Set<string>(); for (const r of gone) { want.add(r.id); for (const x of TWINS[r.id] ?? []) if (!stored[x]) want.add(x); }
+  const taken = new Set(Object.values(out)), mine = [...rows.values()].filter(e => e.device_id === device && !!reg.states[e.entity_id]);
+  for (const r of TESLA_ROLES) {
+    if (!want.has(r.id) || r.source !== 'own' || !r.suffix || !r.domains.every(d => READ_ONLY.has(d))) continue;
+    const fit = mine.filter(e => r.domains.includes(e.entity_id.slice(0, e.entity_id.indexOf('.'))) && r.suffix!.test(e.entity_id) && !r.exclude?.test(e.entity_id) && !taken.has(e.entity_id));
+    if (fit.length === 1) { out[r.id] = fit[0].entity_id; taken.add(fit[0].entity_id); }
+  }
+  return out;
+}
+/** A counter of warnings (`…_tire_pressure_soft_warnings`): «unknown», nothing or 0 is no warning; a count above 0 or any other word is one;
+ * silent («unavailable») it tells nothing. */
+const warned = (s: StateRow | undefined): boolean | null => {
+  if (!s || typeof s.state !== 'string') return null; const v = s.state.trim().toLowerCase();
+  if (v === 'unavailable') return null; if (v === '' || v === 'unknown' || v === 'none' || v === '<invalid>') return false;
+  const x = Number(v); return Number.isFinite(x) ? x > 0 : true;
+};
 /** Everything the tile and the page say about one car. `houseOnline`: the panel reaches Home Assistant (`host.online`). */
-export function readCar(reg: Registry, bindings: Record<string, string>, now = Date.now(), houseOnline = true): CarRead {
+export const readCar = (reg: Registry, bindings: Record<string, string>, now = Date.now(), houseOnline = true): CarRead => readCarBound(reg, carBindings(reg, bindings), now, houseOnline);
+/** The same by bindings that are already `carBindings`' (the page keeps them: its history and its journal read the same entities). */
+export function readCarBound(reg: Registry, bindings: Record<string, string>, now = Date.now(), houseOnline = true): CarRead {
   const known = new Set(reg.entities.filter(e => !e.disabled_by).map(e => e.entity_id));
   const idOf = (role: string): string | undefined => bindings[role];
   const st = (role: string): StateRow | undefined => { const id = idOf(role); return id ? reg.states[id] : undefined; };
@@ -169,7 +221,11 @@ export function readCar(reg: Registry, bindings: Record<string, string>, now = D
   const cableFlag = f('cable'), cable = cableFlag ?? (charging === null ? null : charging !== 'disconnected');
   const kwOf = (role: string) => { const v = n(role); return v === null ? null : /^w$/i.test(unit(role, 'kW')) ? v / 1000 : v; };
   const carKw = kwOf('chargerPower');
-  const loc = text(st('location')), place: CarRead['place'] = loc === null ? null : { kind: loc === 'home' ? 'home' : loc === 'not_home' ? 'away' : 'zone', zone: loc === 'home' || loc === 'not_home' ? null : loc };
+  // where it stands is the tracker's word (Home Assistant's own zones). The car's «at home» and «at work» are the places saved in the car itself,
+  // which may be none: they only fill what the tracker leaves open — «work» while it says «not home», both while it says nothing
+  const loc = text(st('location')), atHome = f('atHome'), atWork = f('atWork');
+  const place: CarRead['place'] = loc !== null && loc !== 'not_home' ? { kind: loc === 'home' ? 'home' : 'zone', zone: loc === 'home' ? null : loc }
+    : atWork === true ? { kind: 'work', zone: null } : loc === null && atHome === true ? { kind: 'home', zone: null } : loc === null ? null : { kind: 'away', zone: null };
   const relayKw = kwOf('relayPower'), relayW = relayKw === null ? null : relayKw * 1000, todayRaw = n('relayToday');
   const relay = { bound: ['relayPower', 'relayCurrent', 'relayVoltage', 'relayToday', 'relaySwitch'].some(has), watts: relayW, amps: n('relayCurrent'), volts: n('relayVoltage'), today: todayRaw === null ? null : /^wh$/i.test(unit('relayToday', 'kWh')) ? todayRaw / 1000 : todayRaw, on: f('relaySwitch') };
   const viaRelay = isCharging && place?.kind === 'home' && relayW !== null && relayW > RELAY_FLOWS_W;
@@ -198,6 +254,11 @@ export function readCar(reg: Registry, bindings: Record<string, string>, now = D
   const media = st('media'), ma = media?.attributes ?? {};
   const up = st('update'), ua = up?.attributes ?? {};
   const tires = CORNERS.filter(c => has(`tire${c}`) || has(`tireWarn${c}`)).map(c => ({ corner: c, pressure: n(`tire${c}`), warn: f(`tireWarn${c}`) }));
+  const soft = warned(st('tireSoft')), hard = warned(st('tireHard')), tireAlert = link === 'offline' ? null : hard ? 'hard' as const : soft ? 'soft' as const : null;
+  // the cabin's machine by the old yes/no sensors, else by the «HVAC power state» list (off, on, precondition, overheat_protection)
+  const hvac = text(st('hvacState')), byCar = f('userPresent'), bySeat = f('seatOccupied');
+  const sentryRaw = text(st('sentryState')), sentryState = (SENTRY_STATES as readonly string[]).includes(sentryRaw ?? '') ? sentryRaw as SentryState : null;
+  const leftRaw = n('energyLeft');
   const buttons = Object.fromEntries(BUTTONS.map(b => [b, has(b) && st(b)?.state !== 'unavailable'])) as Record<CarButton, boolean>;
   const str = (v: unknown) => typeof v === 'string' && v.trim() && !GONE.has(v.trim().toLowerCase()) ? v.trim() : null;
   return {
@@ -206,21 +267,22 @@ export function readCar(reg: Registry, bindings: Record<string, string>, now = D
     limit: numberSet(st('limit'), { min: 50, max: 100, step: 1 }), amps: numberSet(st('amps'), { min: 0, max: 32, step: 1 }),
     charging, isCharging, cable, cableType: text(st('cableType')), cableLocked: (v => v === 'locked' ? true : v === 'unlocked' ? false : null)(text(st('cableLock'))), port, chargeOn: f('charge'),
     kw: viaRelay ? relayW! / 1000 : isCharging ? carKw : null, kwSource: viaRelay ? 'relay' : isCharging && carKw !== null ? 'car' : null, carKw,
-    volts: n('chargerVoltage'), current: n('chargerCurrent'), rate: n('chargeRate'), rateUnit: unit('chargeRate', 'km/h'), added: n('energyAdded'), fullAt,
+    volts: n('chargerVoltage'), current: n('chargerCurrent'), rate: n('chargeRate'), rateUnit: unit('chargeRate', 'km/h'), added: n('energyAdded'), energyLeft: leftRaw === null ? null : /^wh$/i.test(unit('energyLeft', 'kWh')) ? leftRaw / 1000 : leftRaw, fullAt,
     phases: f('phases'), fastType: text(st('fastType')), scheduled: f('scheduled'), tripCharging: f('tripCharging'), batteryHeater: f('batteryHeater'), relay,
-    locked, sentry: f('sentry'), valet: f('valet'), parts, vent, trunk, frunk, canClose: { trunk: closes(st('trunk')), frunk: closes(st('frunk')), vent: closes(st('vent')), port: closes(st('port')) },
-    open, picture, tags, place, placeAt: (s => s && text(s) !== null ? told(s) : null)(st('location')), userPresent: f('userPresent'),
+    locked, sentry: f('sentry') ?? (sentryState === null ? null : sentryState !== 'off'), sentryState, valet: f('valet'), guest: f('guest'), parts, vent, trunk, frunk, canClose: { trunk: closes(st('trunk')), frunk: closes(st('frunk')), vent: closes(st('vent')), port: closes(st('port')) },
+    open, picture, tags, place, placeAt: (s => s && text(s) !== null ? told(s) : null)(st('location')), userPresent: byCar ?? bySeat, userBy: byCar !== null ? 'car' : bySeat !== null ? 'seat' : null,
     shift, driving, speed: n('speed'), speedUnit: unit('speed', 'km/h'), power: kwOf('power'),
     destination, routePlace: (v => v === null ? null : v === 'home' ? { kind: 'home' as const, zone: null } : v === 'not_home' ? null : { kind: 'zone' as const, zone: v })(hasRoute ? routeRaw : null), arriveAt, distance, distanceUnit: unit('distance', 'km'), socArrival, traffic: hasRoute ? trafficRaw : null, hasRoute,
     climate: { on: climateOn, target: numOf(ca.temperature), min: numOf(ca.min_temp) ?? 15, max: numOf(ca.max_temp) ?? 28, step: numOf(ca.target_temp_step) ?? 0.5, preset: str(ca.preset_mode), presets: list(ca.preset_modes), onMode: modes.find(m => m !== 'off') ?? 'heat_cool' },
     inside: n('inside') ?? numOf(ca.current_temperature), outside: n('outside'), driverTemp: n('driverTemp'), passengerTemp: n('passengerTemp'),
-    defrost: f('defrost'), rearDefrost: f('rearDefrost'), precond: f('precond'), precondEnabled: f('precondEnabled'),
+    defrost: f('defrost'), rearDefrost: f('rearDefrost'), precond: f('precond') ?? (hvac === null ? null : hvac === 'precondition'), precondEnabled: f('precondEnabled'),
     seats: SEATS.filter(s => has(`seat${s}`)).map(s => ({ seat: s, ...heater(`seat${s}`, st(`seat${s}`)) })), wheel: has('wheel') ? heater('wheel', st('wheel')) : null,
     autoSeatL: f('autoSeatL'), autoSeatR: f('autoSeatR'), autoWheel: f('autoWheel'),
-    overheat: { mode: text(oh), modes: list(oa.hvac_modes), target: numOf(oa.temperature), min: numOf(oa.min_temp) ?? 30, max: numOf(oa.max_temp) ?? 40, step: numOf(oa.target_temp_step) ?? 5, active: f('overheatActive') },
-    tires, tireUnit: CORNERS.map(c => unitOf(st(`tire${c}`))).find(Boolean) ?? 'bar', tireWarn: tires.some(x => x.warn === true),
+    overheat: { mode: text(oh), modes: list(oa.hvac_modes), target: numOf(oa.temperature), min: numOf(oa.min_temp) ?? 30, max: numOf(oa.max_temp) ?? 40, step: numOf(oa.target_temp_step) ?? 5, active: f('overheatActive') ?? (hvac === null ? null : hvac === 'overheat_protection') },
+    tires, tireUnit: CORNERS.map(c => unitOf(st(`tire${c}`))).find(Boolean) ?? 'bar', tireWarn: tires.some(x => x.warn === true) || tireAlert !== null, tireAlert,
+    tireKnown: (tires.length > 0 && tires.every(x => x.warn !== null)) || (link !== 'offline' && (soft !== null || hard !== null)),
     odometer: n('odometer'), odometerUnit: unit('odometer', 'km'),
-    software: { installed: str(ua.installed_version), latest: str(ua.latest_version), available: up?.state === 'on', installing: ua.in_progress === true || typeof ua.in_progress === 'number', percent: numOf(ua.update_percentage) }, dashcam: f('dashcam'),
+    software: { installed: str(ua.installed_version), latest: str(ua.latest_version), available: up?.state === 'on', installing: ua.in_progress === true || typeof ua.in_progress === 'number', percent: numOf(ua.update_percentage) }, dashcam: f('dashcam'), wifi: f('wifi'), cellular: f('cellular'),
     media: { state: text(media), title: str(ma.media_title), artist: str(ma.media_artist), volume: numOf(ma.volume_level), features: Number(ma.supported_features) || 0 },
     buttons, quota: n('quota'), credits: n('credits'),
     tone: link === 'offline' ? 'none' : locked === false || open.length ? 'warn' : isCharging || (climateOn === true && link === 'online') ? 'on' : 'none',
@@ -237,7 +299,16 @@ export const withUnit = (v: number | null, u: string, t: T, lang: Lang, digits =
 export const pressureDigits = (u: string) => /^(bar|atm)$/i.test(u) ? 1 : 0;
 export const pressureText = (v: number | null, u: string, lang: Lang) => carNum(v, lang, pressureDigits(u), true);
 export const degrees = (v: number | null, lang: Lang, digits = 1) => v === null ? '—' : `${carNum(v, lang, digits)}°`;
-export const clock = (ms: number, lang: Lang) => dateFormat(LOCALE[lang], { hour: '2-digit', minute: '2-digit' }).format(ms);
+/** the house's clock at a moment (the panel may be opened in another zone) */
+export const clock = (ms: number, lang: Lang) => dateFormat(LOCALE[lang], { hour: '2-digit', minute: '2-digit', ...zoneOption() }).format(ms);
+/** how many days of the house's calendar lie between now and a moment: 0 — today, 1 — tomorrow */
+export const dayGap = (at: number, now: number) => { const day = (ms: number) => { const d = houseDate(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000; }; return Math.round(day(at) - day(now)); };
+/** the day of a moment when it is not today: «завтра», further «3 дек.»; today — nothing */
+export function dayText(at: number, now: number, t: T, lang: Lang): string | null {
+  const gap = dayGap(at, now); return gap === 0 ? null : gap === 1 ? ck(t, 'day.tomorrow') : dateFormat(LOCALE[lang], { day: 'numeric', month: 'short', ...zoneOption() }).format(at);
+}
+/** a moment with its day: «в 22:15», «завтра в 22:15», «3 дек. в 22:15» — a clock time alone would be read as today's */
+export function whenText(at: number, now: number, t: T, lang: Lang): string { const day = dayText(at, now, t, lang), c = clock(at, lang); return day === null ? ck(t, 'when.today', { at: c }) : ck(t, 'when.day', { day, at: c }); }
 /** «4 ч 10 мин», «25 мин», «меньше минуты» */
 export function spanText(ms: number, t: T): string {
   const m = Math.max(0, Math.round(ms / 60_000)); if (m < 1) return ck(t, 'dur.now');
@@ -249,11 +320,11 @@ export function agoText(at: number | null, now: number, t: T): string {
   if (at === null) return '—'; const m = Math.max(0, Math.floor((now - at) / 60_000));
   return m < 2 ? ck(t, 'ago.now') : m < 60 ? ck(t, 'ago.m', { n: m }) : m < 48 * 60 ? ck(t, 'ago.h', { n: Math.floor(m / 60) }) : ck(t, 'ago.d', { n: Math.floor(m / 1440) });
 }
-export const placeText = (r: CarRead, t: T) => !r.place ? null : r.place.kind === 'home' ? ck(t, 'atHome') : r.place.kind === 'away' ? ck(t, 'away') : r.place.zone;
+export const placeText = (r: CarRead, t: T) => !r.place ? null : r.place.kind === 'home' ? ck(t, 'atHome') : r.place.kind === 'away' ? ck(t, 'away') : r.place.kind === 'work' ? ck(t, 'atWork') : r.place.zone;
 export const tagText = (x: Tag, t: T) => ck(t, `part.${x}`);
 export const chargingText = (r: CarRead, t: T) => r.charging ? ck(t, `chg.${r.charging}`) : r.cable === true ? ck(t, 'chg.cable') : r.cable === false ? ck(t, 'chg.disconnected') : ck(t, 'chg.unknown');
-/** «до 90 % в 22:15 · через 4 ч 10 мин» — the moment the limit is reached, counted from now */
-export const fullText = (r: CarRead, now: number, t: T, lang: Lang) => r.fullAt === null ? null : ck(t, 'fullAt', { p: carNum(r.limit.value, lang), at: clock(r.fullAt, lang), in: spanText(r.fullAt - now, t) });
+/** «до 90 % в 22:15 · через 4 ч 10 мин», «до 90 % завтра в 06:40 · через 9 ч 5 мин» — the moment the limit is reached, counted from now */
+export const fullText = (r: CarRead, now: number, t: T, lang: Lang) => r.fullAt === null ? null : ck(t, 'fullAt', { p: carNum(r.limit.value, lang), when: whenText(r.fullAt, now, t, lang), in: spanText(r.fullAt - now, t) });
 export type StatusWord = 'offline' | 'asleep' | 'driving' | 'charging' | 'parked';
 export const statusWord = (r: CarRead): StatusWord => r.link === 'offline' ? 'offline' : r.link === 'asleep' ? 'asleep' : r.driving ? 'driving' : r.isCharging ? 'charging' : 'parked';
 /** The one line under «Машина»: no link · not locked / what is open · charging · driving · asleep · where it stands. */
@@ -263,7 +334,7 @@ export function statusLine(r: CarRead, now: number, t: T, lang: Lang): string {
   if (r.locked === false && !r.driving) return join(ck(t, 'st.unlocked'), r.open[0] ? tagText(r.open[0], t).toLowerCase() : null);
   if (r.open.length) return ck(t, 'st.open', { what: tagText(r.open[0], t).toLowerCase() }) + (r.open.length > 1 ? ` ${ck(t, 'more', { n: r.open.length - 1 })}` : '');
   if (r.isCharging) return join(ck(t, 'st.charging'), r.kw !== null && withUnit(r.kw, 'kW', t, lang, 1));
-  if (r.driving) return join(ck(t, 'st.driving'), r.destination && r.arriveAt !== null ? ck(t, 'toAt', { where: r.destination, at: clock(r.arriveAt, lang) }) : r.destination ?? (r.speed !== null ? withUnit(r.speed, r.speedUnit, t, lang) : null));
+  if (r.driving) return join(ck(t, 'st.driving'), r.destination && r.arriveAt !== null ? ck(t, 'toAt', { where: r.destination, when: whenText(r.arriveAt, now, t, lang) }) : r.destination ?? (r.speed !== null ? withUnit(r.speed, r.speedUnit, t, lang) : null));
   return join(ck(t, r.link === 'asleep' ? 'st.asleep' : 'st.parked'), place);
 }
 /** The caption under the bar: charging — the speed and when it is full; driving — the speed and the charge on arrival; else the two temperatures. */
@@ -294,7 +365,7 @@ export const HIST_GROUPS: HistGroup[] = ['battery', 'charge', 'climate', 'tires'
 /** One line of «Все датчики»: a reading that has a number (`temps` draws two: inside and outside). */
 export interface HistItem { key: string; group: HistGroup; /** the roles it draws, each one series */ roles: string[]; ids: string[]; unit: string; digits: number; /** a counter (odometer, kWh): over days it is drawn as what each day added */ total: boolean; /** Home Assistant's statistics come in its own unit of the class (power in W): what one of ours is in them */ scale: number }
 const HIST: Array<[HistGroup, string[]]> = [
-  ['battery', ['battery', 'usable', 'range', 'rangeIdeal', 'rangeEst']], ['charge', ['chargerPower', 'chargerVoltage', 'chargerCurrent', 'chargeRate', 'energyAdded']],
+  ['battery', ['battery', 'usable', 'energyLeft', 'range', 'rangeIdeal', 'rangeEst']], ['charge', ['chargerPower', 'chargerVoltage', 'chargerCurrent', 'chargeRate', 'energyAdded']],
   ['climate', ['temps', 'driverTemp', 'passengerTemp']], ['tires', CORNERS.map(c => `tire${c}`)], ['drive', ['odometer', 'speed', 'power', 'traffic', 'distance', 'socArrival']],
   ['link', ['quota', 'credits']], ['relay', ['relayPower', 'relayCurrent', 'relayVoltage', 'relayToday']],
 ];

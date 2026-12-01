@@ -165,3 +165,5 @@
 }
 @container carpage (max-width:440px){.hm-shell .at-car-tabs button{font-size:.75rem;padding:0 2px}}
 .hm-shell.ah-shell[data-theme] button.at-car-btn.is-primary:disabled{background:transparent;color:var(--ah-muted)}
+.hm-shell .at-car-sub.at-car-alert{color:var(--car-amber);font-weight:600}
+.hm-shell .at-car-pcs{min-width:0}.hm-shell .at-car-pcs>span,.hm-shell .at-car-pcs>b{white-space:nowrap}.hm-shell .at-car-pcs .at-car-bolt{vertical-align:-2px;margin-right:5px}

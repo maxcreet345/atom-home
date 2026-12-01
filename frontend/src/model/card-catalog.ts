@@ -49,6 +49,10 @@ export interface RoleSpec {
   /** the appliance's own reading that its integration keeps on a companion device (Teslemetry: the command quota stands on the account's
    * device, not on the car's): suggested only when it has the field's suffix, is named after the appliance and comes from the profile's integration */
   kin?: boolean;
+  /** an entity its integration gives in one of its modes only and may take away by itself (Teslemetry: a car polled or streaming). Gone, it is
+   * a function the card has not got now — its family reads the same fact elsewhere — and no fault to call the installer for: the notice over the
+   * card does not name it (`loudLost`). A required field is always named, and the form marks every lost field as before */
+  fleeting?: boolean;
 }
 export interface Profile {
   id: string; version: string; category: Category; brand: string | null; titleKey: string; descKey: string;
@@ -445,6 +449,11 @@ export function instanceView(reg: Registry, id: string, inst: ProfileInstance, r
     manufacturer: dev?.manufacturer ?? null, model: dev?.model ?? null, haDeviceId: dev?.id ?? null, section: profile.kind === 'climate' ? 'climate' : 'systems',
   };
   return { id, instance: inst, profile, device, lost, incomplete };
+}
+/** The lost fields a card says aloud over itself («Нет данных: …», with «Заменить» for the installer): all of them but the optional ones
+ * their integration may take away by itself (`fleeting`). `lost` itself stays whole: the form marks each of them. */
+export function loudLost(v: Pick<InstanceView, 'lost' | 'profile'>): string[] {
+  return v.lost.filter(id => { const r = v.profile.roles.find(x => x.id === id); return !r || r.required || !r.fleeting; });
 }
 /** Where a new card goes while the installer has not said: in its room, when it has one and the card may stand in a room (opened from Home,
  * every card went «На главной» and none was in its room — 21.11.2026); else the card's first place. */

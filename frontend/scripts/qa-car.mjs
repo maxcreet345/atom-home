@@ -8,15 +8,18 @@
 //   - every field of the card is drawn somewhere (`data-role` over the tile and the five tabs = the card's bindings);
 //   - commands: none while looking; what cannot be undone asks first and «Отмена» sends nothing; a press on purpose sends exactly one call to
 //     the preview host (which refuses it) and the refusal is said; no link — the buttons are off; a view-only screen draws no control;
-//   - the house's energy figure is the same with the card and without; the car's own tiles are gone with the card, the relay's stay.
-// usage: node scripts/qa-car.mjs [out-dir]
+//   - the house's energy figure is the same with the card and without; the car's own tiles are gone with the card, the relay's stay;
+//   - the same car after Teslemetry changed its mode to streaming (its second dump of that evening, as it is: the car charging at home), the
+//     browser's clock set to the dump's moment — a card bound in streaming (94 fields, each drawn) and the card the house has, bound while the
+//     car was polled (it reads on, and nothing is shouted over it); the tyre counters, the guard's word; `stream-…` screenshots.
+// usage: node scripts/qa-car.mjs [out-dir]      (QA_CAR_ONLY=stream: the streamed car alone — a quick look while working; the gate is the whole run)
 import { chromium } from '../node_modules/playwright/index.mjs';
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, extname, basename } from 'node:path';
 import { layout } from './card-checks.mjs';
 import { devicesFor, suggestBindings } from '../src/model/card-catalog.ts';
-import { family, readCar, statusLine, chargingText, carNum } from '../src/appliances/car.profiles.ts';
+import { family, readCar, carBindings, statusLine, captionLine, fullText, chargingText, carNum } from '../src/appliances/car.profiles.ts';
 import { translator } from '../src/i18n/index.ts';
 import '../src/i18n/all.ts';
 import { fixturePath, SKIPPED } from './fixtures.mjs';
@@ -24,20 +27,35 @@ import { existsSync } from 'node:fs';
 const root = resolve(import.meta.dirname, '..'), dist = resolve(root, 'dist-preview'), out = resolve(root, process.argv[2] ?? 'evidence/car'), pics = resolve(root, '../private/car'); await mkdir(out, { recursive: true });
 // the car's pictures are the house's own (never in git): without them the script is skipped, not failed
 for (const f of ['w-closed.webp', 'w-door.webp', 'w-trunk.webp', 'w-charging.webp']) if (!existsSync(resolve(pics, f))) { console.error(`SKIP qa-car.mjs: picture missing: private/car/${f}`); process.exit(SKIPPED); }
-const live = JSON.parse(await readFile(fixturePath('criuleni-registry-live-20261121.json'), 'utf8')), dump = JSON.parse(await readFile(fixturePath('criuleni-car-20261201.json'), 'utf8'));
+const live = JSON.parse(await readFile(fixturePath('criuleni-registry-live-20261121.json'), 'utf8')), dump = JSON.parse(await readFile(fixturePath('criuleni-car-20261201.json'), 'utf8')), sdump = JSON.parse(await readFile(fixturePath('criuleni-car-stream-20261201.json'), 'utf8'));
 const houseConfig = JSON.parse(await readFile(fixturePath('criuleni-config-20261121.json'), 'utf8')), axe = await readFile(resolve(root, 'node_modules/axe-core/axe.min.js'), 'utf8');
 // the car's dump over the house: its devices, entities and states replace what the older snapshot has of them
-const dumpStates = Array.isArray(dump.states) ? Object.fromEntries(dump.states.map(s => [s.entity_id, s])) : dump.states;
-const base = structuredClone(live);
-base.devices = [...base.devices.filter(d => !dump.devices.some(x => x.id === d.id)), ...dump.devices.map(d => ({ id: d.id, name: d.name_by_user ?? d.name ?? null, model: d.model ?? null, model_id: d.model_id ?? null, manufacturer: d.manufacturer ?? null, area_id: d.area_id ?? null, entry_type: d.entry_type ?? null, disabled_by: d.disabled_by ?? null, via_device_id: d.via_device_id ?? null, labels: d.labels ?? [] }))];
-base.entities = [...base.entities.filter(e => !dump.entities.some(x => x.entity_id === e.entity_id)), ...dump.entities];
-for (const [id, st] of Object.entries(dumpStates)) base.states[id] = { ...st, last_updated: st.last_updated ?? st.last_changed };
+function over(dump) {
+  const dumpStates = Array.isArray(dump.states) ? Object.fromEntries(dump.states.map(s => [s.entity_id, s])) : dump.states, base = structuredClone(live);
+  base.devices = [...base.devices.filter(d => !dump.devices.some(x => x.id === d.id)), ...dump.devices.map(d => ({ id: d.id, name: d.name_by_user ?? d.name ?? null, model: d.model ?? null, model_id: d.model_id ?? null, manufacturer: d.manufacturer ?? null, area_id: d.area_id ?? null, entry_type: d.entry_type ?? null, disabled_by: d.disabled_by ?? null, via_device_id: d.via_device_id ?? null, labels: d.labels ?? [] }))];
+  base.entities = [...base.entities.filter(e => !dump.entities.some(x => x.entity_id === e.entity_id)), ...dump.entities];
+  for (const [id, st] of Object.entries(dumpStates)) base.states[id] = { ...st, last_updated: st.last_updated ?? st.last_changed };
+  return base;
+}
+const base = over(dump);
 const P = family.profiles[0], dev = devicesFor(base, P)[0], own = suggestBindings(base, P, dev.id), ID = 'ccarqa1', t = translator('ru');
 const relayDev = dump.devices.find(d => d.id !== dev.id), relayOf = (domain, re) => dump.entities.find(e => e.device_id === relayDev?.id && e.entity_id.startsWith(domain + '.') && re.test(e.entity_id))?.entity_id;
 const relay = { relayPower: relayOf('sensor', /(?<!apparent|reactive)_power$/), relayCurrent: relayOf('sensor', /_current$/), relayVoltage: relayOf('sensor', /_voltage$/), relayToday: relayOf('sensor', /_energy_today$/), relaySwitch: relayOf('switch', /./) };
 const B = { ...own, ...Object.fromEntries(Object.entries(relay).filter(([, v]) => v)) };
 const PHOTOS = { closed: '/atom_home_photos/w-closed.webp', door: '/atom_home_photos/w-door.webp', trunk: '/atom_home_photos/w-trunk.webp', charging: '/atom_home_photos/w-charging.webp' };
 const inst = (photos = true, { relay = true, placement = ['home'], roomId } = {}) => ({ profileId: P.id, profileVersion: P.version, deviceId: dev.id, bindings: relay ? B : own, placement, ...(roomId ? { roomId } : {}), ...(photos ? { photos: PHOTOS } : {}) });
+// ---- the streamed car: the house with the second dump over it. `SB`: a card bound now; `B` on this house: the card bound while the car was polled
+const sbase = over(sdump), sdev = devicesFor(sbase, P)[0], sown = suggestBindings(sbase, P, sdev.id);
+const SB = { ...sown, ...Object.fromEntries(Object.entries(relay).filter(([, v]) => v && sbase.states[v])) };
+// the dump's moment: the latest thing an entity of the car told, a minute on
+const S_AT = Math.max(...sdump.entities.filter(e => e.device_id === sdev.id && !e.disabled_by).map(e => Date.parse(sbase.states[e.entity_id]?.last_changed ?? '')).filter(Number.isFinite)) + 60_000;
+function streamVariant(name) {
+  const reg = structuredClone(sbase), set = (role, state) => { const id = SB[role]; if (!id || !reg.states[id]) return; reg.states[id] = { ...reg.states[id], state: String(state), last_updated: iso(S_AT - 40_000), last_changed: iso(S_AT - 40_000) }; };
+  if (name === 'ssoft') set('tireSoft', 1);
+  if (name === 'shard') { set('tireSoft', 2); set('tireHard', 1); }
+  if (name === 'sguard') { set('sentry', 'on'); set('sentryState', 'aware'); }
+  return reg;
+}
 // a room of the house that has the most devices (no room is named in this file)
 const ROOM = (() => { const n = new Map(); for (const d of base.devices) if (d.area_id) n.set(d.area_id, (n.get(d.area_id) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; })();
 const iso = ms => new Date(ms).toISOString();
@@ -59,12 +77,13 @@ function variant(name, NOW = Date.now()) {
 }
 const STATES = ['parked', 'charging', 'driving', 'asleep', 'door', 'open', 'allopen', 'offline', 'tires', 'real'];
 // a state is made when the page asks for it: «через 4 ч 10 мин» and «только что» are counted from that moment, not from the script's start
-const served = {}, fixture = s => { const at = Date.now(), reg = variant(s, at); served[s] = { reg, at }; return JSON.stringify(reg); };
+const served = {}, fixture = s => { const stream = /^s(real|soft|hard|guard)$/.test(s), at = stream ? S_AT : Date.now(), reg = stream ? streamVariant(s) : variant(s, at); served[s] = { reg, at }; return JSON.stringify(reg); };
 /** what the model says of the state the page was given: the tile and the page must say the same (no place of the house is typed into this file) */
-const say = s => statusLine(readCar(served[s].reg, B, served[s].at), served[s].at, t, 'ru');
+const say = (s, b = B) => statusLine(readCar(served[s].reg, b, served[s].at), served[s].at, t, 'ru');
 const cfgOf = (theme, { card = true, photos = true, extra = {}, lang = 'ru', relay = true, placement, roomId } = {}) => JSON.stringify({ ...houseConfig, ...extra, home: { ...houseConfig.home, theme, language: lang }, profileInstances: { ...(houseConfig.profileInstances ?? {}), ...(card ? { [ID]: inst(photos, { relay, placement, roomId }) } : {}) } });
 // history for the preview host, made here in the QA layer only: today's readings, the statistics of a month, the journal's rows
-function history(NOW = Date.now()) {
+function history(NOW = Date.now(), B_ = B, base_ = base) {
+  const B = B_, base = base_; // the card's fields and the house they are read in (the streamed one has its own)
   const num = Object.entries(B).filter(([, id]) => id.startsWith('sensor.') && Number.isFinite(Number(base.states[id]?.state))), today = {}, hourMean = {}, day = {};
   const midnight = new Date(NOW); midnight.setHours(0, 0, 0, 0);
   for (const [role, id] of num) { const cur = Number(base.states[id].state), amp = Math.max(1, Math.abs(cur) * 0.12), wave = (i, n) => cur + Math.sin(i * 0.9 + role.length) * amp * 0.5 * (1 - i / n) + Math.cos(i * 0.37) * amp * 0.2 * (1 - i / n);
@@ -79,7 +98,7 @@ function history(NOW = Date.now()) {
 const server = createServer(async (req, res) => { try { const u = new URL(req.url, 'http://l');
   if (u.pathname === '/') { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}#root{height:100%}</style><div id="root"></div><script type="module">import "/atom-preview.js";window.ready=true</script>'); return; }
   const fx = /^\/fixture-(\w+)\.json$/.exec(u.pathname); if (fx) { res.setHeader('content-type', 'application/json'); res.end(fixture(fx[1])); return; }
-  if (u.pathname === '/history.json') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(history())); return; }
+  if (u.pathname === '/history.json') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(u.searchParams.has('stream') ? history(S_AT, SB, sbase) : history())); return; }
   if (u.pathname.startsWith('/atom_home_photos/')) { res.setHeader('content-type', 'image/webp'); res.end(await readFile(resolve(pics, basename(decodeURIComponent(u.pathname))))); return; }
   const p = resolve(dist, '.' + decodeURIComponent(u.pathname)); res.setHeader('content-type', ({ '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' })[extname(p)] ?? 'application/octet-stream'); res.end(await readFile(p)); } catch { res.statusCode = 404; res.end(); } });
 await new Promise(r => server.listen(0, '127.0.0.1', r)); const origin = 'http://127.0.0.1:' + server.address().port;
@@ -88,17 +107,19 @@ const check = (n, p, d = {}) => { checks.push({ n, p: !!p, ...d }); if (!p) cons
 const R = 'document.getElementById("root").shadowRoot';
 const VIEWS = [['phone', { width: 412, height: 915 }], ['tablet', { width: 1280, height: 800 }]];
 const TABS = ['overview', 'climate', 'charge', 'history', 'service'];
-const WORD = { parked: /^Стоит · /, charging: /^Заряжается · \d+,\d\sкВт$/, driving: /^Едет · Дом в \d\d:\d\d$/, asleep: /^Спит · /, door: /^Не заперта · дверь водителя$/, open: /^Не заперта · дверь водителя$/, allopen: /^Не заперта · дверь водителя$/, offline: /^Нет связи · данные /, tires: /^Стоит · /, real: /./ /* whatever the dump says: the model's own line, checked against the tile above */ };
+const WORD = { parked: /^Стоит · /, charging: /^Заряжается · \d+,\d\sкВт$/, driving: /^Едет · Дом (завтра )?в \d\d:\d\d$/, asleep: /^Спит · /, door: /^Не заперта · дверь водителя$/, open: /^Не заперта · дверь водителя$/, allopen: /^Не заперта · дверь водителя$/, offline: /^Нет связи · данные /, tires: /^Стоит · /, real: /./ /* whatever the dump says: the model's own line, checked against the tile above */ };
 try {
   for (const [vp, size] of VIEWS) for (const theme of ['light', 'dark']) {
-    const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: vp === 'phone' }), page = await ctx.newPage(), tag = `${vp}/${theme}`;
-    page.on('pageerror', e => errors.push(`${tag}: ${e.message}`)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`${tag}: ${m.text()}`); });
+    const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: vp === 'phone' }), tag = `${vp}/${theme}`;
+    // `page` and `pre` change once, below: the streamed car is looked at in a context of its own, whose clock is the dump's
+    const listen = pg => { pg.on('pageerror', e => errors.push(`${tag}: ${e.message}`)); pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`${tag}: ${m.text()}`); }); return pg; };
+    let page = listen(await ctx.newPage()), pre = '';
     const open = async (hash, fx = 'parked', o = {}) => { await page.goto('about:blank'); await page.goto(origin + '/?shadow=1' + hash); await page.waitForFunction(() => window.ready);
       await page.evaluate(async ([cfg, fx, admin, hist, user, users, scopes]) => { localStorage.clear(); localStorage.setItem('atom-home:config', cfg); if (scopes) { localStorage.setItem('atom-home:layout-device', 'qa'); localStorage.setItem('atom-home:preview-layouts', JSON.stringify({ profiles: { qa: { name: 'QA', scopes, rev: 1, updated: 0 } } })); } if (user) { window.__userId = user; window.__authUsers = users; }
-        if (hist) { const h = await (await fetch('/history.json')).json(); window.__weatherHistory = h.today; window.__energyStats = h.stats; window.__camHistory = h.text; }
-        window.__beforeDraw = h => h.setAdmin(admin); await window.mountPreview(document.getElementById('root'), await (await fetch(`/fixture-${fx}.json`)).json()); }, [o.cfg ?? cfgOf(theme, o), fx, o.admin ?? true, !!o.hist, o.user ?? null, o.users ?? null, o.scopes ?? null]);
+        if (hist) { const h = await (await fetch(hist === 'stream' ? '/history.json?stream=1' : '/history.json')).json(); window.__weatherHistory = h.today; window.__energyStats = h.stats; window.__camHistory = h.text; }
+        window.__beforeDraw = h => h.setAdmin(admin); await window.mountPreview(document.getElementById('root'), await (await fetch(`/fixture-${fx}.json`)).json()); }, [o.cfg ?? cfgOf(theme, o), fx, o.admin ?? true, o.hist ?? false, o.user ?? null, o.users ?? null, o.scopes ?? null]);
       await page.waitForTimeout(o.wait ?? 700); };
-    const shot = n => page.screenshot({ path: resolve(out, `${vp}-${theme}-${n}.png`) });
+    const shot = n => page.screenshot({ path: resolve(out, `${pre}${vp}-${theme}-${n}.png`) });
     const sent = () => page.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws').map(c => `${c.domain}.${c.service} ${c.data.entity_id ?? ''}${c.data.option ? ' ' + c.data.option : ''}`));
     const q = (sel, f = 'textContent') => page.evaluate(`[...${R}.querySelectorAll(${JSON.stringify(sel)})].map(e => e.${f})`);
     const one = async (sel, f = 'innerText') => ((await q(sel, f))[0] ?? '').replace(/\u00a0/g, ' ');
@@ -106,6 +127,7 @@ try {
     const small = sel => page.evaluate(`[...${R}.querySelectorAll(${JSON.stringify(sel)})].filter(b => b.getAttribute('role') !== 'switch' && b.offsetWidth && (b.offsetWidth < 44 || b.offsetHeight < 44)).map(b => (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 24) + ' ' + b.offsetWidth + 'x' + b.offsetHeight)`);
     const runAxe = async sel => { await page.addScriptTag({ content: axe }); return page.evaluate(async sel => { const el = document.getElementById('root').shadowRoot.querySelector(sel); if (!el) return ['nothing to check']; const r = await window.axe.run(el, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'], rules: { region: { enabled: false } } }); return r.violations.filter(v => ['critical', 'serious'].includes(v.impact)).map(v => `${v.id}: ${v.nodes.slice(0, 3).map(n => `${n.target.flat().join(' ')} ${(n.any[0]?.message ?? '').slice(0, 90)}`).join(' | ').slice(0, 400)}`); }, sel); };
     const roles = () => page.evaluate(`[...${R}.querySelectorAll('.at-car-tile [data-role], .at-car-page [data-role], .at-car-page[data-role]')].flatMap(e => e.dataset.role.split(' ')).filter(Boolean)`);
+    polled: { if (process.env.QA_CAR_ONLY === 'stream') break polled;
     // ---- Home: the tile in every state, beside the heating tile
     for (const state of STATES) {
       await open('#home', state);
@@ -119,7 +141,7 @@ try {
       check(`${tag}/${state}: the picture and what it does not show`, tile.pic === want[0] && JSON.stringify(tile.tags) === JSON.stringify(want[1]) && tile.loaded, { pic: tile.pic, tags: tile.tags, loaded: tile.loaded });
       check(`${tag}/${state}: one colour at a time`, tile.cls.includes(` tone-${{ charging: 'on', driving: 'on', door: 'warn', open: 'warn', allopen: 'warn', real: 'warn' }[state] ?? 'none'} `), { cls: tile.cls });
       check(`${tag}/${state}: three buttons, off only without a link`, tile.acts.length === 3 && tile.acts.every(a => / \(off\)$/.test(a) === (state === 'offline')), { acts: tile.acts });
-      if (state === 'charging') check(`${tag}: charging — «Стоп», the speed by the relay and when it is full`, tile.acts[2] === 'Стоп' && /^7,4 кВт\s+· до 90 % в \d\d:\d\d · через 4 ч (10|9) мин$/.test(await one('.at-car-tile .at-car-cap')), { cap: await one('.at-car-tile .at-car-cap'), acts: tile.acts });
+      if (state === 'charging') check(`${tag}: charging — «Стоп», the speed by the relay and when it is full`, tile.acts[2] === 'Стоп' && /^7,4 кВт\s+· до 90 % (завтра )?в \d\d:\d\d · через 4 ч (10|9) мин$/.test(await one('.at-car-tile .at-car-cap')), { cap: await one('.at-car-tile .at-car-cap'), acts: tile.acts });
       if (state === 'real') check(`${tag}: the relay loaded, the car away — nothing says «charging»`, !/кВт|Заряжается/.test(await one('.at-car-tile')) && tile.acts[2] === 'Лючок', { text: (await one('.at-car-tile')).slice(0, 200) });
       const l = await layout(page, '.at-car-tile'); check(`${tag}/${state}: tile layout`, !l.length, { l });
       check(`${tag}/${state}: no sideways scroll`, !(await sideways()));
@@ -278,6 +300,90 @@ try {
         await open(`#car?device=card:${ID}`, 'parked', { wait: 1000 }); await page.evaluate(`${R}.querySelector('[data-part="preview"]')?.scrollIntoView({ block: 'start' })`); await page.waitForTimeout(300);
         check(`${tag}: the catalog's preview draws the car's own tile`, (await q('.at-cards-preview .at-car-tile')).length === 1 && (await sent()).length === 0); await shot('catalog-preview'); }
     }
+    }
+    // ---- the streamed car (the second dump, as it is): a context whose clock stands at the dump's moment, so «завтра в …» is what the house saw
+    const sctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: vp === 'phone' }); await sctx.clock.setFixedTime(new Date(S_AT)); page = listen(await sctx.newPage()); pre = 'stream-';
+    {
+      const stag = `${tag}/stream`, norm = x => x.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim(), tr = { ru: t, ro: translator('ro'), en: translator('en') };
+      const scfg = (bindings, lang = 'ru') => JSON.stringify({ ...houseConfig, home: { ...houseConfig.home, theme, language: lang }, profileInstances: { ...(houseConfig.profileInstances ?? {}), [ID]: { profileId: P.id, profileVersion: P.version, deviceId: sdev.id, bindings, placement: ['home'], photos: PHOTOS } } });
+      const lostNotes = () => q('.at-cards-lostnote').then(x => x.length);
+      // what the model says at the dump's moment (the page may be a minute on by its own redraw: either is right)
+      const cap = (r, lang, d = 0) => { const c = captionLine(r, S_AT + d, tr[lang], lang); return norm(`${c.lead}${c.lead && c.rest ? ' · ' : ''}${c.rest}`); };
+      const tileOf = () => page.evaluate(`(() => { const c = ${R}.querySelector('.at-car-tile'); if (!c) return null; return { line: c.querySelector('.at-car-tile-head small').innerText, soc: c.querySelector('.at-car-soc b').textContent, range: c.querySelector('.at-car-soc span').textContent, cap: c.querySelector('.at-car-cap').innerText, pic: c.querySelector('[data-car-picture]')?.dataset.carPicture, acts: [...c.querySelectorAll('.at-car-acts button')].map(b => b.innerText.trim()), loaded: [...c.querySelectorAll('img')].every(i => i.complete && i.naturalWidth > 0) }; })()`);
+      for (const [name, bindings] of [['bound in streaming', SB], ['bound while polled', B]]) {
+        const flip = bindings === B, n = flip ? 'flip-' : '', eff = carBindings(sbase, bindings);
+        // Home: the tile
+        await open('#home', 'sreal', { cfg: scfg(bindings) }); const rr = readCar(served.sreal.reg, bindings, S_AT), tile = await tileOf();
+        check(`${stag}: the browser's clock is the dump's moment`, (await page.evaluate(() => Date.now())) === S_AT);
+        check(`${stag}/${name}: the tile is on Home`, !!tile); if (!tile) continue;
+        check(`${stag}/${name}: the dump — the car charges at home and its limit is reached on another day`, rr.isCharging && rr.place?.kind === 'home' && rr.fullAt !== null && new Date(rr.fullAt).toDateString() !== new Date(S_AT).toDateString());
+        check(`${stag}/${name}: the tile's line is the model's`, norm(tile.line) === norm(say('sreal', bindings)), { line: tile.line.length });
+        check(`${stag}/${name}: the caption — the speed, and when the limit is reached WITH its day`, [0, 60_000].some(d => norm(tile.cap) === cap(rr, 'ru', d)) && /кВт · до \d+ % (завтра|\d+ \S+) в \d\d:\d\d · через \d+ ч( \d+ мин)?$/.test(norm(tile.cap)), { ok: /завтра/.test(tile.cap) });
+        check(`${stag}/${name}: a whole percent and a range, not «—»`, /^\d+%$/.test(tile.soc) && tile.soc === `${carNum(rr.soc, 'ru')}%` && !Number.isInteger(rr.soc) && /^\d+\sкм$/.test(tile.range), { soc: /^\d+%$/.test(tile.soc), range: /^\d/.test(tile.range) });
+        check(`${stag}/${name}: the charging picture, «Стоп» offered`, tile.pic === 'charging' && tile.loaded && tile.acts[2] === 'Стоп', { pic: tile.pic, acts: tile.acts });
+        check(`${stag}/${name}: nothing is shouted over the card on Home`, (await lostNotes()) === 0);
+        { const l = await layout(page, '.at-car-tile'); check(`${stag}/${name}: tile layout`, !l.length, { l }); const sm = await small('.at-car-tile button:not(.at-car-open)'); check(`${stag}/${name}: 44 px targets on the tile`, !sm.length, { sm }); const a = await runAxe('.at-car-tile'); check(`${stag}/${name}: axe on the tile`, !a.length, { a }); }
+        check(`${stag}/${name}: Home — no sideways scroll, no commands`, !(await sideways()) && (await sent()).length === 0);
+        await page.evaluate(`${R}.querySelector('.at-car-tile').scrollIntoView({ block: ${vp === 'phone' ? "'center'" : "'nearest'"} })`); await page.waitForTimeout(150); await shot(`${n}home`);
+        // the page: five tabs
+        const seen = new Set(); for (const r of await roles()) seen.add(r);
+        for (const tab of TABS) {
+          await open(`#car?filter=${tab}`, 'sreal', { cfg: scfg(bindings), hist: tab === 'history' ? 'stream' : false, wait: tab === 'history' ? 1200 : 700 });
+          check(`${stag}/${name}/${tab}: the page is open, nothing shouted over it`, (await q('.at-car-page', 'dataset.carTab'))[0] === tab && (await lostNotes()) === 0);
+          if (tab === 'overview') { await page.evaluate(`${R}.querySelector('.at-car-link').click()`); await page.waitForTimeout(150);
+            const hero = norm(await one('.at-car-kwline')), full = d => norm(fullText(rr, S_AT + d, t, 'ru') ?? '');
+            check(`${stag}/${name}: Обзор — the hero says when the limit is reached with its day`, [0, 60_000].some(d => hero.endsWith(full(d))) && /(завтра|\d+ \S+) в \d\d:\d\d/.test(hero), { ok: /завтра/.test(hero) });
+            check(`${stag}/${name}: Обзор — «В машине» by the driver's seat, said as that`, norm(await one('[data-role~="seatOccupied"]')).includes(t(rr.userPresent ? 'car.user.seat.yes' : 'car.user.seat.no')) && rr.userBy === 'seat');
+            check(`${stag}/${name}: Обзор — the kWh in the battery ${flip ? 'wait for the installer' : 'are a chip'}`, (await q('[data-role="energyLeft"]')).length === (flip ? 0 : 1) && (flip || norm(await one('[data-role="energyLeft"]')) === norm(t('car.energyLeft', { v: `${carNum(rr.energyLeft, 'ru', 1)} кВт·ч` }))), {}); }
+          if (tab === 'climate') check(`${stag}/${name}: Климат — both set temperatures, the cabin's warming and the overheat guard from the one list`, /^\d+(,\d)?° · \d+(,\d)?°$/.test(norm(await one('.at-car-row .at-car-val'))) && (await q('.at-car-flag[data-role~="hvacState"]')).length === 1 && (await q('.at-car-blk h3 [data-role~="hvacState"]')).length === 1 && rr.precond === false && rr.overheat.active === false, { set: norm(await one('.at-car-row .at-car-val')).length });
+          if (tab === 'charge') { const info = norm(await one('.at-car-stage-info')), cells = (await q('.at-car-dl small')).map(norm);
+            check(`${stag}/${name}: Зарядка — the hero and the cell under it both say the day`, [0, 60_000].some(d => info.includes(norm(fullText(rr, S_AT + d, t, 'ru') ?? '?'))) && cells.some(c => /^до лимита, (завтра|\d+ \S+) в \d\d:\d\d$/.test(c)) && info.startsWith(chargingText(rr, t)), { cells: cells.length });
+            check(`${stag}/${name}: Зарядка — the speed is said, and whose it is`, rr.kw !== null && (await one('.at-car-kw')).replace(/\s+/g, '') === `${carNum(rr.kw, 'ru', 1, true)}кВт` && /Скорость зарядки по/.test(info), { src: rr.kwSource }); }
+          if (tab === 'service') { const about = norm(await one('.at-car-page'));
+            check(`${stag}/${name}: Сервис — the tyres by the counters: in order, no wheel blamed`, norm(await one('.at-car-blk h3')) === 'Шины Давление в норме' && (await q('.at-car-stat')).length === 4 && (await q('.at-car-stat.is-bad')).length === 0 && (await q('[data-car-tires]')).length === 0, { h: norm(await one('.at-car-blk h3')) });
+            check(`${stag}/${name}: Сервис — no row for what streaming does not tell (the built-in dashcam)`, (await q('[data-role="dashcam"]')).length === 0 && !/Видеорегистратор/.test(about));
+            check(`${stag}/${name}: Сервис — the car's network and the guest mode ${flip ? 'wait for the installer' : 'are there'}`, flip ? !/Сеть машины|Гостевой режим/.test(about) : /Сеть машины/.test(about) && norm(await one('[data-role="wifi cellular"]')).endsWith([rr.wifi ? 'Wi-Fi' : null, rr.cellular ? 'Сотовая' : null].filter(Boolean).join(' · ') || 'Нет сети') && (await q('[data-role="guest"] [role=switch]')).length === 1, {}); }
+          if (tab === 'history') check(`${stag}/${name}: История — today's charge is drawn, the readings listed are the card's`, (await q('.at-car-chart svg .at-car-line')).length === 1 && (await q('[data-car-sensor="range"]')).length === 1 && (await q('[data-car-sensor="energyLeft"]')).length === (flip ? 0 : 1) && (await q('[data-car-sensor="power"]')).length === 0, { n: (await q('[data-car-sensor]')).length });
+          for (const r of await roles()) seen.add(r);
+          const l = await layout(page, '.at-car-page'); check(`${stag}/${name}/${tab}: layout`, !l.length, { l });
+          const sm = await small('.at-car-page button, .at-car-page summary'); check(`${stag}/${name}/${tab}: 44 px targets`, !sm.length, { sm });
+          const a = await runAxe('.at-car-page'); check(`${stag}/${name}/${tab}: axe`, !a.length, { a });
+          check(`${stag}/${name}/${tab}: no sideways scroll, no commands`, !(await sideways()) && (await sent()).length === 0);
+          await page.evaluate(`${R}.querySelector('.hm-main').scrollTop = 0`); await shot(`${n}page-${tab}-1`);
+          const more = await page.evaluate(`(() => { const m = ${R}.querySelector('.hm-main'); m.scrollTop = m.scrollHeight; return m.scrollTop > 40; })()`); if (more) { await page.waitForTimeout(150); await shot(`${n}page-${tab}-2`); }
+        }
+        // every field the card reads by is drawn somewhere, and nothing else is
+        const lacking = Object.keys(eff).filter(r => !seen.has(r)), stray = [...seen].filter(r => !(r in eff));
+        check(`${stag}/${name}: every field of the card is drawn somewhere (${Object.keys(eff).length})`, !lacking.length && !stray.length && Object.keys(sown).length === 94 && (flip ? Object.keys(eff).filter(k => eff[k] !== B[k]).length === 8 && Object.keys(B).filter(k => !(k in eff)).length === 9 : eff === SB), { lacking, stray });
+      }
+      // the tyre counters and the guard's word (the dump with one state changed)
+      for (const [fx, kind, side, text] of [['ssoft', 'soft', 'Проверьте давление', /^Есть предупреждение по шинам/], ['shard', 'hard', 'Срочно проверьте шины', /^Срочное предупреждение по шинам/]]) {
+        await open('#car?filter=service', fx, { cfg: scfg(SB) });
+        check(`${stag}: a ${kind} tyre warning — said in words, no wheel blamed`, norm(await one('.at-car-blk h3')) === `Шины ${side}` && text.test(norm(await one(`[data-car-tires="${kind}"]`))) && (await q('.at-car-stat.is-bad')).length === 0, { h: norm(await one('.at-car-blk h3')) });
+        const l = await layout(page, '.at-car-page'), a = await runAxe('.at-car-page'); check(`${stag}: a ${kind} tyre warning — layout, axe, no commands`, !l.length && !a.length && (await sent()).length === 0, { l, a }); await shot(`tires-${kind}`);
+      }
+      await open('#car', 'sguard', { cfg: scfg(SB) }); check(`${stag}: the guard's own word («Насторожилась»: more than on and off) from its sensor`, norm(await one('[data-car-act="sentry"]')) === 'Охрана Насторожилась' && (await q('[data-role="sentry sentryState"]')).length === 1 && (await sent()).length === 0, { said: norm(await one('[data-car-act="sentry"]')) });
+      if (theme === 'light') {
+        // Romanian and English: the day is said there too, and nothing is cut off
+        for (const lang of ['ro', 'en']) { await open('#home', 'sreal', { cfg: scfg(SB, lang) }); const rr = readCar(served.sreal.reg, SB, S_AT), tile = await tileOf(), l = await layout(page, '.at-car-tile');
+          check(`${stag}/${lang}: the tile's caption says the day`, !!tile && [0, 60_000].some(d => norm(tile.cap) === cap(rr, lang, d)) && (lang === 'ro' ? /(mâine|\d+ \S+) la \d\d:\d\d/ : /(tomorrow|\d+ \S+) at \d\d:\d\d/).test(norm(tile?.cap ?? '')) && !l.length, { l });
+          await page.evaluate(`${R}.querySelector('.at-car-tile').scrollIntoView({ block: 'center' })`); await page.waitForTimeout(120); await shot(`home-${lang}`);
+          for (const tab of TABS) { await open(`#car?filter=${tab}`, 'sreal', { cfg: scfg(SB, lang), hist: tab === 'history' ? 'stream' : false }); const l2 = await layout(page, '.at-car-page'), s2 = await small('.at-car-page button, .at-car-page summary'); check(`${stag}/${lang}/${tab}: layout and targets`, !l2.length && !s2.length && !(await sideways()) && (await sent()).length === 0, { l2, s2 }); if (tab === 'charge' || tab === 'service') await shot(`page-${tab}-${lang}`); } }
+        // «Настроить карточку» of the card bound while polled: the form still marks each field whose entity is gone, and offers the streamed ones
+        if (vp === 'tablet') { await open(`#car?device=card:${ID}`, 'sreal', { cfg: scfg(B), wait: 1000 });
+          const form = await page.evaluate(`(() => { const f = ${R}.querySelector('.at-cards[data-step="form"]'); return f ? { lost: [...f.querySelectorAll('.at-cards-field.is-lost')].map(x => x.dataset.role), offered: [...f.querySelectorAll('.at-cards-field')].filter(x => !x.querySelector('select').value && x.querySelectorAll('option').length > 1).map(x => x.dataset.role) } : null; })()`);
+          check(`${stag}: the form marks the thirteen fields whose entities are gone and offers streaming's own`, !!form && form.lost.length === 13 && ['energyLeft', 'sentryState', 'wifi', 'cellular', 'guest', 'hvacState', 'tireSoft', 'tireHard', 'seatOccupied', 'atHome', 'atWork'].every(r => form.offered.includes(r)) && (await sent()).length === 0, form ?? {});
+          await page.evaluate(`${R}.querySelector('.at-cards-field.is-lost')?.scrollIntoView({ block: 'center' })`); await page.waitForTimeout(200); await shot('flip-form');
+          // the device's row pressed again binds the card anew — the catalog's own way; then «Сохранить». What the form does not edit stays with the card
+          await page.evaluate(`${R}.querySelector('.at-cards-device[data-device=${JSON.stringify(sdev.id)}]').click()`); await page.waitForTimeout(400);
+          const again = await page.evaluate(`(() => { const f = ${R}.querySelector('.at-cards[data-step="form"]'); return { lost: f.querySelectorAll('.at-cards-field.is-lost').length, bound: [...f.querySelectorAll('.at-cards-field')].filter(x => x.querySelector('select').value).map(x => x.dataset.role) }; })()`);
+          check(`${stag}: the device's row pressed again — the 94 fields of the streamed car are filled, none lost; the relay's five are the installer's to pick again`, again.lost === 0 && again.bound.length === 94 && Object.keys(sown).every(r => again.bound.includes(r)), { lost: again.lost, n: again.bound.length });
+          await page.evaluate(`${R}.querySelector('.at-cards [data-action="add-card"]').click()`); await page.waitForTimeout(700);
+          const saved = await page.evaluate(id => JSON.parse(localStorage.getItem('atom-home:config') ?? '{}').profileInstances?.[id] ?? null, ID);
+          check(`${stag}: saved — the card has the streamed bindings, and still its own pictures`, !!saved && Object.keys(saved.bindings).length === 94 && Object.keys(sown).every(r => saved.bindings[r] === sown[r]) && JSON.stringify(saved.photos) === JSON.stringify(PHOTOS) && (await sent()).length === 0, { n: saved ? Object.keys(saved.bindings).length : null, photos: !!saved?.photos }); }
+      }
+    }
+    await sctx.close();
     await ctx.close();
   }
 } finally {
