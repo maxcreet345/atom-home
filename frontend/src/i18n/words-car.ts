@@ -168,7 +168,7 @@ const ro: Record<keyof typeof ru, string> = {
   'car.pic.closed': 'totul este închis', 'car.pic.door': 'ușa șoferului este deschisă', 'car.pic.trunk': 'portbagajul este deschis', 'car.pic.frunk': 'portbagajul din față este deschis', 'car.pic.charging': 'se încarcă', 'car.pic.cable': 'cablul este conectat', 'car.pic.also': 'De asemenea',
   'car.bar': 'Încărcare {p} %, încarcă până la {l} %', 'car.top': 'Mașina de sus', 'car.allClosed': 'Totul este închis', 'car.openPage': 'Deschide pagina',
   'car.tile.stop': 'Stop', 'car.tile.start': 'Încarcă', 'car.tile.port': 'Clapetă',
-  'car.lock.name': 'Încuietoare', 'car.lock.open': 'Descuiată', 'car.lock.closed': 'Încuiată', 'car.lock.do': 'Încuie', 'car.lock.undo': 'Descuie',
+  'car.lock.name': 'Blocare', 'car.lock.open': 'Descuiată', 'car.lock.closed': 'Încuiată', 'car.lock.do': 'Încuie', 'car.lock.undo': 'Descuie',
   'car.climate.name': 'Clima', 'car.climate.on': 'Pornește clima', 'car.climate.off': 'Oprește clima',
   'car.on': 'Pornit', 'car.off': 'Oprit', 'car.yes': 'Da', 'car.no': 'Nu', 'car.works': 'Lucrează', 'car.worksNot': 'Nu lucrează', 'car.goes': 'Merge',
   'car.ask.unlock': 'Descuiați mașina? Ușile se deblochează. Mașina se încuie singură dacă nu urcă nimeni.', 'car.ask.unlock.yes': 'Descuie',

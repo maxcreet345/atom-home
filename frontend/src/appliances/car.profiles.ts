@@ -142,13 +142,14 @@ export function depict(r: Pick<CarRead, 'link' | 'open' | 'isCharging' | 'cable'
   const tags: Tag[] = r.link === 'offline' ? [] : [...r.open.filter(x => x !== shown), ...(picture !== 'charging' && plug ? [r.isCharging ? 'charging' as const : 'cable' as const] : !plug && r.port === 'open' ? ['port' as const] : [])];
   return { picture, tags };
 }
-/** The car's own pictures by state, kept with the card (`instance.photos`: closed, door, trunk, charging, frunk): a path under the panel's photo
- * folder, or a bare file name there. Anything else (another site's address, a script) is not a picture of the house and is dropped. */
+/** The car's own pictures by state, kept with the card (`instance.photos`: closed, door, trunk, charging, frunk): each a whole path of this
+ * house (`/atom_home_photos/<file>`). Whole, because the integration keeps a photo that the settings name from being deleted by looking for its
+ * URL in them (config_state.references_url): a bare file name would not be found. Another site's address is not a picture of the house. */
 export function carPhotos(inst: ProfileInstance): Partial<Record<Picture, string>> {
   const raw = (inst as unknown as { photos?: unknown }).photos, out: Partial<Record<Picture, string>> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const k of PICTURES) { const v = (raw as Record<string, unknown>)[k]; if (typeof v !== 'string' || !v.trim() || v.length > 300) continue;
-    const x = v.trim(); if (/^\/(?!\/)[^\s"'<>\\]*$/.test(x)) out[k] = x; else if (/^[\w][\w .()-]*\.(webp|png|jpe?g|avif)$/i.test(x)) out[k] = `/atom_home_photos/${x}`; }
+    const x = v.trim(); if (/^\/(?!\/)[^"'<>\\]*$/.test(x)) out[k] = x; }
   return out;
 }
 /** Everything the tile and the page say about one car. `houseOnline`: the panel reaches Home Assistant (`host.online`). */

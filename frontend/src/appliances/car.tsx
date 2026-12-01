@@ -311,7 +311,7 @@ function Charge({ c }: { c: Ctx }) {
       <div className="at-car-stage-pic"><CarPicture r={r} photos={c.photos} fallback={c.fallback} name={c.name} t={t} /></div>
       <div className="at-car-stage-info">
         <h3><span data-role="charging">{chargingText(r, t)}</span>{c.can('cable') && <small data-role="cable">{r.cable === null ? '' : w(t, r.cable ? 'cable.in' : 'cable.out')}</small>}</h3>
-        <p className="at-car-kw" data-role="chargerPower relayPower">{carNum(r.kw ?? (r.isCharging ? null : 0), lang, 1, true)}<i>{unitText('kW', t)}</i></p>
+        <p className="at-car-kw" data-role={c.can('relayPower') ? 'chargerPower relayPower' : 'chargerPower'}>{carNum(r.kw ?? (r.isCharging ? null : 0), lang, 1, true)}<i>{unitText('kW', t)}</i></p>
         <p className="at-car-sub">{source}</p>
         <Bar r={r} t={t} lang={lang} />
         <p className="at-car-sub" data-role="battery limit timeToFull">{[w(t, 'chg.of', { p: carNum(r.soc, lang), l: carNum(r.limit.value, lang) }), fullText(r, now, t, lang)].filter(Boolean).join(' · ')}</p>

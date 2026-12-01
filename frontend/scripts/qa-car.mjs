@@ -16,7 +16,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, extname, basename } from 'node:path';
 import { layout } from './card-checks.mjs';
 import { devicesFor, suggestBindings } from '../src/model/card-catalog.ts';
-import { family, readCar, statusLine } from '../src/appliances/car.profiles.ts';
+import { family, readCar, statusLine, chargingText, carNum } from '../src/appliances/car.profiles.ts';
 import { translator } from '../src/i18n/index.ts';
 import '../src/i18n/all.ts';
 import { fixturePath, SKIPPED } from './fixtures.mjs';
@@ -37,7 +37,9 @@ const relayDev = dump.devices.find(d => d.id !== dev.id), relayOf = (domain, re)
 const relay = { relayPower: relayOf('sensor', /(?<!apparent|reactive)_power$/), relayCurrent: relayOf('sensor', /_current$/), relayVoltage: relayOf('sensor', /_voltage$/), relayToday: relayOf('sensor', /_energy_today$/), relaySwitch: relayOf('switch', /./) };
 const B = { ...own, ...Object.fromEntries(Object.entries(relay).filter(([, v]) => v)) };
 const PHOTOS = { closed: '/atom_home_photos/w-closed.webp', door: '/atom_home_photos/w-door.webp', trunk: '/atom_home_photos/w-trunk.webp', charging: '/atom_home_photos/w-charging.webp' };
-const inst = (photos = true) => ({ profileId: P.id, profileVersion: P.version, deviceId: dev.id, bindings: B, placement: ['home'], ...(photos ? { photos: PHOTOS } : {}) });
+const inst = (photos = true, { relay = true, placement = ['home'], roomId } = {}) => ({ profileId: P.id, profileVersion: P.version, deviceId: dev.id, bindings: relay ? B : own, placement, ...(roomId ? { roomId } : {}), ...(photos ? { photos: PHOTOS } : {}) });
+// a room of the house that has the most devices (no room is named in this file)
+const ROOM = (() => { const n = new Map(); for (const d of base.devices) if (d.area_id) n.set(d.area_id, (n.get(d.area_id) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; })();
 const iso = ms => new Date(ms).toISOString();
 /** The house with the car in one state: only the car's own states are changed, by the card's fields. */
 function variant(name, NOW = Date.now()) {
@@ -46,7 +48,7 @@ function variant(name, NOW = Date.now()) {
   if (name === 'real') return reg;
   many({ lock: 'locked', userPresent: 'off', status: 'on', climate: 'off' }); // «parked»: the dump with the car locked, nobody in it and the climate off
   if (name === 'charging') many({ location: 'home', charging: 'charging', cable: 'on', cableType: 'iec', charge: 'on', port: 'open', chargerPower: 7, chargerVoltage: 231, chargerCurrent: 32, chargeRate: 38, energyAdded: 11.6, timeToFull: iso(NOW + 250 * 60_000), battery: 46, usable: 45, range: 205, rangeIdeal: 205, limit: 90, amps: 32, phases: 'off', relayPower: 7360, relayCurrent: 32.1, relayToday: 11.9, inside: 14 });
-  if (name === 'driving') many({ shift: 'd', speed: 62, power: 18, destination: 'Дом', route: 'home', arrival: iso(NOW + 34 * 60_000), distance: 14.2, socArrival: 57, traffic: 3, location: 'not_home', userPresent: 'on', climate: ['heat_cool', { temperature: 20 }], inside: 20, seatFl: 'low', battery: 61, usable: 60, range: 272, rangeEst: 245, media: 'playing', relayPower: 3.1 });
+  if (name === 'driving') many({ rangeIdeal: 280, shift: 'd', speed: 62, power: 18, destination: 'Дом', route: 'home', arrival: iso(NOW + 34 * 60_000), distance: 14.2, socArrival: 57, traffic: 3, location: 'not_home', userPresent: 'on', climate: ['heat_cool', { temperature: 20 }], inside: 20, seatFl: 'low', battery: 61, usable: 60, range: 272, rangeEst: 245, media: 'playing', relayPower: 3.1 });
   if (name === 'asleep') many({ status: 'off' });
   if (['door', 'open', 'allopen'].includes(name)) many({ lock: 'unlocked', doorFl: 'on' });
   if (['open', 'allopen'].includes(name)) many({ trunk: 'open' });
@@ -60,7 +62,7 @@ const STATES = ['parked', 'charging', 'driving', 'asleep', 'door', 'open', 'allo
 const served = {}, fixture = s => { const at = Date.now(), reg = variant(s, at); served[s] = { reg, at }; return JSON.stringify(reg); };
 /** what the model says of the state the page was given: the tile and the page must say the same (no place of the house is typed into this file) */
 const say = s => statusLine(readCar(served[s].reg, B, served[s].at), served[s].at, t, 'ru');
-const cfgOf = (theme, { card = true, photos = true, extra = {} } = {}) => JSON.stringify({ ...houseConfig, ...extra, home: { ...houseConfig.home, theme, language: 'ru' }, profileInstances: { ...(houseConfig.profileInstances ?? {}), ...(card ? { [ID]: inst(photos) } : {}) } });
+const cfgOf = (theme, { card = true, photos = true, extra = {}, lang = 'ru', relay = true, placement, roomId } = {}) => JSON.stringify({ ...houseConfig, ...extra, home: { ...houseConfig.home, theme, language: lang }, profileInstances: { ...(houseConfig.profileInstances ?? {}), ...(card ? { [ID]: inst(photos, { relay, placement, roomId }) } : {}) } });
 // history for the preview host, made here in the QA layer only: today's readings, the statistics of a month, the journal's rows
 function history(NOW = Date.now()) {
   const num = Object.entries(B).filter(([, id]) => id.startsWith('sensor.') && Number.isFinite(Number(base.states[id]?.state))), today = {}, hourMean = {}, day = {};
@@ -86,15 +88,15 @@ const check = (n, p, d = {}) => { checks.push({ n, p: !!p, ...d }); if (!p) cons
 const R = 'document.getElementById("root").shadowRoot';
 const VIEWS = [['phone', { width: 412, height: 915 }], ['tablet', { width: 1280, height: 800 }]];
 const TABS = ['overview', 'climate', 'charge', 'history', 'service'];
-const WORD = { parked: /^Стоит · /, charging: /^Заряжается · \d+,\d\sкВт$/, driving: /^Едет · Дом в \d\d:\d\d$/, asleep: /^Спит · /, door: /^Не заперта · дверь водителя$/, open: /^Не заперта · дверь водителя$/, allopen: /^Не заперта · дверь водителя$/, offline: /^Нет связи · данные /, tires: /^Стоит · /, real: /^Не заперта$/ };
+const WORD = { parked: /^Стоит · /, charging: /^Заряжается · \d+,\d\sкВт$/, driving: /^Едет · Дом в \d\d:\d\d$/, asleep: /^Спит · /, door: /^Не заперта · дверь водителя$/, open: /^Не заперта · дверь водителя$/, allopen: /^Не заперта · дверь водителя$/, offline: /^Нет связи · данные /, tires: /^Стоит · /, real: /./ /* whatever the dump says: the model's own line, checked against the tile above */ };
 try {
   for (const [vp, size] of VIEWS) for (const theme of ['light', 'dark']) {
     const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: vp === 'phone' }), page = await ctx.newPage(), tag = `${vp}/${theme}`;
     page.on('pageerror', e => errors.push(`${tag}: ${e.message}`)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`${tag}: ${m.text()}`); });
     const open = async (hash, fx = 'parked', o = {}) => { await page.goto('about:blank'); await page.goto(origin + '/?shadow=1' + hash); await page.waitForFunction(() => window.ready);
-      await page.evaluate(async ([cfg, fx, admin, hist, user, users]) => { localStorage.clear(); localStorage.setItem('atom-home:config', cfg); if (user) { window.__userId = user; window.__authUsers = users; }
+      await page.evaluate(async ([cfg, fx, admin, hist, user, users, scopes]) => { localStorage.clear(); localStorage.setItem('atom-home:config', cfg); if (scopes) { localStorage.setItem('atom-home:layout-device', 'qa'); localStorage.setItem('atom-home:preview-layouts', JSON.stringify({ profiles: { qa: { name: 'QA', scopes, rev: 1, updated: 0 } } })); } if (user) { window.__userId = user; window.__authUsers = users; }
         if (hist) { const h = await (await fetch('/history.json')).json(); window.__weatherHistory = h.today; window.__energyStats = h.stats; window.__camHistory = h.text; }
-        window.__beforeDraw = h => h.setAdmin(admin); await window.mountPreview(document.getElementById('root'), await (await fetch(`/fixture-${fx}.json`)).json()); }, [o.cfg ?? cfgOf(theme, o), fx, o.admin ?? true, !!o.hist, o.user ?? null, o.users ?? null]);
+        window.__beforeDraw = h => h.setAdmin(admin); await window.mountPreview(document.getElementById('root'), await (await fetch(`/fixture-${fx}.json`)).json()); }, [o.cfg ?? cfgOf(theme, o), fx, o.admin ?? true, !!o.hist, o.user ?? null, o.users ?? null, o.scopes ?? null]);
       await page.waitForTimeout(o.wait ?? 700); };
     const shot = n => page.screenshot({ path: resolve(out, `${vp}-${theme}-${n}.png`) });
     const sent = () => page.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws').map(c => `${c.domain}.${c.service} ${c.data.entity_id ?? ''}${c.data.option ? ' ' + c.data.option : ''}`));
@@ -122,6 +124,7 @@ try {
       const l = await layout(page, '.at-car-tile'); check(`${tag}/${state}: tile layout`, !l.length, { l });
       check(`${tag}/${state}: no sideways scroll`, !(await sideways()));
       const s = await small('.at-car-tile button:not(.at-car-open)'); check(`${tag}/${state}: 44 px targets on the tile`, !s.length, { s });
+      if (['parked', 'charging', 'door', 'offline'].includes(state)) { const a = await runAxe('.at-car-tile'); check(`${tag}/${state}: axe on the tile`, !a.length, { a }); }
       check(`${tag}/${state}: Home — no commands`, (await sent()).length === 0);
       await page.evaluate(`${R}.querySelector('.at-car-tile').scrollIntoView({ block: vp === 'phone' ? 'center' : 'nearest' })`.replace("vp === 'phone'", String(vp === 'phone'))); await page.waitForTimeout(150); await shot(`home-${state}`);
     }
@@ -152,15 +155,15 @@ try {
     const lacking = Object.keys(B).filter(r => !seen.has(r)), stray = [...seen].filter(r => !(r in B));
     check(`${tag}: every field of the card is drawn somewhere (${Object.keys(B).length})`, !lacking.length && !stray.length && Object.keys(own).length === 92, { lacking, stray });
     // ---- the states on the page
-    for (const [state, tab, wantNote] of [['charging', 'overview', null], ['charging', 'charge', null], ['driving', 'overview', null], ['driving', 'climate', null], ['door', 'overview', /^Машина не заперта\. Открыто: дверь водителя\.$/], ['open', 'overview', /Открыто: дверь водителя, багажник\.$/], ['allopen', 'overview', /окна приоткрыты\.$/], ['asleep', 'service', /^Машина спит\. Первая команда разбудит её/], ['offline', 'overview', /^Нет связи с машиной/], ['offline', 'charge', /^Нет связи с машиной/], ['tires', 'service', null], ['real', 'charge', /^Машина не заперта\.$/]]) {
+    for (const [state, tab, wantNote] of [['charging', 'overview', null], ['charging', 'charge', null], ['driving', 'overview', null], ['driving', 'climate', null], ['door', 'overview', /^Машина не заперта\. Открыто: дверь водителя\.$/], ['open', 'overview', /Открыто: дверь водителя, багажник\.$/], ['allopen', 'overview', /окна приоткрыты\.$/], ['asleep', 'service', /^Машина спит\. Первая команда разбудит её/], ['offline', 'overview', /^Нет связи с машиной/], ['offline', 'charge', /^Нет связи с машиной/], ['tires', 'service', null], ['real', 'charge', 'model']]) {
       await open(`#car?filter=${tab}`, state); const note = await one('.at-car-note');
-      check(`${tag}/${state}/${tab}: the note`, wantNote ? wantNote.test(note) : note === '', { note });
+      check(`${tag}/${state}/${tab}: the note`, wantNote === 'model' ? (r => (r.locked === false || r.open.length > 0) === (note !== ''))(readCar(served[state].reg, B, served[state].at)) : wantNote ? wantNote.test(note) : note === '', { note: note.length });
       const head = await one('.at-car-headline'); check(`${tag}/${state}/${tab}: the headline`, ({ charging: /^Заряжается · Дом · 46 %$/, driving: /^Едет · Не дома · 61 %$/, asleep: /^Спит · /, offline: /^Нет связи$/ }[state] ?? /^Стоит · /).test(head), { head });
       if (state === 'charging' && tab === 'charge') { const kw = await one('.at-car-kw'), src = await one('.at-car-stage-info .at-car-sub'), cells = (await q('.at-car-dl b')).map(x => x.replace(/\u00a0/g, ' '));
         check(`${tag}: charging at home — 7,4 kW by the relay, said in words`, /^7,4\s*кВт$/.test(kw.replace(/\n/g, ' ')) && /по реле зарядки дома/.test(src) && cells[0] === '+38 км/ч' && /^4 ч (10|9) мин$/.test(cells[1]) && cells[3] === '231 В' && cells[4] === '32 А' && cells[5] === '11,9 кВт·ч', { kw, src, cells });
         check(`${tag}: charging — stop is offered, the port is not`, (await page.evaluate(`[...${R}.querySelectorAll('[data-car-act]')].map(b => b.dataset.carAct + (b.disabled ? ':off' : ''))`)).join().includes('charge,port:off,cableLock'), {}); }
-      if (state === 'real') { const kw = (await one('.at-car-kw')).replace(/\n/g, ' '), row = await one('[data-role~="relayPower"].at-car-row');
-        check(`${tag}: the dump — the car is not charging; the relay's own figure is said as the relay's, «not the car's»`, /^0,0\s*кВт$/.test(kw) && /Реле зарядки дома/.test(row) && /3,6 кВт/.test(row) && /машина не дома: это не её зарядка/.test(row) && /Кабель не подключён/.test(await one('.at-car-stage-info h3')), { kw, row }); }
+      if (state === 'real') { const kw = (await one('.at-car-kw')).replace(/\n/g, ' '), row = await one('[data-role~="relayPower"].at-car-row'), rr = readCar(served.real.reg, B, served.real.at); // what the dump holds is read from it here, never typed in
+        check(`${tag}: the dump — the car is not charging; the relay's own figure is said as the relay's, «not the car's»`, /^0,0\s*кВт$/.test(kw) && /Реле зарядки дома/.test(row) && row.includes(`${carNum(rr.relay.watts / 1000, 'ru', 1)} кВт`) && rr.relay.watts > 1000 && /машина не дома: это не её зарядка/.test(row) && (await one('.at-car-stage-info h3')).startsWith(chargingText(rr, t)) && !rr.isCharging, { kw, row: row.length }); }
       if (state === 'driving' && tab === 'overview') { const cells = (await q('.at-car-dl b')).map(x => x.replace(/\u00a0/g, ' ')); check(`${tag}: driving — speed, power, arrival, distance, charge on arrival, traffic, where to`, cells[0] === '62 км/ч' && cells[1] === '18 кВт' && /^\d\d:\d\d$/.test(cells[2]) && cells[3] === '14 км' && cells[4] === '57 %' && cells[5] === '3 мин' && /Куда едет\s*Дом/.test((await one('[data-role="destination route"]')).replace(/\n/g, ' ')), { cells }); }
       if (state === 'offline') check(`${tag}/${tab}: no link — every command is off, the readings are «—»`, (await page.evaluate(`[...${R}.querySelectorAll('.at-car-page [data-car-act], .at-car-page [role=switch], .at-car-page input')].every(b => b.disabled)`)) && /—/.test(await one('.at-car-page')));
       if (state === 'tires') check(`${tag}: a tyre warning is the car's own`, /Проверьте давление/.test(await one('.at-car-blk h3')) && (await q('.at-car-stat.is-bad')).length === 1);
@@ -234,6 +237,28 @@ try {
         await open('#energy?filter=now', 'real', { card }); figures[card].now = (await one('.rm-house-load')).replace(/\s+/g, ' ').slice(0, 400); }
       check(`${tag}: «Энергия» says the same with the car's card and without`, figures.true.tile === figures.false.tile && figures.true.now === figures.false.now && figures.true.tile.length > 3, { a: figures.false.tile, b: figures.true.tile });
       check(`${tag}: with the card no tile of the car's own entities is left on Home or in «Устройства»`, figures.true.car === 0 && figures.true.listed === 0, { home: [figures.false.car, figures.true.car], systems: [figures.false.listed, figures.true.listed] });
+      // the house itself off the line: said, every control off, nothing sent
+      await open('#car', 'parked'); await page.evaluate(() => window.atomPreview.setOnline(false)); await page.waitForTimeout(400);
+      check(`${tag}: the house off the line — «Нет связи с домом», every control off`, /^Нет связи с домом/.test(await one('.at-car-note')) && (await page.evaluate(`[...${R}.querySelectorAll('.at-car-page [data-car-act]')].every(b => b.disabled)`)) && (await sent()).length === 0, { note: await one('.at-car-note') });
+      { const l = await layout(page, '.at-car-page'); check(`${tag}: the house off the line — layout`, !l.length, { l }); } await shot('house-offline');
+      // no relay bound: the card is whole without it, and draws exactly the car's own 92 fields
+      { const got = new Set(); for (const tab of TABS) { await open(`#car?filter=${tab}`, 'charging', { relay: false, hist: tab === 'history' }); if (tab === 'overview') { await page.evaluate(`${R}.querySelector('.at-car-link').click()`); await page.waitForTimeout(120); } for (const r of await roles()) got.add(r);
+          if (tab === 'charge') { const l = await layout(page, '.at-car-page'); check(`${tag}: no relay — the charge tab's layout`, !l.length, { l }); check(`${tag}: no relay — the speed is the car's own, no relay row`, /по данным машины/.test(await one('.at-car-stage-info')) && /^7,0\s*кВт$/.test((await one('.at-car-kw')).replace(/\n/g, ' ')) && (await q('[data-role~="relayPower"].at-car-row')).length === 0, { kw: await one('.at-car-kw') }); await shot('norelay-charge'); } }
+        await open('#home', 'charging', { relay: false }); for (const r of await roles()) got.add(r);
+        check(`${tag}: no relay — the 92 fields of the car are drawn, none of the relay's`, got.size === 92 && Object.keys(own).every(r => got.has(r)), { n: got.size, lacking: Object.keys(own).filter(r => !got.has(r)) }); }
+      // the card put on a page and in a room: its own tile there too
+      for (const [hash, name] of [['#energy', 'energy'], [`#rooms?room=${ROOM}`, 'room']]) { await open(hash, 'door', { placement: ['home', 'energy', 'room'], roomId: ROOM, wait: 1000 });
+        const n = (await q('.hm-page .at-car-tile')).length, l = n ? await layout(page, '.at-car-tile') : ['no tile']; check(`${tag}: the card placed on ${name} — its own tile, whole`, n === 1 && !l.length && !(await sideways()), { n, l });
+        await page.evaluate(`${R}.querySelector('.at-car-tile')?.scrollIntoView({ block: 'center' })`); await page.waitForTimeout(150); await shot(`placed-${name}`); }
+      // an arranged Home: two by two and larger is the car's tile, one cell (or one row) the plain tile with the same line
+      for (const [w, h, big] of [[2, 2, true], [3, 2, true], [1, 1, false], [2, 1, false]]) { await open('#home', 'charging', { scopes: { home: [[`d:p:${ID}`, w, h]] }, wait: 1000 });
+        const got = await page.evaluate(`(() => { const slot = ${R}.querySelector('[data-lay="d:p:${ID}"]'); return slot ? { size: slot.dataset.size, car: !!slot.querySelector('.at-car-tile'), plain: slot.querySelector('.ah-tile:not(.at-car-tile) .ah-tile-text')?.innerText ?? null } : null; })()`);
+        const l = got?.car ? await layout(page, '.at-car-tile') : [];
+        check(`${tag}: arranged ${w}×${h} — ${big ? 'the car’s own tile' : 'the plain tile with the same line'}`, !!got && got.car === big && (big ? !l.length : /Заряжается/.test(got.plain ?? '')), { got, l }); if (w === 2) { await page.evaluate(`${R}.querySelector('[data-lay="d:p:${ID}"]')?.scrollIntoView({ block: 'center' })`); await page.waitForTimeout(150); await shot(`arranged-${w}x${h}`); } }
+      // Romanian and English: the tile and the five tabs keep their words whole
+      for (const lang of ['ro', 'en']) { for (const state of ['parked', 'charging', 'door', 'offline']) { await open('#home', state, { lang }); const l = await layout(page, '.at-car-tile'); check(`${tag}/${lang}/${state}: tile layout`, !l.length, { l }); if (state === 'door') { await page.evaluate(`${R}.querySelector('.at-car-tile').scrollIntoView({ block: 'center' })`); await page.waitForTimeout(120); await shot(`home-door-${lang}`); } }
+        for (const tab of TABS) { await open(`#car?filter=${tab}`, tab === 'charge' ? 'charging' : 'door', { lang, hist: tab === 'history' }); const l = await layout(page, '.at-car-page'), s2 = await small('.at-car-page button, .at-car-page summary'); check(`${tag}/${lang}/${tab}: layout and targets`, !l.length && !s2.length && !(await sideways()), { l, s2 }); if (tab === 'overview' || tab === 'climate') await shot(`page-${tab}-${lang}`); }
+        check(`${tag}/${lang}: no commands`, (await sent()).length === 0); }
       // two cars: which one is in the address, and stays there through Escape and a tab
       { const two = JSON.stringify({ ...JSON.parse(cfgOf(theme)), profileInstances: { ...(houseConfig.profileInstances ?? {}), [ID]: inst(), ccarqa2: { ...inst(), name: 'Вторая' } } }), hash = () => page.evaluate(() => location.hash);
         await open('#car?device=ccarqa2&filter=charge', 'parked', { cfg: two }); const pick = await q('.at-car-pick button.is-active');

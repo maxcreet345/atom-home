@@ -185,12 +185,12 @@ test('charging away from home: the car’s own power, whatever the home relay re
   assert.equal(r.kwSource, 'car'); assert.equal(r.kw, 11); assert.equal(r.relay.watts, 7360);
   assert.equal(read({ ...HOME_CHARGE, 'device_tracker.location': 'not_home' }).kwSource, 'car');
 });
-test('the relay draws 3,6 kW while the car is away with no cable: that is NOT the car charging', () => {
-  const r = read({ 'sensor.board_ch4_power': '3598.1', 'sensor.board_ch4_current': '16.17' });
-  assert.equal(r.isCharging, false); assert.equal(r.kw, null); assert.equal(r.kwSource, null); assert.equal(r.relay.watts, 3598.1); assert.equal(statusWord(r), 'parked'); assert.equal(r.tone, 'none'); assert.equal(r.picture, 'closed');
+test('the relay draws 3,4 kW while the car is away with no cable: that is NOT the car charging', () => {
+  const r = read({ 'sensor.board_ch4_power': '3400', 'sensor.board_ch4_current': '15.2' });
+  assert.equal(r.isCharging, false); assert.equal(r.kw, null); assert.equal(r.kwSource, null); assert.equal(r.relay.watts, 3400); assert.equal(statusWord(r), 'parked'); assert.equal(r.tone, 'none'); assert.equal(r.picture, 'closed');
   assert.equal(statusLine(r, NOW, t, 'ru'), 'Стоит · Test Yard'); assert.doesNotMatch(captionLine(r, NOW, t, 'ru').rest, /кВт/);
   // even at home with the relay loaded: the car says «disconnected», so it is not charging
-  const home = read({ 'device_tracker.location': 'home', 'sensor.board_ch4_power': '3598.1' }); assert.equal(home.isCharging, false); assert.equal(home.kw, null); assert.equal(statusLine(home, NOW, t, 'ru'), 'Стоит · Дом');
+  const home = read({ 'device_tracker.location': 'home', 'sensor.board_ch4_power': '3400' }); assert.equal(home.isCharging, false); assert.equal(home.kw, null); assert.equal(statusLine(home, NOW, t, 'ru'), 'Стоит · Дом');
 });
 test('each of the six charging states has its word in ru, ro and en', () => {
   for (const lang of ['ru', 'ro', 'en'] as const) { const tr = translator(lang), said = CHARGING_STATES.map(s => chargingText(read({ 'sensor.charging': s }), tr));
@@ -264,11 +264,12 @@ test('time in words: the span until a moment and how long ago', () => {
   // a timestamp that is not one is no moment
   assert.equal(read({ ...HOME_CHARGE, 'sensor.time_to_full_charge': '250' }).fullAt, null);
 });
-test('the car’s own pictures by state: kept with the card through the settings, only the panel’s own files', () => {
-  const raw = { c1: { profileId: P.id, profileVersion: '1.0.0', bindings: { battery: 'sensor.x_battery_level' }, placement: ['home'], photos: { closed: '/atom_home_photos/car-closed.webp', door: 'car door.webp', trunk: 'https://elsewhere.example/x.webp', charging: '//elsewhere.example/y.webp', frunk: 'x.exe', other: '/z.png' } } };
+test('the car’s own pictures by state: kept with the card through the settings, only whole paths of this house', () => {
+  const raw = { c1: { profileId: P.id, profileVersion: '1.0.0', bindings: { battery: 'sensor.x_battery_level' }, placement: ['home'], photos: { closed: '/atom_home_photos/car-closed.webp', door: '/atom_home_photos/car door.webp', charging: 'bare-name.webp', trunk: 'https://elsewhere.example/x.webp', frunk: '//elsewhere.example/y.webp', other: '/z.png' } } };
   const inst = normaliseInstances(raw).c1;
   assert.deepEqual((inst as unknown as { photos: unknown }).photos, raw.c1.photos, 'a field the catalog does not know survives the settings as it is');
   assert.deepEqual(carPhotos(inst), { closed: '/atom_home_photos/car-closed.webp', door: '/atom_home_photos/car door.webp' });
+  // only a whole path: the integration keeps a photo from being deleted by finding its URL in the settings (config_state.references_url), and a bare file name is not one
   assert.deepEqual(carPhotos({ profileId: P.id, profileVersion: '1.0.0', bindings: {}, placement: [] }), {});
 });
 test('history: which readings can be drawn, a counter by days, power statistics rescaled; the journal from HA’s history', () => {
