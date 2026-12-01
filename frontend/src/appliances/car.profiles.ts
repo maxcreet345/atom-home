@@ -80,6 +80,8 @@ const text = (s: StateRow | undefined): string | null => s && typeof s.state ===
 const numOf = (v: unknown): number | null => { if (v === null || v === undefined || typeof v === 'boolean' || (typeof v === 'string' && GONE.has(v.trim().toLowerCase()))) return null; const x = Number(v); return Number.isFinite(x) ? x : null; };
 const flag = (s: StateRow | undefined): boolean | null => s?.state === 'on' ? true : s?.state === 'off' ? false : null;
 const msOf = (s: StateRow | undefined): number | null => { const v = text(s); if (v === null) return null; const x = Date.parse(v); return Number.isFinite(x) ? x : null; };
+/** when the entity last told anything (a state read from an older dump may carry `last_changed` only) */
+const told = (s: StateRow): number | null => { const x = Date.parse(s.last_updated ?? s.last_changed); return Number.isFinite(x) ? x : null; };
 const unitOf = (s: StateRow | undefined) => typeof s?.attributes.unit_of_measurement === 'string' ? s.attributes.unit_of_measurement : null;
 const list = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 export const CHARGING_STATES = ['starting', 'charging', 'stopped', 'complete', 'disconnected', 'no_power'] as const;
@@ -159,7 +161,7 @@ export function readCar(reg: Registry, bindings: Record<string, string>, now = D
   const anchor = st('battery'), status = st('status');
   // the car's link: its «status» says it is awake (on) or asleep (off); when that is silent too — or the house is — there is no link
   const link: Link = !houseOnline || (text(anchor) === null && text(status) === null) || status?.state === 'unavailable' ? 'offline' : status?.state === 'off' ? 'asleep' : 'online';
-  const seenAt = [anchor, status, st('location')].map(s => s ? Date.parse(s.last_updated) : NaN).filter(Number.isFinite), seen = seenAt.length ? Math.max(...seenAt) : null;
+  const seenAt = [anchor, status, st('location')].map(s => s ? told(s) ?? NaN : NaN).filter(Number.isFinite), seen = seenAt.length ? Math.max(...seenAt) : null;
   // charging
   const chargingRaw = text(st('charging')), charging = (CHARGING_STATES as readonly string[]).includes(chargingRaw ?? '') ? chargingRaw as ChargingState : null;
   const isCharging = link !== 'offline' && (charging === 'charging' || charging === 'starting');
@@ -206,7 +208,7 @@ export function readCar(reg: Registry, bindings: Record<string, string>, now = D
     volts: n('chargerVoltage'), current: n('chargerCurrent'), rate: n('chargeRate'), rateUnit: unit('chargeRate', 'km/h'), added: n('energyAdded'), fullAt,
     phases: f('phases'), fastType: text(st('fastType')), scheduled: f('scheduled'), tripCharging: f('tripCharging'), batteryHeater: f('batteryHeater'), relay,
     locked, sentry: f('sentry'), valet: f('valet'), parts, vent, trunk, frunk, canClose: { trunk: closes(st('trunk')), frunk: closes(st('frunk')), vent: closes(st('vent')), port: closes(st('port')) },
-    open, picture, tags, place, placeAt: (s => s && text(s) !== null ? Date.parse(s.last_updated) || null : null)(st('location')), userPresent: f('userPresent'),
+    open, picture, tags, place, placeAt: (s => s && text(s) !== null ? told(s) : null)(st('location')), userPresent: f('userPresent'),
     shift, driving, speed: n('speed'), speedUnit: unit('speed', 'km/h'), power: kwOf('power'),
     destination, routePlace: (v => v === null ? null : v === 'home' ? { kind: 'home' as const, zone: null } : v === 'not_home' ? null : { kind: 'zone' as const, zone: v })(hasRoute ? routeRaw : null), arriveAt, distance, distanceUnit: unit('distance', 'km'), socArrival, traffic: hasRoute ? trafficRaw : null, hasRoute,
     climate: { on: climateOn, target: numOf(ca.temperature), min: numOf(ca.min_temp) ?? 15, max: numOf(ca.max_temp) ?? 28, step: numOf(ca.target_temp_step) ?? 0.5, preset: str(ca.preset_mode), presets: list(ca.preset_modes), onMode: modes.find(m => m !== 'off') ?? 'heat_cool' },

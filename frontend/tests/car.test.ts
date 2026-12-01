@@ -307,3 +307,20 @@ test('the house’s own car (private dump, when it is there): all 92 fields bind
   assert.ok((r.relay.watts ?? 0) > 1000, 'the relay is loaded in the dump'); assert.equal(r.isCharging, false); assert.equal(r.kw, null); assert.equal(r.kwSource, null); assert.notEqual(statusWord(r), 'charging');
   assert.equal(r.fullAt, null); assert.equal(r.arriveAt, null); assert.equal(r.hasRoute, false); assert.equal(r.fastType, null); assert.equal(r.phases, null); assert.equal(r.tireWarn, false); assert.equal(r.tires.length, 4);
 });
+test('the «Машина» page: its address keeps which car and which tab; in the menu after «Устройства», on a phone under «Ещё»; a role must be given it', async () => {
+  const { decode, encode, repair } = await import('../src/runtime/route.ts'), { splitBar } = await import('../src/ui/shell-logic.ts'), { SECTIONS } = await import('../src/model/kinds.ts'), { ACCESS_SECTIONS, DEFAULT_ROLES } = await import('../src/model/access.ts');
+  assert.ok((SECTIONS as readonly string[]).includes('car'));
+  const v = decode('#car?device=c1&filter=charge'); assert.deepEqual(v, { section: 'car', room: null, device: 'c1', filter: 'charge' }); assert.equal(encode(v), '#car?device=c1&filter=charge');
+  const known = { sections: ['home', 'rooms', 'setup', 'systems', 'car'], systems: ['systems'], allSystems: ['systems', 'climate', 'cleaning', 'camera'], rooms: [] };
+  assert.equal(repair(v, { ...known, sheet: true }), null, 'a car that exists stays in the address');
+  assert.deepEqual(repair(v, { ...known, sheet: false }), { ...v, device: null }, 'a car that is gone: the page of the first one, the tab kept');
+  assert.deepEqual(repair(v, { ...known, sections: ['home', 'rooms', 'setup', 'systems'], sheet: false }), { section: 'home', room: null, device: null, filter: null }, 'no car in the house (or the page hidden): Home');
+  assert.deepEqual(splitBar(['home', 'rooms', 'lights', 'systems', 'car', 'energy', 'security', 'setup']), { bar: ['home', 'rooms', 'lights', 'systems'], more: ['car', 'energy', 'security', 'setup'] });
+  assert.ok((ACCESS_SECTIONS as readonly string[]).includes('car')); assert.ok(DEFAULT_ROLES.manager.sections.includes('car' as never)); assert.ok(!DEFAULT_ROLES.guest.sections.includes('car' as never));
+  const app = readFileSync(new URL('../src/ui/app.tsx', import.meta.url), 'utf8');
+  assert.match(app, /s === 'car' \? familyCards\('car'\)\.length > 0 : false/, 'the page is there only while the house has a complete car card');
+  assert.match(app, /readSecurity\(houseOnly, config\)/, 'the car’s doors and windows are not read by the house’s guard');
+  assert.match(app, /sheet: sheetOpen \|\| familyPick/, 'the car in the address is not a sheet that failed to open');
+  assert.match(app, /viewNow\.current\.device && !familyPickNow\.current\) closeSheet\(\)/, 'Escape on the page does not drop the car that is shown');
+  assert.match(app, /onTab=\{tab => swap\(\{ section: 'car', device: familyPick \? view\.device : null, filter: tab \}\)\}/, 'a tab is the same history entry and keeps the car');
+});

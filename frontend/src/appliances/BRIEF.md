@@ -18,6 +18,11 @@ model has in HA), drawn in the panel's style.
   (plus, if truly needed, entities of `view.instance.deviceId`). Never "the first X in the registry".
 - The tile on Home/room is the generic AccessoryTile; its second line is your `family.tileLine(registry, instance, t, lang)`.
   The tile's tap opens your Sheet. The catalog («＋ Добавить карточку») preview draws your tile and your Sheet inert.
+- A family may draw its OWN tile and its OWN page (types.ts `ApplianceUi.Tile`, `tileSpan`, `Page`, `section`; the car is the example): the tile
+  stands in the heating tile's footprint wherever the card is shown, and its tap opens the family's page (a section of the menu, there while the
+  house has a complete card of the family) — or the Sheet when that page is hidden. Families without them keep the generic tile and sheet.
+- `kin: true` on a role = the appliance's own reading that its integration keeps on a companion device (Teslemetry's command quota): suggested
+  when it is named after the appliance and comes from the profile's integration.
 - `sibling: true` on a role = the same appliance via a second HA integration (SmartThings, AirPlay…): offered only from devices in the chosen
   device's room, and the card hides that device's auto-made tiles.
 - Words: src/i18n/words-<family>.ts — ru, ro, en with the SAME keys (ro and ru are equal citizens; en too). Typed so a missing key fails tsc.

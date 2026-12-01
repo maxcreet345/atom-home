@@ -13,14 +13,15 @@ import type { Host } from '../runtime/host.ts';
 import type { Key, T } from '../i18n/index.ts';
 import type { Lang } from '../ui/format.ts';
 import { Icon } from '../ui/primitives.tsx';
-import { Switch } from '../ui/cards.tsx';
+import { Switch, AccessoryTile } from '../ui/cards.tsx';
+import { useSlotSize } from '../ui/slot-size.ts';
 import { usePhoto } from '../ui/photo.tsx';
 import { Ask, type Question } from '../ui/setup.tsx';
 import { useRun } from '../modules/kettle.tsx';
 import { mayControl } from '../runtime/actions.ts';
 import { layoutX } from '../model/energy-report.ts';
 import { houseDate } from '../runtime/zone.ts';
-import { readCar, depict, carPhotos, carNum, withUnit, unitText, unitSuffix, degrees, pressureText, clock, spanText, agoText, placeText, tagText, chargingText, fullText, statusWord, statusLine, captionLine, barTone, historyItems, journalOf, journalText,
+import { family, readCar, depict, carPhotos, carNum, withUnit, unitText, unitSuffix, degrees, pressureText, clock, spanText, agoText, placeText, tagText, chargingText, fullText, statusWord, statusLine, captionLine, barTone, historyItems, journalOf, journalText,
   PICTURES, CORNERS, HIST_GROUPS, JOURNAL_ROLES, LOW_SOC, type CarRead, type Picture, type Corner, type Heater, type HistItem, type JournalRow, type PartKey, type CarButton } from './car.profiles.ts';
 
 const w = (t: T, k: string, p?: Record<string, string | number>) => t(`car.${k}` as Key, p);
@@ -73,7 +74,7 @@ function Bar({ r, t, lang }: { r: CarRead; t: T; lang: Lang }) {
     <span style={{ width: `${soc}%` }} />{lim !== null && <em style={{ left: `calc(${Math.max(0, Math.min(100, lim))}% - 1px)` }} />}
   </div>;
 }
-const Soc = ({ r, t, lang }: { r: CarRead; t: T; lang: Lang }) => <div className="at-car-soc"><b data-role="battery">{carNum(r.soc, lang)}<i>%</i></b><span data-role="range">{withUnit(r.range, r.rangeUnit, t, lang)}</span></div>;
+const Soc = ({ r, t, lang }: { r: CarRead; t: T; lang: Lang }) => <div className="at-car-soc"><b data-role="battery">{carNum(r.soc, lang)}{r.soc !== null && <i>%</i>}</b><span data-role="range">{withUnit(r.range, r.rangeUnit, t, lang)}</span></div>;
 /** The car from above: open doors swung out, open trunks and windows marked, the charge port and the guard as dots. */
 function TopCar({ r, t }: { r: CarRead; t: T }) {
   const is = (k: PartKey) => r.parts.find(p => p.key === k)?.open === true, vent = r.vent === 'open';
@@ -146,11 +147,13 @@ const Cell = ({ value, label, role }: { value: string; label: string; role: stri
 
 // ---------------------------------------------------------------- the tile
 export function CarTile({ view, registry, host, t, lang, onOpen, inert }: ApplianceTileProps) {
-  const c = useCar(view, registry, host, t, lang, inert), { r, now } = c;
+  const c = useCar(view, registry, host, t, lang, inert), { r, now } = c, slot = useSlotSize();
   const line = statusLine(r, now, t, lang), cap = captionLine(r, now, t, lang);
+  // on an arranged screen a slot of one cell, one row or one column has no room for the car: the plain tile with the same line
+  if (slot && (slot.size === 's' || slot.size === 'w' || slot.size === 't')) return <AccessoryTile device={{ ...view.device, tileLine: family.tileLine?.(registry, view.instance, t, lang) ?? line }} name={c.name} pending={false} onOpen={onOpen} t={t} lang={lang} />;
   const third: [string, string, string, boolean, () => void, boolean] = r.isCharging ? ['charge', 'charge', w(t, 'tile.stop'), true, c.charge, false] : r.cable === true && c.can('charge') ? ['charge', 'charge', w(t, 'tile.start'), false, c.charge, false] : ['port', 'port', w(t, 'tile.port'), r.port === 'open', c.port, r.port === null];
   const act = (k: string, role: string, icon: string, text: string, on: boolean, label: string, run: () => void, dis = false) => c.can(role) ? <Do c={c} k={k} role={role} cls={`at-car-act ${on ? 'is-on' : ''}`} keep label={label} disabled={dis} onClick={run}><Icon name={icon} size={18} /><span>{text}</span></Do> : <span className="at-car-act is-none" aria-hidden="true" />;
-  return <div className={`ah-tile hm-card at-car-tile is-${r.tone} is-${r.link}`} data-device-key={view.device.key} data-car-tile={statusWord(r)}>
+  return <div className={`ah-tile hm-card at-car-tile tone-${r.tone} is-${r.link}`} data-device-key={view.device.key} data-car-tile={statusWord(r)}>
     <button type="button" className="at-car-open" aria-label={`${c.name}: ${line}. ${w(t, 'openPage')}`} onClick={onOpen} />
     <div className="at-car-tile-head"><strong>{c.name}</strong><small data-role="status location"><i className={`at-car-dot ${r.link === 'online' ? '' : 'is-off'}`} aria-hidden="true" /><span>{line}</span></small></div>
     <div className="at-car-tile-body">
