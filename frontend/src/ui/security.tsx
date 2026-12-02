@@ -236,7 +236,7 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
         {s.vacation?.toId && <label className="at-sec-field at-sec-ask-date"><span>{sk(t, 'ask.vacBack')}</span><input type="date" ref={dateField} min={today} value={back} aria-invalid={backBad || undefined} aria-describedby={backBad ? backId : undefined} onInput={e => { setBack((e.currentTarget as HTMLInputElement).value); setBackBad(false); }} /></label>}
         {backBad && <small id={backId} className="at-sec-err" role="alert">{sk(t, 'ask.vacBackBad')}</small>}</Ask>}
       {ask === 'vacOff' && <Ask text={sk(t, 'ask.vacOff')} yes={sk(t, 'ask.vacOffYes')} no={sk(t, 'ask.no')} onYes={answer} onNo={closeAsk} />}
-      {err && !errAt?.startsWith('valve:') && <small className="at-sec-err" role="alert">{failLine(sk(t, 'fail'), err)}</small>}
+      {err && !(errAt?.startsWith('valve:') && tab === 'all' && valvesShown.some(v => `valve:${v.id}` === errAt)) /* a valve's refusal stands under its card while that card is on screen, here otherwise */ && <small className="at-sec-err" role="alert">{failLine(sk(t, 'fail'), err)}</small>}
       <div className="at-osec-groups">
         {/* «Не дома» sets itself; while «Охрана» or «Отпуск» stands it has nothing to say */}
         {st !== 'guard' && st !== 'vacation' && !s.vacation?.on && <span className={`at-osec-group ${st === 'away' ? 'is-armed' : ''}`}><Ring kind={st === 'away' ? 'closed' : 'open'} size={22} tone={st === 'away' ? 'armed' : 'calm'} /><b>{sk(t, 'mode.away')}</b><small>{away}</small></span>}

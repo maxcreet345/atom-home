@@ -26,6 +26,9 @@ test('DM-01: the house\'s machinery is told by its id and words; ordinary switch
   assert.equal(serviceAsk('switch.living_slzb_mr3_router', 'Zigbee-роутер (SLZB-MR3) Router SMLIGHT', false)?.ask, 'confirm.svc.zigbeeRouter');
   for (const [id, words] of [['switch.entrance_camera_mute', 'Камера Динамик: без звука'], ['switch.hall_camera_alarm_siren', 'Камера Сирена при тревоге'], ['switch.office_light_relay', 'Свет'], ['switch.living_appletv_plug', 'Розетка Apple TV']])
     assert.equal(serviceAsk(id, words, false), null, id);
+  assert.equal(serviceAsk('switch.gaz_alarm', 'senzor gaz', false)?.ask, 'confirm.svc.gasSirenOn', 'Romanian words');
+  assert.equal(serviceAsk('switch.lawn_alarm', 'Полив газона', false), null, '«газон» is not gas');
+  assert.equal(vitalAsk('switch.computer_room_lamp_plug', 'Lamp plug'), null);
   assert.equal(vitalAsk('switch.office_pc_plug', 'Розетка компьютера Switch with power monitoring Tuya'), 'confirm.vital.pc');
   assert.equal(vitalAsk('switch.office_lamp_plug', 'Компьютерная · Розетка лампы'), null, 'the room «Компьютерная» is not a computer');
 });
@@ -38,6 +41,8 @@ test('DM-01: a resident or a guest gets no switch for it; the administrator gets
     assert.equal(toggle(permit), undefined); assert.equal(toggle(silence), undefined);
     assert.ok(toggle(dev('switch.office_light_relay', 'Свет')), 'an ordinary switch keeps its switch');
     setServiceRole(true);
+    const asLight = { ...permit, kind: 'light' as const }; setServiceRole(false); assert.equal(toggle(asLight), undefined, 'shown as a light by the owner, still no switch for a guest'); setServiceRole(true);
+    assert.equal(toggle(asLight)!.confirm, true);
     const a = toggle(permit)!; assert.equal(a.confirm, true); const w = confirmWords(a, permit.name, ru, null);
     assert.match(w.text, /сеть Zigbee/); assert.equal(w.yes, 'Открыть сеть');
     const g = toggle(silence)!; assert.equal(g.confirm, true); assert.equal(confirmWords(g, silence.name, ru, null).yes, 'Без звука');

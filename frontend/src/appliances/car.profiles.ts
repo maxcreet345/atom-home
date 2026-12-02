@@ -285,7 +285,7 @@ export function readCarBound(reg: Registry, bindings: Record<string, string>, no
     software: { installed: str(ua.installed_version), latest: str(ua.latest_version), available: up?.state === 'on', installing: ua.in_progress === true || typeof ua.in_progress === 'number', percent: numOf(ua.update_percentage) }, dashcam: f('dashcam'), wifi: f('wifi'), cellular: f('cellular'),
     media: { state: text(media), title: str(ma.media_title), artist: str(ma.media_artist), volume: numOf(ma.volume_level), features: Number(ma.supported_features) || 0 },
     buttons, quota: n('quota'), credits: n('credits'),
-    tone: link === 'offline' ? 'none' : sentryState === 'panic' ? 'danger' : locked === false || open.length ? 'warn' : isCharging || (climateOn === true && link === 'online') ? 'on' : 'none',
+    tone: link === 'offline' ? 'none' : sentryState === 'panic' && link !== 'asleep' ? 'danger' : locked === false || open.length ? 'warn' : isCharging || (climateOn === true && link === 'online') ? 'on' : 'none',
   };
 }
 
@@ -331,7 +331,7 @@ export const statusWord = (r: CarRead): StatusWord => r.link === 'offline' ? 'of
 export function statusLine(r: CarRead, now: number, t: T, lang: Lang): string {
   const place = placeText(r, t), join = (...x: Array<string | null | false>) => x.filter(Boolean).join(' · ');
   if (r.link === 'offline') return join(ck(t, 'st.offline'), r.seen !== null && ck(t, 'dataAgo', { ago: agoText(r.seen, now, t) }));
-  if (r.sentryState === 'panic') return join(ck(t, 'st.sentryPanic'), place); // EC-03 (audit 02.12.2026): the guard's alarm comes first, it was «Стоит»
+  if (r.sentryState === 'panic' && r.link !== 'asleep') return join(ck(t, 'st.sentryPanic'), place); // EC-03 (audit 02.12.2026): the guard's alarm comes first, it was «Стоит»
   if (r.locked === false && !r.driving) return join(ck(t, 'st.unlocked'), r.open[0] ? tagText(r.open[0], t).toLowerCase() : null);
   if (r.open.length) return ck(t, 'st.open', { what: tagText(r.open[0], t).toLowerCase() }) + (r.open.length > 1 ? ` ${ck(t, 'more', { n: r.open.length - 1 })}` : '');
   if (r.isCharging) return join(ck(t, 'st.charging'), r.kw !== null && withUnit(r.kw, 'kW', t, lang, 1));
