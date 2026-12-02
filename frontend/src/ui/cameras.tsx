@@ -10,10 +10,10 @@ import { ago, eventFilter, historyEvents, houseTime, TONE, topEvent, type CamEve
 import { decode, encode } from '../runtime/route.ts';
 import { playerDown } from '../modules/camera-state.ts';
 /** The views as the frames show them: a camera whose tile has no picture (see `playerDown`) is not «на связи», whatever its entity says. Re-renders when a player changes its mind. */
-export function useShown(views: CamView[]): CamView[] {
+export function useShown(views: CamView[], /** a page with no players of its own: what the tiles saw a few minutes ago still counts (SC-05) */ remembered = false): CamView[] {
   const [, bump] = useState(0);
   useEffect(() => playerDown.subscribe(() => bump(n => n + 1)), []);
-  return views.map(v => v.online && v.state?.closed !== true && playerDown.has(v.device.primary.id) ? { ...v, online: false } : v);
+  return views.map(v => v.online && v.state?.closed !== true && (remembered ? playerDown.lately(v.device.primary.id) : playerDown.has(v.device.primary.id)) ? { ...v, online: false } : v);
 }
 /** One camera of the house as the Cameras card and panel see it: its card, a short name, what it reports now, the sensors behind it. */
 export interface CamView { device: HomeDevice; name: string; state: TileState | null; events: CamEvent[]; sensors: CamSensor[]; online: boolean }

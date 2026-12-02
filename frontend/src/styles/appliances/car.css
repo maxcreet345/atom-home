@@ -14,13 +14,15 @@
 .hm-shell .at-car-tile{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:6px;padding:13px 14px 12px;container-type:inline-size;min-width:0}
 .hm-shell .at-car-tile.tone-on{background:linear-gradient(155deg,color-mix(in srgb,var(--ah-accent) 26%,transparent),transparent 70%),var(--ah-tile)}
 .hm-shell .at-car-tile.tone-warn{background:linear-gradient(155deg,var(--car-warn-bg),transparent 70%),var(--ah-tile)}
+/* EC-03 (audit 02.12.2026): the car's guard raised the alarm — the one red of the tile */
+.hm-shell .at-car-tile.tone-danger{background:linear-gradient(155deg,#ff3b301f,transparent 70%),var(--ah-tile)}.hm-shell .at-car-tile.tone-danger .at-car-tile-head small{color:var(--car-red);font-weight:600}
 .hm-shell .at-car-open{position:absolute;inset:0;z-index:0;border:0;background:none;border-radius:inherit;cursor:pointer}.hm-shell .at-car-open:focus-visible{outline:3px solid var(--ah-accent,#5e5ce6);outline-offset:-3px}
 .hm-shell .at-car-tile>:not(.at-car-open){position:relative;z-index:1;pointer-events:none}.hm-shell .at-car-tile button:not(.at-car-open){pointer-events:auto}
 .hm-shell .at-car-tile-head{display:grid;gap:1px;min-width:0}.hm-shell .at-car-tile-head strong{font-size:.9375rem;font-weight:600;color:var(--ah-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hm-shell .at-car-tile-head small{display:flex;align-items:center;gap:6px;min-width:0;font-size:.8125rem;font-weight:600;line-height:1.25;color:var(--ah-muted)}
 .hm-shell .at-car-tile-head small span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hm-shell .at-car-tile.tone-warn .at-car-tile-head small{color:var(--car-amber)}.hm-shell .at-car-tile.tone-on .at-car-tile-head small{color:var(--ah-accent-ink)}
-.hm-shell .at-car-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--car-green)}.hm-shell .tone-warn .at-car-dot{background:var(--car-warn)}.hm-shell .tone-on .at-car-dot{background:var(--ah-accent)}.hm-shell .at-car-dot.is-off{background:var(--ah-muted);opacity:.6}
+.hm-shell .at-car-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--car-green)}.hm-shell .tone-warn .at-car-dot{background:var(--car-warn)}.hm-shell .tone-on .at-car-dot{background:var(--ah-accent)}.hm-shell .tone-danger .at-car-dot{background:var(--car-red)}.hm-shell .at-car-dot.is-off{background:var(--ah-muted);opacity:.6}
 .hm-shell .at-car-tile-body{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;gap:7px;min-height:0;width:100%}
 .hm-shell .at-car-tile-pic{flex:none;width:100%;max-width:290px;margin:0 auto 4px;background:var(--car-stage)}
 /* in the two-row footprint the picture takes what the rows leave */

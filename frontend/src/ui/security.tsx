@@ -11,7 +11,7 @@ import type { HouseConfig } from '../model/config.ts';
 import { errorText, locales, type Lang } from './format.ts';
 import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, valveLabel, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
 import { houseToday } from '../runtime/zone.ts';
-import { announcement, armWarning, devicesWord, failLine, guardedNow, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, where } from '../model/security-words.ts';
+import { announcement, armWarning, devicesWord, failLine, joined, guardedNow, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, where } from '../model/security-words.ts';
 import { people } from '../model/people.ts';
 import { useSlotSize } from './slot-size.ts';
 import { NO_RETURN_DAY } from '../model/heating.ts';
@@ -45,7 +45,7 @@ function useLeft(alarm: Security['alarm'], states: Registry['states']): number |
   return clock.current(alarm, states);
 }
 /* the question before a dangerous action (`Ask`) is the house's and the office's: it lives in office-security.tsx */
-export function SecurityTile({ s, registry, config, t, lang, onOpen }: { s: Security; registry: Registry; config: HouseConfig; t: T; lang: Lang; onOpen: () => void }) {
+export function SecurityTile({ s, registry, config, t, lang, onOpen, offline = false }: { s: Security; registry: Registry; config: HouseConfig; t: T; lang: Lang; onOpen: () => void; /** no link to the house (HOME-05 of the audit of 02.12.2026) */ offline?: boolean }) {
   const tone = secTone(s), list = people(registry, config), home = list.filter(p => p.state === 'home').length, guests = !!s.guests?.on, left = useLeft(s.alarm, registry.states);
   // 2×2 and larger on an arranged screen: the doors, windows, gas and water sensors under the sentence, in the panel's own words — what is open,
   // in alarm or silent first; the stylesheet shows as many rows as the card has room for
@@ -54,12 +54,16 @@ export function SecurityTile({ s, registry, config, t, lang, onOpen }: { s: Secu
     ...s.guarded.map(g => ({ id: g.id, name: where(g, t), now: guardedNow(g, t, hm(g.since, lang)), first: g.open !== false })),
     ...s.hazards.map(h => ({ id: h.id, name: `${hazardName(h, t)}${h.room ? ` · ${h.room}` : ''}`, now: hazardWord(h, t), first: h.alarm === true || h.silent })),
   ].sort((a, b) => Number(b.first) - Number(a.first));
-  return <div className={`ah-tile hm-card at-sec-tile at-osec-tile at-house-tile is-${tone} ${ARMED_ST.includes(s.alarm.state) ? 'is-st-armed' : ''}`}>
-    <button type="button" className="ah-tile-hit" aria-label={tileLabel(s, t, home, guests)} onClick={onOpen}>
+  // HOME-05 (audit 02.12.2026): without the house the tile said «Снято · Дверь и окна закрыты» as if it knew — a false «all calm» about the alarm.
+  // Now it says it does not know and what it last heard; an alarm, gas or water last heard stays as it was (it is never quietened by a lost link).
+  const loud = s.hazards.some(h => h.alarm) || s.alarm.state === 'triggered' || s.alarm.state === 'pending', stale = offline && !loud;
+  const word = stale ? sk(t, 'tile.offline') : tileWord(s, t, left), say = stale ? sk(t, 'say.offline', { last: stateWord(s, t) }) : sentence(s, t, home, guests);
+  return <div className={`ah-tile hm-card at-sec-tile at-osec-tile at-house-tile is-${stale ? 'off' : tone} ${!stale && ARMED_ST.includes(s.alarm.state) ? 'is-st-armed' : ''} ${stale ? 'is-offline' : ''}`}>
+    <button type="button" className="ah-tile-hit" aria-label={stale ? `${sk(t, 'title')}: ${joined(word, say)}` : tileLabel(s, t, home, guests)} onClick={onOpen}>
       {/* the ring and the name, the state big, one sentence: a narrow tile (a 3-column phone) keeps only the ring and the state, so a delay's seconds ride in the word */}
       <span className="at-sec-tile-head"><Ring kind={ringKind(s)} size={34} progress={.5} tone={ringTone(s)} /><strong><span className="at-sec-title-full">{sk(t, 'title')}</span><span className="at-sec-title-short" aria-hidden="true">{sk(t, 'titleShort')}</span></strong></span>
-      <span className="at-sec-tile-word">{tileWord(s, t, left)}</span>
-      <small className="at-sec-tile-say">{sentence(s, t, home, guests)}</small>
+      <span className="at-sec-tile-word">{word}</span>
+      <small className="at-sec-tile-say">{say}</small>
       {(guests || s.vacation?.on) && <span className="at-sec-badges">{guests && <i>{sk(t, 'guests')}</i>}{s.vacation?.on && <i>{sk(t, 'vacation')}</i>}</span>}
       {rows.length > 0 && <span className="at-sec-tile-list" aria-hidden="true">{rows.map(r => <span key={r.id} className={r.first ? 'is-first' : ''}><span>{r.name}</span><small>{r.now}</small></span>)}</span>}
     </button>
@@ -84,29 +88,34 @@ const GROUP_ORDER: SecGroup[] = ['doors', 'water', 'fire', 'motion'];
 const groupOf = (d: Dev): SecGroup => d.art === 'door' || d.art === 'window' ? 'doors' : d.art === 'leak' || d.art === 'valve' ? 'water' : d.art === 'gas' ? 'fire' : 'motion';
 /** «Безопасность» as a page of its own (1.27.0): the same panel, its devices grouped — doors and windows, water, gas and smoke, motion — and
  * `aside` (the way to the cameras) under the alarm's own card. No new command and no new question: what it sends and asks is what it did. */
-type SecTab = 'guard' | 'sensors' | 'log' | 'settings' | 'all';
+export type SecTab = 'guard' | 'sensors' | 'log' | 'settings' | 'all';
 /** `all`: every tab's content on one page — only for the security QA (`window.__secAllTabs`), which checks behaviour across the parts */
 let lastTab: SecTab = typeof window !== 'undefined' && (window as unknown as { __secAllTabs?: boolean }).__secAllTabs ? 'all' : 'guard';
-export function SecurityPanel({ s, registry, config, host, commands, t, lang, now: _now, admin, motion = [], aside = null, layout }: { /** the page's own arrangement of the panel's parts; `head` is the tabs, which stay on top */ layout?: (parts: { head: preact.JSX.Element; blocks: LayItem[]; cls: string; tab: string }) => preact.JSX.Element; s: Security; registry: Registry; config: HouseConfig; host: Host; commands: Commands; t: T; lang: Lang; now: number; admin: boolean; motion?: MotionSensor[]; aside?: preact.JSX.Element | null }) {
+/** The tab a page address names (`#security?filter=log`; SC-01 of the audit of 02.12.2026): the tab lives in the address, so the shell knows
+ * which one is open — the alarm's card steps aside only on «Охрана», which says it — and «Показать» opens «Охрана». Anything else is «Охрана». */
+export const secTabOf = (filter: string | null | undefined): SecTab => filter === 'sensors' || filter === 'log' || filter === 'settings' ? filter : 'guard';
+export function SecurityPanel({ s, registry, config, host, commands, t, lang, now: _now, admin, motion = [], aside = null, layout, tab: tabProp, onTab }: { /** the open tab, when the page address holds it (SC-01); without it the panel keeps its own */ tab?: SecTab; onTab?: (tab: SecTab) => void; /** the page's own arrangement of the panel's parts; `head` is the tabs, which stay on top */ layout?: (parts: { head: preact.JSX.Element; blocks: LayItem[]; cls: string; tab: string }) => preact.JSX.Element; s: Security; registry: Registry; config: HouseConfig; host: Host; commands: Commands; t: T; lang: Lang; now: number; admin: boolean; motion?: MotionSensor[]; aside?: preact.JSX.Element | null }) {
   const tone = secTone(s), list = people(registry, config), homeList = list.filter(p => p.state === 'home'), guests = !!s.guests?.on, st = s.alarm.state;
   const armed = [...ARMED_ST, 'triggered', 'pending', 'arming'].includes(st), offline = !host.online;
   // every command of the panel goes through the shell's runner: nothing while the house is offline, one command per intent (the button waits until
   // the house shows the new state), a refusal in words under the buttons
   // a valve's command waits for that valve only: each valve is a part of its own (`valve:<id>`)
   type Part = 'alarm' | 'guests' | `valve:${string}`;
-  const [err, setErr] = useState(''), seen = useRef<Record<string, string>>({}); seen.current = { alarm: `${st}|${s.vacation?.on}`, guests: String(guests), ...Object.fromEntries(s.valves.map(v => [`valve:${v.id}`, v.state])) };
+  // SC-04 (audit 02.12.2026): a refusal is said where it was pressed — a valve's under that valve («Датчики»), the rest under the guard's buttons;
+  // the valve's refusal stood only on «Охрана», and on «Датчики» the valve looked closed by a tap that did nothing
+  const [err, setErrText] = useState(''), [errAt, setErrAt] = useState<Part | null>(null), setErr = (text: string, at: Part | null = null) => { setErrText(text); setErrAt(text ? at : null); }, seen = useRef<Record<string, string>>({}); seen.current = { alarm: `${st}|${s.vacation?.on}`, guests: String(guests), ...Object.fromEntries(s.valves.map(v => [`valve:${v.id}`, v.state])) };
   // the newest reading of the house, for a command already on its way (ST-06: between the return date and the arming the alarm panel may go)
   const live = useRef(s); live.current = s;
   // a command waits for its own answer only: the alarm's three (arm, disarm, «Отпуск») for one another, «Гости» and the valve for themselves —
   // while the house is being armed the water can still be shut at once. A control that waits is not `disabled` (that would drop the keyboard's
   // and the remote's focus to nowhere): it is `aria-disabled` + `aria-busy` and ignores the press; `disabled` is for what cannot be done at all.
   const waits = (key: string) => commands.pending(`sec:${key}`), alarmBusy = waits('arm') || waits('disarm') || waits('vacation');
-  const send = (key: string, part: Part, work: () => Promise<unknown>) => { const was = seen.current[part]; setErr(''); void commands.run(`sec:${key}`, work, { onError: (text, e) => setErr(e instanceof AlarmGone ? sk(t, 'st.unknown') : text), until: () => seen.current[part] !== was }); };
+  const send = (key: string, part: Part, work: () => Promise<unknown>) => { const was = seen.current[part]; setErr(''); void commands.run(`sec:${key}`, work, { onError: (text, e) => setErr(e instanceof AlarmGone ? sk(t, 'st.unknown') : text, part), until: () => seen.current[part] !== was }); };
   const call = (domain: string, service: string, data: Record<string, unknown>) => () => host.call(domain, service, data);
   const left = useLeft(s.alarm, registry.states), total = s.alarm.delayEnds && s.alarm.since ? (s.alarm.delayEnds - s.alarm.since) / 1000 : 0;
   const [room, setRoom] = useState('all'), [open, setOpen] = useState<string | null>(null), [all, setAll] = useState<ReadonlySet<string>>(new Set());
   // four tabs instead of one long page (owner 20.11.2026): «Охрана» · «Датчики» · «Журнал» · «Настройки»
-  const [tab, setTabState] = useState<SecTab>(lastTab), setTab = (x: SecTab) => { lastTab = x; setTabState(x); };
+  const [own, setTabState] = useState<SecTab>(lastTab), tab: SecTab = lastTab === 'all' ? 'all' : tabProp ?? own, setTab = (x: SecTab) => { if (lastTab !== 'all') lastTab = x; setTabState(x); onTab?.(x); };
   // the questions: disarming, «Отпуск» both ways, opening the water (always); arming is one tap unless a sensor does not answer
   // «today» for the return date is the HOUSE's day, not this browser's
   const [ask, setAsk] = useState<AskKind | null>(null), [askValve, setAskValve] = useState<string | null>(null), [back, setBack] = useState(''), [backBad, setBackBad] = useState(false), opener = useRef<HTMLElement | null>(null), dateField = useRef<HTMLInputElement>(null), backId = useId(), today = houseToday();
@@ -180,6 +189,7 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
         {/* closing is one tap (the safe way); opening always asks, and with a wet leak sensor the question says so and keeping it closed comes first */}
         {v && <button type="button" className="hm-pill at-sec-valve-btn" aria-label={sk(t, 'valveAct', { name: `${name}${s.valves.length > 1 && v.room ? ` · ${v.room}` : ''}`, do: valveDo })} disabled={offline || vs === 'offline'} aria-disabled={valveWaits || undefined} aria-busy={valveWaits || undefined} onClick={e => { if (valveWaits) return; if (vs === 'closed') question('valve', e.currentTarget, v.id); else send(`valve:close:${v.id}`, `valve:${v.id}`, call('valve', 'close_valve', { entity_id: v.id })); }}>{valveDo}</button>}
       </div>
+      {v && err && errAt === `valve:${v.id}` && <small className="at-sec-err" role="alert">{failLine(sk(t, 'fail'), err)}</small>}
       {asking && valveAsk && <Ask text={valveAsk.text} yes={sk(t, 'ask.valveOpenYes')} no={valveAsk.leak ? sk(t, 'ask.valveKeep') : sk(t, 'ask.no')} danger={valveAsk.leak} onYes={answer} onNo={closeAsk} />}
     </div>; };
   const valveCards = () => missingShown ? [valveCard(null)] : valvesShown.map(valveCard);
@@ -226,7 +236,7 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
         {s.vacation?.toId && <label className="at-sec-field at-sec-ask-date"><span>{sk(t, 'ask.vacBack')}</span><input type="date" ref={dateField} min={today} value={back} aria-invalid={backBad || undefined} aria-describedby={backBad ? backId : undefined} onInput={e => { setBack((e.currentTarget as HTMLInputElement).value); setBackBad(false); }} /></label>}
         {backBad && <small id={backId} className="at-sec-err" role="alert">{sk(t, 'ask.vacBackBad')}</small>}</Ask>}
       {ask === 'vacOff' && <Ask text={sk(t, 'ask.vacOff')} yes={sk(t, 'ask.vacOffYes')} no={sk(t, 'ask.no')} onYes={answer} onNo={closeAsk} />}
-      {err && <small className="at-sec-err" role="alert">{failLine(sk(t, 'fail'), err)}</small>}
+      {err && !(errAt?.startsWith('valve:') && tab === 'all' && valvesShown.some(v => `valve:${v.id}` === errAt)) /* a valve's refusal stands under its card while that card is on screen, here otherwise */ && <small className="at-sec-err" role="alert">{failLine(sk(t, 'fail'), err)}</small>}
       <div className="at-osec-groups">
         {/* «Не дома» sets itself; while «Охрана» or «Отпуск» stands it has nothing to say */}
         {st !== 'guard' && st !== 'vacation' && !s.vacation?.on && <span className={`at-osec-group ${st === 'away' ? 'is-armed' : ''}`}><Ring kind={st === 'away' ? 'closed' : 'open'} size={22} tone={st === 'away' ? 'armed' : 'calm'} /><b>{sk(t, 'mode.away')}</b><small>{away}</small></span>}

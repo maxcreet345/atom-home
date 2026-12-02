@@ -12,6 +12,7 @@ export interface Action {
   min?: number; max?: number; step?: number; unit?: string; options?: string[]; current?: unknown;
   /** the confirmation's question in plain words («Включить отопление на 20°?»), instead of «Выполнить «…» для «…»?» (UX-07 of the audit of 17.11.2026) */
   /** the question of a load the house depends on, by its words' key («Выключить «{device}»? …»): asked only on the way OFF */ ask?: Key;
+  /** the confirm button's word for an `ask` that is not a «Выключить» (a service switch: «Открыть сеть», «Без звука») */ askYes?: Key;
   question?: string; /** the confirm button's word when the question already names the action («Включить» under «Включить отопление на 22°?») */ yes?: string;
 }
 const num = (v: unknown, d: number) => typeof v === 'number' && Number.isFinite(v) ? v : d;
@@ -27,8 +28,25 @@ export function vitalAsk(entityId: string, deviceWords: string): Key | null {
   if (/boiler|котл|котёл|котел/.test(w)) return 'confirm.vital.boiler';
   if (/fridge|freezer|холодильн|морозил/.test(w)) return 'confirm.vital.fridge';
   if (/(plug|socket|розетк)/.test(w) && /(^|[^a-z])(nas|router|modem)([^a-z]|$)|роутер|модем|сервер/.test(w)) return 'confirm.vital.network';
+  if (/(plug|socket|розетк)/.test(w) && /(^|[^a-z])(pc|computer)(?![ _-]?room)([^a-z]|$)|(^|[^а-яё])пк([^а-яё]|$)|компьютер(а|у|ом)?([^а-яё]|$)/.test(w)) return 'confirm.vital.pc'; // a running computer loses its work (DM-01, 02.12.2026)
   return null;
 }
+/** DM-01 of the audit of 02.12.2026: a switch that is the house's own machinery, not a device a person runs — opening the Zigbee network to any
+ * device that asks (`permit_join`), the gas sensor's «без звука» and its siren, the Zigbee router boxes (SLZB, kept in USB mode, mr3-radio-roles).
+ * The device search found them by their factory names and switched them with one touch, for a guest too. Such a switch is pressed by the
+ * administrator only, and always after a question; for anyone else it has no switch at all (its sheet still shows its state).
+ * Returns the question's key for the given direction (`on`: the switch is on now), or null when the switch is not one of them. */
+export function serviceAsk(entityId: string, deviceWords: string, on: boolean): { ask: Key | null; yes: Key } | null {
+  const id = entityId.toLowerCase(), w = `${id} ${deviceWords}`.toLowerCase(), gas = /(^|[^a-z])ga[sz]([^a-z]|$)|(^|[^а-яё])газ(?!он|ин)/.test(w);
+  if (/permit_join/.test(id)) return { ask: on ? null : 'confirm.svc.permitJoin', yes: 'confirm.svc.permitJoinYes' };
+  if (gas && /_(silence|mute)(_|$)/.test(id)) return { ask: on ? null : 'confirm.svc.gasSilence', yes: 'confirm.svc.gasSilenceYes' };
+  if (gas && /_(alarm|siren)(_|$)/.test(id)) return { ask: on ? 'confirm.svc.gasSirenOff' : 'confirm.svc.gasSirenOn', yes: on ? 'ui.turnOff' : 'confirm.svc.sirenYes' };
+  if (/slzb|smlight/.test(w)) return { ask: 'confirm.svc.zigbeeRouter', yes: 'confirm.svc.zigbeeRouterYes' };
+  return null;
+}
+/** Whether this screen belongs to the administrator (set by ui/app.tsx from HA's own user; true until told, as in the tests and the preview). */
+let serviceRole = true;
+export function setServiceRole(admin: boolean): void { serviceRole = admin; }
 const supports = (e: EntityRef, bit: number) => (num(e.attributes.supported_features, 0) & bit) === bit;
 /** F2 of the audit: a card's kind is the owner's choice (a switch may be shown as a light), the service domain is the entity's. */
 const TOGGLE_DOMAINS = ['light', 'switch', 'fan', 'input_boolean', 'media_player', 'humidifier', 'siren', 'remote', 'cover'];
@@ -52,6 +70,9 @@ export function actionsFor(device: HomeDevice): Action[] {
   if (!mayControl(device.primary.id, device.kind)) return [];
   const e = device.primary, id = e.id, a = e.attributes, out: Action[] = [];
   const push = (x: Omit<Action, 'entityId' | 'confirm' | 'risk'> & { confirm?: boolean; risk?: Risk }) => out.push({ entityId: id, confirm: false, risk: 'normal', ...x });
+  // DM-01: the house's machinery is told by its entity, not by the card's kind — a `permit_join` the owner shows as a light is still the machinery
+  if (domOf(e) === 'switch' && device.kind !== 'switch' && device.kind !== 'socket') { const svc = serviceAsk(id, `${device.name} ${device.model ?? ''} ${device.manufacturer ?? ''}`, e.state === 'on');
+    if (svc) { if (serviceRole) push({ id: 'toggle', label: 'action.toggle', kind: 'toggle', domain: 'switch', service: 'toggle', current: e.state === 'on', ...(svc.ask ? { confirm: true, risk: 'custom' as Risk, ask: svc.ask, askYes: svc.yes } : {}) }); return out; } }
   switch (device.kind) {
     case 'light': {
       push({ id: 'toggle', label: 'action.toggle', kind: 'toggle', domain: tdom(e), service: 'toggle', current: e.state === 'on' });
@@ -61,7 +82,10 @@ export function actionsFor(device: HomeDevice): Action[] {
       if (modes.some(m => ['rgb', 'rgbw', 'rgbww', 'hs', 'xy'].includes(m))) push({ id: 'color', label: 'light.color', kind: 'select', domain: 'light', service: 'turn_on', options: AMBIENT_COLORS.map(c => c.key), current: nearestColor(a.rgb_color) });
       if (modes.includes('color_temp')) push({ id: 'color_temp', label: 'action.color_temp', kind: 'number', domain: 'light', service: 'turn_on', min: num(a.min_color_temp_kelvin, 2000), max: num(a.max_color_temp_kelvin, 6500), step: 50, unit: 'K', current: a.color_temp_kelvin ?? null });
       break; }
-    case 'switch': case 'socket': { const ask = e.state === 'on' ? vitalAsk(id, `${device.name} ${device.model ?? ''} ${device.manufacturer ?? ''}`) : null; // on the way off only: switching a load back on is never the danger
+    case 'switch': case 'socket': { const words = `${device.name} ${device.model ?? ''} ${device.manufacturer ?? ''}`, svc = serviceAsk(id, words, e.state === 'on');
+      if (svc && !serviceRole) break; // DM-01: the house's machinery has no switch for a resident or a guest
+      if (svc) { push({ id: 'toggle', label: 'action.toggle', kind: 'toggle', domain: tdom(e), service: 'toggle', current: e.state === 'on', ...(svc.ask ? { confirm: true, risk: 'custom' as Risk, ask: svc.ask, askYes: svc.yes } : {}) }); break; }
+      const ask = e.state === 'on' ? vitalAsk(id, words) : null; // on the way off only: switching a load back on is never the danger
       push({ id: 'toggle', label: 'action.toggle', kind: 'toggle', domain: tdom(e), service: 'toggle', current: e.state === 'on', ...(ask ? { confirm: true, risk: 'custom' as Risk, ask } : {}) }); break; }
     case 'fan': push({ id: 'toggle', label: 'action.toggle', kind: 'toggle', domain: tdom(e), service: 'toggle', current: e.state === 'on' });
       // the device's own modes, as HA reports them (a purifier's Auto / Sleep / Favorite / Manual; PROMPT-CARD-CATALOG, 20.11.2026)
@@ -89,7 +113,10 @@ export function actionsFor(device: HomeDevice): Action[] {
       const sources = list(a.source_list); if (sources.length && supports(e, 2048)) push({ id: 'source', label: 'action.source', kind: 'select', domain: 'media_player', service: 'select_source', options: sources, current: a.source ?? null });
       break; }
     case 'climate': {
-      const modes = list(a.hvac_modes); if (modes.length) push({ id: 'hvac_mode', label: 'action.hvac_mode', kind: 'select', domain: 'climate', service: 'set_hvac_mode', options: modes, current: e.state });
+      // CL-02 (audit 02.12.2026): the boiler's thermostat turned the whole house's heating off with one touch here, while the heating panel asks;
+      // a radiator head, an air conditioner or the car's climate keep their one touch
+      const boiler = vitalAsk(id, `${device.name} ${device.model ?? ''} ${device.manufacturer ?? ''}`) === 'confirm.vital.boiler';
+      const modes = list(a.hvac_modes); if (modes.length) push({ id: 'hvac_mode', label: 'action.hvac_mode', kind: 'select', domain: 'climate', service: 'set_hvac_mode', options: modes, current: e.state, ...(boiler ? { confirm: true, risk: 'custom' as Risk, ask: 'confirm.climate.mode' as Key, askYes: 'confirm.climate.modeYes' as Key } : {}) });
       if (supports(e, 1)) push({ id: 'temperature', label: 'action.temperature', kind: 'number', domain: 'climate', service: 'set_temperature', min: num(a.min_temp, 5), max: num(a.max_temp, 35), step: num(a.target_temp_step, 0.5), unit: '°C', current: a.temperature ?? null });
       const presets = list(a.preset_modes); if (presets.length && supports(e, 16)) push({ id: 'preset', label: 'action.preset', kind: 'select', domain: 'climate', service: 'set_preset_mode', options: presets, current: a.preset_mode ?? null });
       const fans = list(a.fan_modes); if (fans.length && supports(e, 8)) push({ id: 'fan_mode', label: 'action.fan_mode', kind: 'select', domain: 'climate', service: 'set_fan_mode', options: fans, current: a.fan_mode ?? null });
@@ -173,7 +200,9 @@ export function entityActions(e: EntityRef): Action[] {
   if (!mayControl(e.id, e.kind)) return [];
   const a = e.attributes, id = e.id;
   switch (e.domain) {
-    case 'switch': case 'input_boolean': return [{ id: 'toggle', label: e.name, kind: 'toggle', domain: e.domain, service: 'toggle', entityId: id, confirm: false, risk: 'normal', current: e.state === 'on' }];
+    case 'switch': case 'input_boolean': { const svc = e.domain === 'switch' ? serviceAsk(id, e.name, e.state === 'on') : null; // DM-01: a device's own machinery switch asks in its own words, and is the administrator's only
+      if (svc && !serviceRole) return [];
+      return [{ id: 'toggle', label: e.name, kind: 'toggle', domain: e.domain, service: 'toggle', entityId: id, confirm: !!svc?.ask, risk: svc?.ask ? 'custom' : 'normal', current: e.state === 'on', ...(svc?.ask ? { ask: svc.ask, askYes: svc.yes } : {}) }]; }
     case 'number': case 'input_number': return [{ id: 'value', label: e.name, kind: 'number', domain: e.domain, service: 'set_value', entityId: id, confirm: false, risk: 'normal', min: num(a.min, 0), max: num(a.max, 100), step: num(a.step, 1), unit: typeof a.unit_of_measurement === 'string' ? a.unit_of_measurement : undefined, current: Number.isFinite(Number(e.state)) ? Number(e.state) : null }];
     case 'select': case 'input_select': { const options = list(a.options); return options.length ? [{ id: 'option', label: e.name, kind: 'select', domain: e.domain, service: 'select_option', entityId: id, confirm: false, risk: 'normal', options, current: options.includes(e.state) ? e.state : null }] : []; }
     case 'button': case 'input_button': return [{ id: 'press', label: e.name, kind: 'button', domain: e.domain, service: 'press', entityId: id, confirm: false, risk: 'normal' }];
