@@ -6,7 +6,7 @@ import { normaliseConfig } from '../model/config.ts';
 import { rememberDiscover, roomClimate, NO_ROOM, type Home, type HomeDevice, type Room, type EntityRef } from '../model/discover.ts';
 import { SECTIONS, type Section, type Kind } from '../model/kinds.ts';
 import type { Host, AutomationRow } from '../runtime/host.ts';
-import { actionsFor, serviceCall, customAction, buttonDoes, mayControl, noteRefused, type Action } from '../runtime/actions.ts';
+import { actionsFor, serviceCall, customAction, buttonDoes, mayControl, noteRefused, setServiceRole, type Action } from '../runtime/actions.ts';
 import { translator, hasDictionary, type Key } from '../i18n/index.ts';
 import { RoomTile, AccessoryTile, ThermostatTile, ClockTile as PlainClockTile, SceneTile, ValueTile, Section as Block, artOf } from './cards.tsx';
 import { ClockTile, ClockSheet, beep } from '../modules/clock.tsx';
@@ -45,7 +45,7 @@ import { GasCard } from './gas-card.tsx';
 import { gasMeters } from '../model/gas.ts';
 import { readHeating } from '../model/heating.ts';
 import { readSecurity, delayClock } from '../model/security.ts';
-import { SecurityTile, SecurityPanel, type MotionSensor } from './security.tsx';
+import { SecurityTile, SecurityPanel, secTabOf, type MotionSensor } from './security.tsx';
 import { deviceVerdicts, LIST_GROUPS, APPLIANCE_MODULES, type ListVerdict, type ListGroup } from '../model/device-list.ts';
 import { kindOf } from '../model/room.ts';
 import { applianceDevices, tapSwitchOf } from '../model/appliance.ts';
@@ -82,6 +82,7 @@ import { HouseStatusStrip } from './house-status.tsx';
 import { people } from '../model/people.ts';
 import { instanceViews, loudLost, selfDrawn, roomCards, shownOnPage, modulesOnPage, builtinsOnPage, isPagePlace, INSTANCE_PREFIX, type InstanceView, type PagePlace } from '../model/card-catalog.ts';
 import { familyOf } from '../appliances/profiles.ts';
+import { readCar } from '../appliances/car.profiles.ts';
 import { applianceUi } from '../appliances/index.ts';
 import { heatLayoutOf } from '../model/heating-layout.ts';
 import { CardCatalog, AddCardButton, LostNote } from './catalog.tsx';
@@ -114,6 +115,7 @@ export interface AppProps { registry: Registry; config: HouseConfig; host: Host;
 /** The whole panel, through the access split (ui/access-gate.tsx, docs/ACCESS.md): with the split off or for an administrator, exactly the panel as it was. */
 export function AtomApp(props: AppProps) { return <AccessGate {...props} Panel={AtomPanel} />; }
 function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: outer, navigationWindow = window, store, configWarnings = [], onConfigChange, configPending = false, restartNeeded = false, deviceFilter, accessBar, onViewAs }: AppProps & PanelExtras) {
+  setServiceRole(bareHost.admin !== false); // DM-01 (audit 02.12.2026): the house's machinery (permit_join, the gas sensor's sound, the Zigbee routers) is switched by the administrator only
   setHouseZone(bareHost.timeZone); // the clock, the sun, «next alarm» and the energy month are the house's, whatever zone this browser is in (runtime/zone.ts)
   // The one command runner of the panel (runtime/commands.ts): the cards get a host whose `call` goes through it, the tiles and sheets get `runner`.
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set()), say = useRef<(text: string, ms?: number, again?: () => void, sticky?: boolean) => void>(() => undefined), words = useRef(translator(initialConfig.home.language)), hostNow = useRef(bareHost); hostNow.current = bareHost;
@@ -443,7 +445,9 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   // only the fryer itself rests (the device that carries its status), not the metering plug it stands on: a silent plug is still «без связи»
   const fryerIds = new Set([fryerMod?.entities.status].filter((v): v is string => typeof v === 'string'));
   const resting = (d: HomeDevice) => (d.kind === 'camera' && tileState(d)?.closed === true) || (fryerIds.size > 0 && [d.primary, ...d.controls, ...d.metrics, ...d.parameters, ...d.diagnostics].some(e => fryerIds.has(e.id)));
-  const status: HouseStatus = houseStatus({ resting, online: host.online, security, heating, vacuum, boiler: boilerMod ? { pressure: Number.isFinite(boilerP) ? boilerP : null } : null, devices: enabled, roomName, nameOf: d => inRoomName(d, roomName(d.roomId)), pages: new Set(pages) }, t);
+  // EC-03 (audit 02.12.2026): the car's own guard raising the alarm (Sentry «panic») is on the strip like the house's alarm — the tile said «Стоит»
+  const carAlarms = familyCards('car').filter(v => readCar(registry, v.instance.bindings, now.getTime(), host.online).sentryState === 'panic').map(v => ({ id: v.id, name: v.instance.name ?? v.device.name }));
+  const status: HouseStatus = houseStatus({ carAlarms, resting, online: host.online, security, heating, vacuum, boiler: boilerMod ? { pressure: Number.isFinite(boilerP) ? boilerP : null } : null, devices: enabled, roomName, nameOf: d => inRoomName(d, roomName(d.roomId)), pages: new Set(pages) }, t);
   const SEC_KINDS = new Set(['alarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline', 'armedOpen', 'quiet']), secItems = status.items.filter(i => SEC_KINDS.has(i.kind));
   const secStatus: HouseStatus = { tone: secItems.some(i => i.tone === 'danger') ? 'danger' : secItems.length ? 'warn' : 'ok', title: secItems.length ? t('status.attention' as Key, { n: secItems.length }) : t('status.secOk' as Key), items: secItems };
   const title = view.section === 'setup' ? t('setup.title') : view.section === 'rooms' && view.room ? roomName(view.room) : view.section === 'home' ? home.name : inSystems ? t('section.systems') /* «Устройства» */ : t(`section.${view.section}` as Key);
@@ -482,7 +486,9 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const giveBack = (el: HTMLElement | null) => keep.current?.give(el);
   const toastFrom = useRef<HTMLElement | null>(null); // where the keyboard was before it went to the message
   // f43: the house's alarm stands over every page and sheet, except on «Безопасность» itself with nothing over it (the page says it)
-  const alarmShown = alarmBanner && !(view.section === 'security' && !sheetOpen && !confirm) ? alarmBanner : null;
+  // SC-01 (audit 02.12.2026): only «Охрана» says it — on «Датчики», «Журнал» and «Настройки» the alarm's card stands over the page as everywhere
+  const secTab = secTabOf(view.filter), onSecTab = (x: string) => swap({ section: 'security', filter: x === 'guard' ? null : x });
+  const alarmShown = alarmBanner && !(view.section === 'security' && secTab === 'guard' && !sheetOpen && !confirm) ? alarmBanner : null;
   // The alarm takes over the screen (release «classic», from design 2026 phase 2): ONE main action by its reason — the alarm or the entry delay:
   // «Снять с охраны» (it asks, as decided); water: «Перекрыть воду» while there is a valve to close (closing is one tap, decided); gas or smoke:
   // «Показать». The other action, when there is one, is «Показать» (the «Безопасность» page). Nothing is sent without the house (the runner's guard).
@@ -496,8 +502,12 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     let main = show, second: TakeAct | undefined;
     if (leak && toShut.length) { const devsToShut = toShut.map(valve => enabled.find(d => d.primary.id === valve.id) ?? ({ key: `e:${valve.id}`, name: valve.name ?? valve.id, primary: { id: valve.id, available: true, state: valve.state, attributes: {} } } as unknown as HomeDevice));
       main = { label: t('take.closeWater'), icon: 'water', busy: devsToShut.some(dev => runner.busy.has(dev.key)), onClick: () => { for (const dev of devsToShut) void runner.run(dev, { id: 'close', label: 'action.close', kind: 'button', domain: 'valve', service: 'close_valve', entityId: dev.primary.id, confirm: false, risk: 'water' }); } }; second = show; }
-    else if (!wet.length && (st === 'triggered' || st === 'pending')) { const dev = { key: 'sec:disarm', name: sk(t, 'title'), primary: { id: security.alarm.id, available: true, state: st, attributes: {} } } as unknown as HomeDevice;
-      main = { label: t('take.disarm'), icon: 'unlock', busy: runner.busy.has(dev.key), onClick: () => void runner.run(dev, { id: 'disarm', label: 'action.disarm', kind: 'button', domain: 'alarm_control_panel', service: 'alarm_disarm', entityId: security.alarm.id, confirm: true, risk: 'security' }) }; second = show; }
+    const alarmOn = st === 'triggered' || st === 'pending', disarmDev = { key: 'sec:disarm', name: sk(t, 'title'), primary: { id: security.alarm.id, available: true, state: st, attributes: {} } } as unknown as HomeDevice;
+    const disarm: TakeAct = { label: t('take.disarm'), icon: 'unlock', busy: runner.busy.has(disarmDev.key), onClick: () => void runner.run(disarmDev, { id: 'disarm', label: 'action.disarm', kind: 'button', domain: 'alarm_control_panel', service: 'alarm_disarm', entityId: security.alarm.id, confirm: true, risk: 'security' }) };
+    if (!wet.length && alarmOn) { main = disarm; second = show; }
+    // SC-02 (audit 02.12.2026): water or gas while the alarm went off too — the hazard keeps the main action, «Снять с охраны» is the other one
+    // (it was not there at all: the siren could not be stopped from this card)
+    else if (wet.length && alarmOn) second = disarm;
     return <Takeover key="alarm" tone="danger" kind="alarm" glyph="danger" title={alarmShown.text} sub={[alarmShown.sub, since].filter(Boolean).join(' · ')} left={alarmShown.counting ? () => secLeft(security.alarm, statesNow.current) : null} main={main} second={second} className="is-alarm" />;
   })() : null;
   // l1: a banner that appears is where the keyboard goes next — it takes the focus when nothing has it (keyboard or remote), else the next Tab leads to it; a field being typed in keeps the focus
@@ -552,12 +562,12 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
         {view.section === 'rooms' && view.room && <RoomPage ownTile={v => ownTile(v, 'rooms', view.room)?.node ?? null} cards={cardViews} appliances={appliances} commands={commands} camViews={camViews} player={player} tileState={tileState} vacPics={vacPics} modules={modules} heating={heating} vacuum={vacuum} host={host} now={now.getTime()} home={home} registry={registry} roomId={view.room} runner={runner} toggle={toggle} go={go} t={t} lang={lang} alarms={clockMod && registry.entities.some(e => e.entity_id.startsWith('media_player.') && e.platform === 'yandex_station' && !e.disabled_by && (e.area_id ?? registry.devices.find(d => d.id === e.device_id)?.area_id) === view.room) ? config.alarms.filter(a => a.room === view.room) : null} />}
         {view.section === 'lights' && <LightsPage cards={pageCards('lights')} devices={enabled.filter(d => d.kind === 'light')} rooms={home.rooms} runner={runner} toggle={toggle} go={go} t={t} lang={lang} roomName={roomName} admin={host.admin} />}
         {/* «Безопасность» as blocks (owner, 23.11.2026): the guard, the cameras' link and the cards put on the page stand in the device's own order */}
-        {view.section === 'security' && security && !officeSec && <SecurityPanel s={security} registry={registry} config={config} host={host} commands={commands} t={t} lang={lang} now={now.getTime()} admin={!!host.admin} motion={secMotion} aside={camViews.length ? camLink : null}
+        {view.section === 'security' && security && !officeSec && <SecurityPanel s={security} registry={registry} config={config} host={host} commands={commands} t={t} lang={lang} now={now.getTime()} admin={!!host.admin} tab={secTab} onTab={onSecTab} motion={secMotion} aside={camViews.length ? camLink : null}
           layout={parts => <SecurityBlocks parts={parts} cards={pageCards('security')} admin={host.admin} go={go} t={t} />} />}
         {view.section === 'security' && officeSec && <PageBlocks page="security" admin={host.admin} go={go} t={t} cards={pageCards('security')} blocks={[
           officeSec && { key: 'sec:office', block: true, label: t('lay.b.guard' as Key), node: <OfficeSecurityPanel s={officeSec} host={host} t={t} lang={lang} now={now.getTime()} admin={!!host.admin} title={config.home.name} /> },
           officeSec && camViews.length > 0 && { key: 'sec:cams', block: true, label: t('lay.b.cams' as Key), node: camLink },
-          security && { key: 'sec:guard', block: true, label: t('lay.b.guard' as Key), node: <SecurityPanel s={security} registry={registry} config={config} host={host} commands={commands} t={t} lang={lang} now={now.getTime()} admin={!!host.admin} motion={secMotion} aside={camLink} /> },
+          security && { key: 'sec:guard', block: true, label: t('lay.b.guard' as Key), node: <SecurityPanel s={security} registry={registry} config={config} host={host} commands={commands} t={t} lang={lang} now={now.getTime()} admin={!!host.admin} tab={secTab} onTab={onSecTab} motion={secMotion} aside={camLink} /> },
         ]} />}
         {/* «Безопасность» answers «всё спокойно?» first (critique 19.11.2026): the house's status, only its safety items */}
         {view.section === 'security' && !security && !officeSec && <HouseStatusStrip status={secStatus} go={go} t={t} className="at-sec-verdict" />}
@@ -774,7 +784,7 @@ function Overview({ ownTile, home, registry, config, modules, player, tileState,
   const items: Array<LayItem | false | null | undefined | 0> = [
     { key: 'tile:clock', node: modules.some(m => m.def.id === 'clock') ? <Guard where="tile:clock" kind="tile" t={t}><ClockTile now={now} lang={lang} t={t} registry={registry} entities={modules.find(m => m.def.id === 'clock')!.entities} onOpen={() => go({ section: 'home', device: 'clock' })} /></Guard> : <Guard where="tile:clock" kind="tile" t={t}><PlainClockTile now={houseDate(now.getTime())} lang={lang} /></Guard> },
     secTile && officeSec && { key: 'tile:office-security', node: <Guard where="tile:office-security" kind="tile" t={t}><OfficeSecurityTile s={officeSec} t={t} onOpen={() => go({ section: 'security' })} /></Guard> },
-    secTile && security && { key: 'tile:security', node: <Guard where="tile:security" kind="tile" t={t}><SecurityTile s={security} registry={registry} config={config} t={t} lang={lang} onOpen={() => go({ section: 'security' })} /></Guard> },
+    secTile && security && { key: 'tile:security', node: <Guard where="tile:security" kind="tile" t={t}><SecurityTile s={security} registry={registry} config={config} t={t} lang={lang} offline={!host.online} onOpen={() => go({ section: 'security' })} /></Guard> },
     heating && !config.sections.climate?.hidden && { key: 'tile:heating', span: { w: 2, h: 2 }, node: <Guard where="tile:heating" kind="tile" t={t}><HeatingTile h={heating} host={host} t={t} lang={lang} now={now.getTime()} onOpen={() => go({ section: 'climate' })} /></Guard> },
     office && !heating && { key: 'tile:office-climate', span: { w: 2, h: 2 }, node: <Guard where="tile:office-climate" kind="tile" t={t}><OfficeClimateTile c={office} host={host} t={t} lang={lang} now={now.getTime()} onOpen={() => go({ section: 'climate' })} /></Guard> },
     climate && !heating && !office && { key: 'tile:thermostat', span: { w: 2, h: 2 }, node: <Guard where="tile:thermostat" kind="tile" t={t}><ThermostatTile device={climate} name={inRoomName(climate, roomOf(climate))} sub={roomOf(climate)} target={temp} current={cur} steps={steps} onOpen={() => go({ section: 'home', device: climate.key })} t={t} lang={lang} /></Guard> },
@@ -959,7 +969,10 @@ function SystemsPage({ status, all, devices, verdict, runner, toggle, go, t, lan
   // «Внимание» always show their own plain results. The appliances' module cards are cards of the same grid.
   const row = wide ? null : pageRow('systems', shown.length + cards.length + modulesHere.length > 0, admin, lay, go, t);
   const head = <>{bar}{strip}{attn && shown.length > 0 && <h2 className="at-attn-more">{t('systems.attentionMore', { n: shown.length })}</h2>}</>;
-  const groupsOf = (mark?: (it: LayItem) => JSX.Element) => rendered.map(([id, title]) => { const list = shown.filter(d => groupOf(d) === id); const parts = byRoom(list); return <Block title={title}><div className={id === 'appliances' && parts.length <= 1 ? 'ah-grid at-appliances' /* the cards and the plain tiles share one grid: the robot stands beside the feeder, not on a row of its own (critique 19.11.2026) */ : 'at-group-body'}>{id === 'appliances' && modulesHere.length > 0 && <div className="ah-grid at-module-row">{modulesHere.map(it => mark ? mark(it) : it.node)}</div>}{list.length === 0 ? null : parts.length > 1 ? /* the rooms of a group stand side by side like the rooms of «Свет» (the same grid), not one room per row with most of the row empty */ <div className="at-sys-rooms">{parts.map(p => <div className={`at-sys-room span-${Math.min(p.list.length, 3)}`}><h3>{p.room}</h3><Tiles mark={mark} devices={p.list} section="systems" runner={runner} toggle={toggle} go={go} t={t} lang={lang} nameOf={d => nameIn(d, p.room)} look={look} /></div>)}</div> : <Tiles mark={mark} devices={list} section="systems" runner={runner} toggle={toggle} go={go} t={t} lang={lang} nameOf={d => nameIn(d, roomName(d.roomId))} roomOf={d => canToggle(d) ? roomName(d.roomId) : undefined as unknown as string} look={look} />}</div></Block>; });
+  // DM-01 (audit 02.12.2026): what only the search and «Внимание» find — a sensor's relay, a socket's setting, the house's machinery under its
+  // factory name — opens its sheet; a touch on its tile never switches it. The devices of the list itself keep their one-touch switch.
+  const lookHere = (d: HomeDevice): Look | undefined => wide && !verdict(d).shown ? { ...look(d), toggle: false } : look(d);
+  const groupsOf = (mark?: (it: LayItem) => JSX.Element) => rendered.map(([id, title]) => { const list = shown.filter(d => groupOf(d) === id); const parts = byRoom(list); return <Block title={title}><div className={id === 'appliances' && parts.length <= 1 ? 'ah-grid at-appliances' /* the cards and the plain tiles share one grid: the robot stands beside the feeder, not on a row of its own (critique 19.11.2026) */ : 'at-group-body'}>{id === 'appliances' && modulesHere.length > 0 && <div className="ah-grid at-module-row">{modulesHere.map(it => mark ? mark(it) : it.node)}</div>}{list.length === 0 ? null : parts.length > 1 ? /* the rooms of a group stand side by side like the rooms of «Свет» (the same grid), not one room per row with most of the row empty */ <div className="at-sys-rooms">{parts.map(p => <div className={`at-sys-room span-${Math.min(p.list.length, 3)}`}><h3>{p.room}</h3><Tiles mark={mark} devices={p.list} section="systems" runner={runner} toggle={toggle} go={go} t={t} lang={lang} nameOf={d => nameIn(d, p.room)} look={lookHere} /></div>)}</div> : <Tiles mark={mark} devices={list} section="systems" runner={runner} toggle={toggle} go={go} t={t} lang={lang} nameOf={d => nameIn(d, roomName(d.roomId))} roomOf={d => canToggle(d) && lookHere(d)?.toggle !== false ? roomName(d.roomId) : undefined as unknown as string} look={lookHere} />}</div></Block>; });
   if (wide) return <>{above}<div className="hm-systems">{head}{groupsOf()}</div></>;
   const items = [...rendered.flatMap(([id]) => [...(id === 'appliances' ? modulesHere : []), ...tileItems({ devices: byRoom(shown.filter(d => groupOf(d) === id)).flatMap(p => p.list), section: 'systems', runner, toggle, go, t, lang, nameOf: d => { const room = roomName(d.roomId), n = nameIn(d, room); return d.roomId === NO_ROOM || n === room || n.includes(room) ? n : `${n} · ${room}`; }, roomOf: d => roomName(d.roomId), look })]), ...cards];
   return <>{above}<div className="hm-systems">{head}
@@ -976,7 +989,7 @@ function SecurityDevices({ devices, runner, toggle, go, t, lang, roomName, rooms
 }
 /** The way from «Безопасность» to the cameras: how many there are and whether they answer; the «Камеры» panel, or the one camera's own sheet. */
 function CamerasLink({ views: all, t, onOpen }: { views: CamView[]; t: ReturnType<typeof translator>; onOpen: () => void }) {
-  const views = useShown(all); // a camera with no picture is not «на связи» here either: one truth with its tile (critique 19.11.2026)
+  const views = useShown(all, true); // a camera with no picture is not «на связи» here either: one truth with its tile (critique 19.11.2026)
   if (!views.length) return null;
   const online = views.filter(v => v.online).length, sub = [t('cams.count', { n: views.length }), online === views.length ? t('cams.allOnline') : t('cams.someOnline', { n: online, all: views.length })].join(' · ');
   return <button type="button" className={`hm-card at-sec-cams ${online < views.length ? 'is-warn' : ''}`} onClick={onOpen}><span className="ah-glyph at-sec-cams-glyph"><Icon name="video" size={24} /></span><span className="at-sec-cams-text"><strong>{t('cams.title')}</strong><small>{sub}</small></span><Icon name="next" size={20} /></button>;

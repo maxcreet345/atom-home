@@ -548,3 +548,11 @@ test('the «Машина» page: its address keeps which car and which tab; in t
   assert.match(app, /viewNow\.current\.device && !familyPickNow\.current\) closeSheet\(\)/, 'Escape on the page does not drop the car that is shown');
   assert.match(app, /onTab=\{tab => swap\(\{ section: 'car', device: familyPick \? view\.device : null, filter: tab \}\)\}/, 'a tab is the same history entry and keeps the car');
 });
+test('EC-03 (audit 02.12.2026): the guard\'s alarm (Sentry «panic») is the tile\'s first word, its one red, and the page\'s note', () => {
+  const r = readS({ 'switch.sentry_mode': 'on', 'sensor.sentry_mode': 'panic' });
+  assert.equal(r.sentryState, 'panic'); assert.equal(r.tone, 'danger');
+  assert.match(statusLine(r, NOW, t, 'ru'), /^Тревога охраны/);
+  // watching is not an alarm
+  assert.notEqual(readS({ 'switch.sentry_mode': 'on', 'sensor.sentry_mode': 'armed' }).tone, 'danger');
+  for (const lang of ['ru', 'ro', 'en'] as const) for (const k of ['st.sentryPanic', 'note.sentryPanic']) { const s = translator(lang)(`car.${k}` as never); assert.ok(!s.startsWith('car.'), `${lang} ${k}`); }
+});

@@ -14,9 +14,9 @@ import type { View } from '../runtime/route.ts';
 
 export type StatusTone = 'danger' | 'warn';
 /** Every kind the strip knows, in the order it lists them: danger first, then what only needs a look. */
-export const KIND_ORDER = ['alarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline', 'armedOpen', 'window', 'pressure', 'heating', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
+export const KIND_ORDER = ['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline', 'armedOpen', 'window', 'pressure', 'heating', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
 export type StatusKind = typeof KIND_ORDER[number];
-const DANGER: ReadonlySet<StatusKind> = new Set<StatusKind>(['alarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline']);
+const DANGER: ReadonlySet<StatusKind> = new Set<StatusKind>(['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline']);
 /** One thing that needs a person: a chip on the strip. `place` is what a tap opens (null: nothing to open — the house is offline). */
 export interface StatusItem { id: string; kind: StatusKind; tone: StatusTone; text: string; place: Partial<View> | null; glyph: string; /** how many things the chip stands for */ count: number }
 export interface HouseStatus { tone: 'ok' | StatusTone; title: string; items: StatusItem[] }
@@ -29,6 +29,7 @@ export interface StatusInput {
   roomName: (id: string) => string;
   /** silent on purpose, not «без связи» (owner, 23.11.2026): a camera whose lens is closed, an appliance that is on the network only while it is switched on at its body (the air fryer) */ resting?: (d: HomeDevice) => boolean;
   /** the house has these pages (a chip never leads to a hidden one): security, climate, cleaning */ pages?: ReadonlySet<string>;
+  /** a car whose own guard raised the alarm (Tesla's Sentry «panic»; EC-03 of the audit of 02.12.2026), by its name */ carAlarms?: Array<{ id: string; name: string }>;
 }
 /** Kinds of devices a person relies on: a lamp, a socket, the heating, a lock, the valve, a camera, a safety sensor. A thermometer or a phone's
  *  reading that went quiet is not on the strip (it is in «Устройства → Внимание»); neither is a TV or a media stick — Home Assistant calls
@@ -40,7 +41,7 @@ const BATTERY_KINDS: ReadonlySet<string> = new Set(['leak', 'opening', 'motion',
 export const BATTERY_LOW = 15;
 const w = (t: T, k: string, p?: Record<string, string | number>) => t(`status.${k}` as Key, p);
 const lower = (s: string) => s ? s[0].toLocaleLowerCase() + s.slice(1) : s;
-const GLYPH: Record<StatusKind, string> = { alarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', offline: 'offline', armedOpen: 'door', window: 'door', pressure: 'flame', heating: 'heating', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
+const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', offline: 'offline', armedOpen: 'door', window: 'door', pressure: 'flame', heating: 'heating', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
 
 /** The battery of a device, in percent or as «low» (a binary battery sensor), from its own entities; null when it has none or says nothing. */
 export function batteryOf(d: Pick<HomeDevice, 'primary' | 'metrics' | 'diagnostics' | 'parameters'>): { low: boolean; level: number | null } | null {
@@ -58,6 +59,7 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
   const security = x.security, sec: Partial<View> | null = has('security') ? { section: 'security' } : { section: 'systems', filter: 'attention' };
   const attention: Partial<View> = { section: 'systems', filter: 'attention' };
   // ---- danger: the alarm, gas / smoke / CO, water, the house out of reach
+  for (const c of x.carAlarms ?? []) add('carAlarm', c.id, w(t, 'carAlarm', { name: c.name }), has('car') ? { section: 'car' } : null);
   if (security) {
     const st = security.alarm.state;
     if (st === 'triggered') { const open = openOnes(security)[0]; add('alarm', st, open ? w(t, 'alarmAt', { room: open.room || open.name }) : w(t, 'alarm'), sec); }

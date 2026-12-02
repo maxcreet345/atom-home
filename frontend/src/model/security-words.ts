@@ -32,10 +32,19 @@ export const where = (g: Guarded | Hazard, t: T): string => isHazard(g) ? `${sk(
   : g.kind === 'door' ? sk(t, 'door') : `${g.name.toLowerCase().includes('окн') || g.name.toLowerCase().includes('window') ? g.name.toLowerCase() : sk(t, 'window')} · ${g.room}`;
 /** One sentence under the state. An alarm first, then what is open, then a sensor that does not answer — never «Дверь и окна закрыты» with one. */
 export function sentence(s: Security, t: T, home: number, guests: boolean): string {
-  const hz = hazardNow(s), at = (h: Hazard) => `${h.room || h.name}${h.spot ? `, ${h.spot}` : ''}`;
+  const hz = hazardNow(s), st = s.alarm.state;
+  // SC-02 (audit 02.12.2026): water or gas while the alarm itself went off or counts its entry delay — the hazard comes first, the alarm is said too
+  // (it said «Протечка!» only, and the alarm that went off was nowhere in the words)
+  if (hz && (st === 'triggered' || st === 'pending')) return joined(hazardSentence(s, t, hz), sk(t, st === 'triggered' ? 'say.triggered' : 'say.pendingToo'));
+  return hz ? hazardSentence(s, t, hz) : calmSentence(s, t, home, guests);
+}
+function hazardSentence(s: Security, t: T, hz: Hazard): string {
+  const at = (h: Hazard) => `${h.room || h.name}${h.spot ? `, ${h.spot}` : ''}`;
   if (hz && hz.what !== 'leak') return sk(t, `say.${hz.what}`, { room: at(hz) });
   // «Кран воды закрыт» with one valve, «Краны воды закрыты» once every one of several is shut; while one still lets water through: «Перекройте воду»
-  if (hz) return sk(t, allShut(s) ? (s.valves.length > 1 ? 'say.leakShutN' : 'say.leakShut') : 'say.leak', { room: at(hz) });
+  return sk(t, allShut(s) ? (s.valves.length > 1 ? 'say.leakShutN' : 'say.leakShut') : 'say.leak', { room: at(hz) });
+}
+function calmSentence(s: Security, t: T, home: number, guests: boolean): string {
   const open = openOnes(s), tamper = s.guarded.find(x => x.tamper), silent = silentOnes(s);
   if (s.alarm.state === 'triggered') return open.length ? sk(t, 'say.opened', { what: where(open[0], t) }) : sk(t, 'say.triggered');
   if (tamper) return sk(t, 'say.tamper', { what: where(tamper, t) });
@@ -81,5 +90,5 @@ export const tileLabel = (s: Security, t: T, home: number, guests: boolean): str
 export function shellAlarm(s: Security, t: T, home: number, guests: boolean): { id: string; text: string; sub: string; /** the entry delay is running: the banner shows its seconds */ counting: boolean } | null {
   const wet = s.hazards.filter(h => h.alarm), st = s.alarm.state;
   if (!wet.length && st !== 'triggered' && st !== 'pending') return null;
-  return { id: wet.length ? `hazard:${wet.map(h => h.id).join(',')}` : st, text: stateWord(s, t), sub: sentence(s, t, home, guests), counting: !wet.length && st === 'pending' && s.alarm.delayEnds !== null };
+  return { id: wet.length ? `hazard:${wet.map(h => h.id).join(',')}${st === 'triggered' || st === 'pending' ? `+${st}` : ''}` : st, text: stateWord(s, t), sub: sentence(s, t, home, guests), counting: !wet.length && st === 'pending' && s.alarm.delayEnds !== null };
 }

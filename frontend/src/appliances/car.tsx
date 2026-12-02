@@ -512,7 +512,7 @@ function Service({ c }: { c: Ctx }) {
 // ---------------------------------------------------------------- the body: tabs, the note, the tab's blocks
 export function CarBody({ view, registry, host, t, lang, wide, tab: placed, onTab, inert }: { view: InstanceView; registry: Registry; host: Host; t: T; lang: Lang; wide: boolean; tab: string | null; onTab: (tab: string) => void; inert?: boolean }) {
   const c = useCar(view, registry, host, t, lang, inert), { r, now } = c, tab = tabOf(placed);
-  const note = r.link === 'offline' ? { tone: 'bad', text: w(t, host.online ? 'note.offline' : 'note.house') } : r.link === 'asleep' ? { tone: '', text: w(t, c.ro ? 'note.asleepRo' : 'note.asleep') }
+  const note = r.link === 'offline' ? { tone: 'bad', text: w(t, host.online ? 'note.offline' : 'note.house') } : r.sentryState === 'panic' ? { tone: 'bad', text: w(t, 'note.sentryPanic') } /* EC-03 */ : r.link === 'asleep' ? { tone: '', text: w(t, c.ro ? 'note.asleepRo' : 'note.asleep') }
     : r.locked === false || r.open.length ? { tone: 'warn', text: [r.locked === false ? w(t, 'note.unlocked') : null, r.open.length ? w(t, 'note.open', { what: r.open.map(x => tagText(x, t).toLowerCase()).join(', ') }) : null].filter(Boolean).join(' ') } : null;
   const head = [w(t, `st.${statusWord(r)}`), placeText(r, t), r.soc !== null ? `${carNum(r.soc, lang)}\u00a0%` : null].filter(Boolean).join(' · ');
   return <div className={`at-car-page ${wide ? 'is-wide' : ''} is-${r.link}`} data-car-page={statusWord(r)} data-car-tab={tab} data-car-ro={c.ro || undefined}>

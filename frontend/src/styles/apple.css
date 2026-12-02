@@ -1134,6 +1134,8 @@
 .hm-shell.ah-shell[data-theme="dark"] .at-sec-panel .at-osec-now.is-warn{color:#ffc266}.hm-shell.ah-shell[data-theme="dark"] .at-sec-panel .at-osec-now.is-alarm{color:#ff8a80}
 .hm-shell .at-house-tile .at-sec-tile-word{color:#0a6e4f}.hm-shell .at-house-tile.is-st-armed .at-sec-tile-word{color:#0058b5}.hm-shell .at-house-tile.is-warn .at-sec-tile-word{color:#8f4c00}.hm-shell .at-house-tile.is-alarm .at-sec-tile-word{color:#b3221a}
 .hm-shell.ah-shell[data-theme="dark"] .at-house-tile .at-sec-tile-word{color:#2fd3a0}.hm-shell.ah-shell[data-theme="dark"] .at-house-tile.is-st-armed .at-sec-tile-word{color:#7cbcff}.hm-shell.ah-shell[data-theme="dark"] .at-house-tile.is-warn .at-sec-tile-word{color:#ffc266}.hm-shell.ah-shell[data-theme="dark"] .at-house-tile.is-alarm .at-sec-tile-word{color:#ffb0a8}
+/* HOME-05 (audit 02.12.2026): no link to the house — the alarm's word is not green, it is not known */
+.hm-shell .at-house-tile.is-offline .at-sec-tile-word,.hm-shell.ah-shell[data-theme="dark"] .at-house-tile.is-offline .at-sec-tile-word{color:var(--ah-muted)}
 /* thumbs get 44 px; long names and the exercise line wrap instead of being cut */
 .hm-shell .at-sec-panel .at-osec-chips button{min-height:44px}
 .hm-shell .at-sec-panel .at-osec-dev-text b,.hm-shell .at-sec-panel .at-osec-dev-text small{white-space:normal;overflow:visible}

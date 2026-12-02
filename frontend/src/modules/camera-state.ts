@@ -76,6 +76,9 @@ export function stageFullscreen(): StageFullscreen {
 const down = new Set<string>(), watchers = new Set<() => void>(), left = new Map<string, number>();
 /** How long a tile that went away without a picture is remembered: the moment its camera's sheet takes its place. */
 export const LEFT_DOWN_MS = 5000;
+/** How long a page with no players (the «Камеры» link on «Безопасность») still believes a tile that was without a picture when it went away
+ * (SC-05 of the audit of 02.12.2026: «Все камеры на связи» right after «Камеры» said «3 камеры без связи», the same house the same minute). */
+export const SEEN_DOWN_MS = 3 * 60_000;
 export const playerDown = {
   has: (camera: string) => down.has(camera),
   set(camera: string, on: boolean) { left.delete(camera); if (down.has(camera) === on) return; if (on) down.add(camera); else down.delete(camera); for (const f of [...watchers]) f(); },
@@ -83,5 +86,7 @@ export const playerDown = {
   leave(camera: string, now = Date.now()) { const was = down.has(camera); this.set(camera, false); if (was) left.set(camera, now); },
   /** Was this camera's tile without a picture when it was last seen (now, or a moment ago when it made way for the sheet)? The sheet then opens on «Нет связи с камерой» with «Повторить» at once. */
   gaveUp: (camera: string, now = Date.now()) => down.has(camera) || now - (left.get(camera) ?? -Infinity) < LEFT_DOWN_MS,
+  /** Was this camera without a picture when a tile last showed it, a few minutes ago at most (SEEN_DOWN_MS)? */
+  lately: (camera: string, now = Date.now()) => down.has(camera) || now - (left.get(camera) ?? -Infinity) < SEEN_DOWN_MS,
   subscribe(fn: () => void) { watchers.add(fn); return () => { watchers.delete(fn); }; },
 };
