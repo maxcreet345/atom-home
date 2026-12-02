@@ -1015,6 +1015,8 @@
 .hm-shell .at-sec-set-loads li{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;border-top:1px solid var(--ah-line,#0000000f)}.hm-shell .at-sec-set-loads li b{font-size:.90625rem;font-weight:600}
 .hm-shell .at-sec-sw-btn{display:inline-grid;place-items:center;min-width:56px;min-height:44px;padding:0;background:none;border:0;cursor:pointer}.hm-shell .at-sec-sw-btn .at-sec-sw{position:relative;right:auto;top:auto;display:block}.hm-shell .at-sec-sw-btn.is-on .at-sec-sw{background:var(--sec-calm)}.hm-shell .at-sec-sw-btn.is-on .at-sec-sw::after{transform:translateX(16px)}.hm-shell .at-sec-sw-btn:disabled{opacity:.5}
 .hm-shell .at-sec-set-note{color:var(--sec-warn,#b25000)!important}.hm-shell .at-sec-err{color:#d70015;font-size:.8125rem;margin:8px 2px 0}
+/* SC-04 (audit 02.12.2026): a valve's refusal under its own card, inside the card's padding */
+.hm-shell .at-sec-valve>.at-sec-err{display:block;margin:0;padding:0 16px 14px}
 /* ---------- Office security (Atom + Okapi, 09.11.2026), drawn after the Ajax app ---------- */
 .hm-shell{--os-teal:#12b886;--os-armed:#0a84ff;--os-warn:#ff9f0a;--os-alarm:#ff3b30;--os-card:var(--ah-group,#fff);--os-pic:#f2f2f7}
 .hm-shell.ah-shell[data-theme="dark"]{--os-teal:#2fd3a0;--os-pic:#2c2c2e}

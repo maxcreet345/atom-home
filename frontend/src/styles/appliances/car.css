@@ -22,7 +22,7 @@
 .hm-shell .at-car-tile-head small{display:flex;align-items:center;gap:6px;min-width:0;font-size:.8125rem;font-weight:600;line-height:1.25;color:var(--ah-muted)}
 .hm-shell .at-car-tile-head small span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hm-shell .at-car-tile.tone-warn .at-car-tile-head small{color:var(--car-amber)}.hm-shell .at-car-tile.tone-on .at-car-tile-head small{color:var(--ah-accent-ink)}
-.hm-shell .at-car-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--car-green)}.hm-shell .tone-warn .at-car-dot{background:var(--car-warn)}.hm-shell .tone-on .at-car-dot{background:var(--ah-accent)}.hm-shell .at-car-dot.is-off{background:var(--ah-muted);opacity:.6}
+.hm-shell .at-car-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--car-green)}.hm-shell .tone-warn .at-car-dot{background:var(--car-warn)}.hm-shell .tone-on .at-car-dot{background:var(--ah-accent)}.hm-shell .tone-danger .at-car-dot{background:var(--car-red)}.hm-shell .at-car-dot.is-off{background:var(--ah-muted);opacity:.6}
 .hm-shell .at-car-tile-body{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;gap:7px;min-height:0;width:100%}
 .hm-shell .at-car-tile-pic{flex:none;width:100%;max-width:290px;margin:0 auto 4px;background:var(--car-stage)}
 /* in the two-row footprint the picture takes what the rows leave */
