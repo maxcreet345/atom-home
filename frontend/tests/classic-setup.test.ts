@@ -33,6 +33,7 @@ type Logic = {
   alwaysAsks(b: { service: string; target?: { entity_id: string | string[] }; data?: Record<string, unknown> }): boolean;
   draftAlwaysAsks(d: Draft): boolean;
   removePhoto(url: string | null, save: () => Promise<boolean>, photos?: { remove(url: string): Promise<void> }): Promise<boolean>;
+  orderOf(v: string): number | null; rawName(n: string): boolean;
 };
 async function setupLogic(): Promise<Logic> {
   const file = src('ui/setup.tsx'), from = file.indexOf('// ---- plain logic of «Кнопки → Добавить кнопку»'), to = file.indexOf('// ---- end of the plain logic ----');
@@ -219,3 +220,13 @@ test('ST-15: the question\'s first focus is its safe «Закрыть» after it
   assert.match(s, /if \(ok === true\) \{ askSnap\.current = null; setExpected/);
   assert.match(s, /addEventListener\('resize', resize\); vv\?\.addEventListener\('resize', resize\)/); assert.match(s, /removeEventListener\('resize', resize\); vv\?\.removeEventListener\('resize', resize\)/);
 });
+
+test('SET-13: «Порядок» takes a whole number from −999 to 999 and refuses the rest (1e20, 1e999, 0.5 were stored as 1e20, 0, 1)', () => {
+  for (const [v, n] of [['0', 0], ['7', 7], [' 12 ', 12], ['-3', -3], ['−5', -5], ['999', 999], ['-999', -999], ['-0', 0]] as const) assert.equal(L.orderOf(v), n, v);
+  for (const v of ['', '0.5', '1,5', '1e3', '1e999', '99999999999999999999', '1000', 'abc', '--1']) assert.equal(L.orderOf(v), null, v);
+});
+test('SET-09: a name the house made from an id is not shown as a name — with a dot or without one; a name with words is', () => {
+  for (const n of ['living_co2', 'sensor.living_co2', 'kitchen_temp_2']) assert.equal(L.rawName(n), true, n);
+  for (const n of ['Гостиная · CO2', 'Kitchen', 'co2', 'Living CO2', 'Living_CO2']) assert.equal(L.rawName(n), false, n);
+});
+
