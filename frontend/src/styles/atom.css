@@ -889,6 +889,13 @@
 .hm-shell .at-gas.is-off .at-gas-note{color:var(--ah-red)}
 .hm-shell .at-cs-name.is-street{display:flex;flex-direction:column;white-space:normal}.hm-shell .at-cs-name.is-street span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hm-shell .at-cs-tile:not(.is-street) .at-cs-name{padding-bottom:calc(.8125rem * 1.25)} /* the rooms' readings stand on the street's line */
+/* a street sensor's name takes the lines it needs («Солнечная стор…» on every wide screen): each tile is three rows of the grid (subgrid) — the name, the
+   reading, the humidity — and the tiles of one row share the name's height, so every reading stands on one line; a name row is at least two lines */
+.hm-shell .at-cs-grid{grid-auto-rows:minmax(calc(.8125rem * 1.25 * 2),auto) auto auto}
+.hm-shell .at-cs-tile{display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:2px;align-content:start}
+.hm-shell .at-cs-tile .at-cs-name{align-self:start}.hm-shell .at-cs-tile:not(.is-street) .at-cs-name{padding-bottom:0}
+.hm-shell .at-cs-name.is-street span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}
+.hm-shell .at-cs-tile.is-off .at-cs-off{grid-row:span 2}
 /* A phone on its side (critique 19.11.2026, `is-short`: the panel is 360–420 px tall): the header is one row and «Нужно внимание» one row with its
    reasons side by side (they scroll sideways), so the first screen shows tiles, not only the header and the strip */
 .hm-shell.is-short.hm-route-home .hm-head{flex-wrap:nowrap;align-items:center;margin-bottom:8px}

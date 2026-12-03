@@ -215,3 +215,13 @@ test('a room row opens nothing: its only controls are the vent\'s buttons (owner
   const code = readFileSync(new URL('../src/modules/air.tsx', import.meta.url), 'utf8'), row = code.slice(code.indexOf('function RoomCard('), code.indexOf('const WEATHER:'));
   assert.ok(row.includes('data-room={room.id}'), 'the row is still here'); assert.doesNotMatch(row, /onClick|onKeyDown|href=|<a\b|<button|role="(button|link)"|tabIndex|location\.|openRoom|navigate/);
 });
+
+// CL-04 (audit 02.12.2026): a room that only shows (an unheated entrance at 6 °C) keeps its own row but never makes the tile's sentence or colour
+test('a room set aside does not drive the sentence or the tone', () => {
+  const rooms = [...ROOMS.map(r => ({ ...r, air: { count: r.id === 'sklad' ? 'off' as const : 'mean' as const } })), { id: 'podezd', name: 'Подъезд', air: { count: 'aside' as const } }];
+  const sensors: Array<[string, string, string | null, string]> = [...house(), ['sensor.entrance_temperature', 'podezd:t', 'temperature', '6.3'], ['sensor.entrance_humidity', 'podezd:t', 'humidity', '43']];
+  const s = airSummary(reg(sensors), rooms);
+  assert.equal(s.problem, null, 'the cold entrance is no problem of the house'); assert.equal(s.tone, 'ok');
+  assert.ok(s.rooms.some(r => r.id === 'podezd' && r.temperature?.value === 6.3), 'its row is still there');
+  const t = airSummary(reg(pick(sensors, 'sensor.kids_co2', '1300')), rooms); assert.deepEqual([t.problem!.metric, t.problem!.room.id, t.tone], ['co2', 'detskaia', 'warn'], 'a counted room still speaks');
+});
