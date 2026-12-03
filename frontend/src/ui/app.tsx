@@ -1,4 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useReads } from './use-reads.ts';
+import { withoutStates } from '../model/reads.ts';
 import { Icon } from './primitives.tsx';
 import type { Registry } from '../model/registry.ts';
 import type { HouseConfig } from '../model/config.ts';
@@ -173,8 +175,9 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const found = useMemo(() => discoverHome(registry, config, claimed), [registry, config, claimed]);
   // the cards the installer added from the catalog (model/card-catalog.ts): each its own device of the house, drawn by the panel's own tile and
   // sheet; a card whose required fields are not bound is not drawn for the residents. The heating scheme is drawn by the heating screen.
-  const cardViews = useMemo<InstanceView[]>(() => config.profileInstances ? instanceViews(registry, config.profileInstances, a => found.rooms.find(r => r.id === a)?.name ?? null, undefined, k => t(k as Key)).filter(v => !selfDrawn(v.profile) /* a module or the panel's own card draws itself */ && (!deviceFilter || deviceFilter(v.device))) : [], [registry, config.profileInstances, found.rooms, t, deviceFilter]);
-  const home = useMemo(() => { const own = cardViews.filter(v => !v.incomplete.length && v.profile.renderer !== 'heatingRooms').map(v => ({ ...v.device, photo: config.devices[`d:${v.device.haDeviceId}`]?.photo ?? (v.instance.legacyKey ? config.devices[v.instance.legacyKey]?.photo : null) ?? null, ...(v.profile.renderer === 'appliance' ? { tileLine: (() => { try { return familyOf(v.profile.card)?.tileLine?.(registry, v.instance, t, lang) ?? null; } catch { return null; } })() } : {}) }));
+  const cardViews = useReads<InstanceView[]>(registry, [config.profileInstances, found.rooms, t, deviceFilter], reg => config.profileInstances ? instanceViews(reg, config.profileInstances, a => found.rooms.find(r => r.id === a)?.name ?? null, undefined, k => t(k as Key)).filter(v => !selfDrawn(v.profile) /* a module or the panel's own card draws itself */ && (!deviceFilter || deviceFilter(v.device))) : []);
+  // a family's tile line may count time («ещё 42 мин»): it is said again at least once a minute (the panel draws every 20 s), and whenever what it read changed
+  const home = useReads(registry, [found, cardViews, config.devices, t, lang, deviceFilter, Math.floor(Date.now() / 60000)], reg => { const own = cardViews.filter(v => !v.incomplete.length && v.profile.renderer !== 'heatingRooms').map(v => ({ ...v.device, photo: config.devices[`d:${v.device.haDeviceId}`]?.photo ?? (v.instance.legacyKey ? config.devices[v.instance.legacyKey]?.photo : null) ?? null, ...(v.profile.renderer === 'appliance' ? { tileLine: (() => { try { return familyOf(v.profile.card)?.tileLine?.(reg, v.instance, t, lang) ?? null; } catch { return null; } })() } : {}) }));
     // one HA weather device may carry two entities with its first silent (Met.no: «Home Assistant» unavailable, «Home» alive): the tile AND the sheet
     // read the one that answers; the device's key and its settings stay the same (audit 22.11.2026, H-1)
     const silent = (e: { available: boolean; state: string }) => !e.available || e.state === 'unknown' || e.state === 'unavailable';
@@ -183,7 +186,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     const changed = devices.some((d, i) => d !== found.devices[i]);
     const whole = own.length || changed ? { ...found, devices: [...devices, ...own] } : found;
     // the access split (ui/access-gate.tsx): what only the settings know — a card moved to a room, «Кому видно», «Без комнаты» for the administrator only
-    return deviceFilter ? { ...whole, devices: whole.devices.filter(deviceFilter), rooms: whole.rooms.filter(r => r.id !== NO_ROOM) } : whole; }, [found, cardViews, config.devices, registry, t, lang, deviceFilter]);
+    return deviceFilter ? { ...whole, devices: whole.devices.filter(deviceFilter), rooms: whole.rooms.filter(r => r.id !== NO_ROOM) } : whole; });
   const [view, setView] = useState<View>(() => decode(navigationWindow.location.hash));
   /** The module that plays a camera: its own `camera`, or one of its `cameras` (a two-lens camera). */
   const camerasOf = (m: ActiveModule) => m.def.cameras?.(m.entities) ?? (m.entities.camera ? [m.entities.camera] : []);
@@ -327,7 +330,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const ringing = clockMod?.entities.alarmFlag ? registry.states[clockMod.entities.alarmFlag]?.state : undefined, ringSeen = useRef(ringing);
   useEffect(() => { const was = ringSeen.current; ringSeen.current = ringing; if (was === ringing || was === undefined || ringing === undefined || !store || configPending) return; let alive = true; void store.load().then(r => { if (!alive || JSON.stringify(r.config) === JSON.stringify(confirmed.current)) return; /* whole, as after a conflict: the store now holds this read's revision, and old settings saved under it would wipe what another screen changed */ confirmed.current = r.config; setConfig(r.config); onConfigChange?.(r.config); }, () => undefined); return () => { alive = false; }; }, [ringing]);
   const setModuleOption = (id: string) => host.admin ? (key: string, value: string | undefined) => { const cur = config.modules[id] ?? {}; const options = { ...(cur.options ?? {}) }; if (value === undefined) delete options[key]; else options[key] = value; void applyConfig({ ...config, modules: { ...config.modules, [id]: { ...cur, options } } }).catch(() => undefined); } : undefined;
-  const vacuum = useMemo(() => config.sections.cleaning?.hidden ? null : readVacuum(registry), [registry, config.sections.cleaning?.hidden]); // the robot vacuum (VACUUM.md): its own tile and the «Уборка» panel
+  const vacuum = useReads(registry, [config.sections.cleaning?.hidden], reg => config.sections.cleaning?.hidden ? null : readVacuum(reg)); // the robot vacuum (VACUUM.md): its own tile and the «Уборка» panel
   // the product photo of any appliance, by one of its entities: the `photo` slot of its device in the config (model/photos.ts)
   const photoOf = useMemo(() => photoIndex(registry, config), [registry.entities, config.devices]);
   // the Roborock renders of this house's robot (Atom Home photos, set once per house); the preview hands its own
@@ -335,26 +338,25 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     return { robot: host.previewFrame?.('vacuum:robot') ?? url(o.robot) ?? dev?.photo ?? photoOf(vacuum?.entity) ?? null, dock: host.previewFrame?.('vacuum:dock') ?? url(o.dock) }; }, [config, vacuum?.entity, home, photoOf]);
   // a «Центральный термостат и комнаты» card, when the installer added one, is the house's heating; without it the house's own reading as before
   const heatCard = cardViews.find(v => v.profile.renderer === 'heatingRooms' && !v.incomplete.length);
-  const heating = useMemo(() => readHeating(registry, now.getTime(), heatCard ? heatLayoutOf(heatCard.instance) : undefined), [registry, Math.floor(now.getTime() / 60000), heatCard?.instance]); // the house's heating (HEATING.md): its own tile and the «Климат» panel
+  const heating = useReads(registry, [Math.floor(now.getTime() / 60000), heatCard?.instance], reg => readHeating(reg, now.getTime(), heatCard ? heatLayoutOf(heatCard.instance) : undefined)); // the house's heating (HEATING.md): its own tile and the «Климат» panel
   // a working building heated by air conditioners (atom-okapi/HEATING.md): its own tile and the «Климат» panel, unless the section is hidden
-  const office = useMemo(() => config.sections.climate?.hidden ? null : readOfficeClimate(registry, now.getTime()), [registry, config, Math.floor(now.getTime() / 60000)]);
+  const office = useReads(registry, [config, Math.floor(now.getTime() / 60000)], reg => config.sections.climate?.hidden ? null : readOfficeClimate(reg, now.getTime()));
   // HA's grid connections make a device a feed for the Energy tile (a building on Tasmota POW inputs, 09.11.2026); read once, empty until then
   const [grid, setGrid] = useState<ReadonlySet<string>>(() => new Set()), [haPrice, setHaPrice] = useState<number | null | undefined>(undefined);
   useEffect(() => { let alive = true; host.ws?.<EnergyPrefs>({ type: 'energy/get_prefs' }).then(p => { if (alive) { setGrid(gridIds(p)); setHaPrice(prefTariff(p, id => host.states()[id]?.state)); } }, () => undefined); return () => { alive = false; }; }, [host]);
-  const boilers = useMemo(() => boilerDeviceIds(modules, registry), [modules, registry]); // the boiler's thermal kW is not electricity
+  const boilers = useReads(registry, [modules], reg => boilerDeviceIds(modules, reg)); // the boiler's thermal kW is not electricity
   const hasPower = (d: HomeDevice) => d.metrics.some(m => isElectric(m, d, boilers) || m.deviceClass === 'energy');
   const energyDevices = enabled.filter(d => d.kind === 'energy' || hasPower(d));
   // an office building (several Alarmo areas under the master, Atom + Okapi 09.11.2026) has its own card; the house keeps the house's
   // A car's doors and windows are not the house's (01.12.2026: an open car door read «Открыто» in the house's guard): what a card of the «car»
   // category took with its HA device is left out of what the guard reads. A house with no such card reads the very registry as before.
   const vehicleIds = useMemo(() => { const devs = new Set(cardViews.filter(v => v.profile.category === 'car' && v.profile.renderer === 'appliance' && v.instance.deviceId).map(v => v.instance.deviceId!)); return new Set(devs.size ? registry.entities.filter(e => e.device_id && devs.has(e.device_id)).map(e => e.entity_id) : []); }, [cardViews, registry.entities]);
-  const houseOnly = useMemo(() => vehicleIds.size ? { ...registry, states: Object.fromEntries(Object.entries(registry.states).filter(([id]) => !vehicleIds.has(id))) } : registry, [registry, vehicleIds]);
-  const officeSec = useMemo(() => readOfficeSecurity(houseOnly, config, { id: host.userId ?? null, admin: host.admin }), [houseOnly, config, host.admin]);
-  const security = useMemo(() => officeSec ? null : readSecurity(houseOnly, config), [houseOnly, config, officeSec]);
+  const officeSec = useReads(registry, [vehicleIds, config, host.userId, host.admin], reg => readOfficeSecurity(withoutStates(reg, vehicleIds), config, { id: host.userId ?? null, admin: host.admin }));
+  const security = useReads(registry, [vehicleIds, config, officeSec, Math.floor(now.getTime() / 60000) /* the day a vacation ends is counted from today */], reg => officeSec ? null : readSecurity(withoutStates(reg, vehicleIds), config));
   // An alarm, gas or smoke, water, the entry delay (and a tamper, in words only) are the whole panel's business, not one tile's: the shell
   // announces them once and shows a banner over every page and sheet, in the Security tile's own words (model/security-words.ts).
   const secLeft = useMemo(() => delayClock(), []);
-  const secWords = useMemo(() => { if (!security || !announcement(security, t, 0, false)) return null; const home = people(registry, config).filter(p => p.state === 'home').length, guests = !!security.guests?.on; return { say: announcement(security, t, home, guests), banner: shellAlarm(security, t, home, guests) }; }, [security, t, registry, config]);
+  const secWords = useReads(registry, [security, t, config], reg => { if (!security || !announcement(security, t, 0, false)) return null; const home = people(reg, config).filter(p => p.state === 'home').length, guests = !!security.guests?.on; return { say: announcement(security, t, home, guests), banner: shellAlarm(security, t, home, guests) }; });
   const secSay = secWords?.say ?? '', alarmBanner = secWords?.banner ?? null;
   // «Безопасность» is a page of its own (1.27.0): the house's alarm (Alarmo), an office's areas, or — a house with neither — its own doors and
   // windows, leaks, smoke and gas, motion and alarm panels
@@ -379,10 +381,10 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const applianceModules = modules.filter(m => APPLIANCE_MODULES.includes(m.def.id) && m.def.sheetKey);
   // an appliance HA knows only through switches (an air fryer, a humidifier, a cat fountain) is one device of its own (model/appliance.ts): its tile
   // and its room's card open IT — its power, its readings, its switches under «Настройки» — never the sheet of one of its switches
-  const appliances = useMemo(() => { const m = applianceDevices(enabled, verdicts, registry, id => home.rooms.find(r => r.id === id)?.name ?? '');
+  const appliances = useReads(registry, [verdicts, home], reg => { const m = applianceDevices(enabled, verdicts, reg, id => home.rooms.find(r => r.id === id)?.name ?? '');
     // its glyph by what it is (the room page's: a humidifier's drop, an air fryer's pot), on its tile and in its sheet
     for (const a of m.values()) { const g = GLYPH[kindOf(a.name, [a.primary.id], a.model ?? '')]; if (!a.icon && g !== 'generic') a.icon = g; }
-    return m; }, [verdicts, registry, home]);
+    return m; });
   const applianceByKey = useMemo(() => new Map([...appliances.values()].map(a => [a.key, a])), [appliances]);
   const listLook = (d: HomeDevice): Look | undefined => {
     // the robot opens its own panel, as its card does everywhere
@@ -762,7 +764,7 @@ function Overview({ ownTile, home, registry, config, modules, player, tileState,
   const climate = d.filter(x => x.kind === 'climate' && !(x.key.startsWith(INSTANCE_PREFIX) && !x.favorite)).sort((a, b) => Number(isTrv(a)) - Number(isTrv(b)))[0], cameras = camFocus ? [] : camViews.map(v => v.device), weather = d.find(x => x.kind === 'weather' && x.primary.available && !['unknown', 'unavailable'].includes(x.primary.state)) ?? d.find(x => x.kind === 'weather'); // audit 22.11.2026, H-1: a house may have two weather entities and the first be silent — the one that answers is the weather
   // one HA weather device may carry two entities and its first be silent (Met.no: «Home» and «Home Assistant»): the one that answers is the weather
   const wp = weather ? [weather.primary, ...weather.controls, ...weather.metrics, ...weather.parameters, ...weather.diagnostics].find(e => e.domain === 'weather' && e.available && !['unknown', 'unavailable'].includes(e.state)) ?? weather.primary : null;
-  const out = street(registry), wtemp = out.temp ?? (wp && typeof wp.attributes.temperature === 'number' ? wp.attributes.temperature : null); // owner 30.11.2026: the street sensor in the shade first, the forecast when it is silent (model/street.ts)
+  const out = useReads(registry, [], reg => street(reg)), wtemp = out.temp ?? (wp && typeof wp.attributes.temperature === 'number' ? wp.attributes.temperature : null); // owner 30.11.2026: the street sensor in the shade first, the forecast when it is silent (model/street.ts)
   // Home face = favourites + one summary module per group (Xiaomi Home «Освещение · всё выключено»), rooms underneath; everything else lives in Rooms and Systems.
   const pinned = d.filter(x => x.favorite && x !== climate && x.kind !== 'camera' && x.kind !== 'weather');
   // a family's own big tile (the car) stands with the big cards, right after the heating; the plain favourites close the face as before

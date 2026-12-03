@@ -3,7 +3,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'pr
 import { createPortal } from 'preact';
 import { Icon } from './primitives.tsx';
 import type { Registry } from '../model/registry.ts';
-import { discover, NO_ROOM, type Home, type HomeDevice } from '../model/discover.ts';
+import { rememberDiscover, NO_ROOM, type Home, type HomeDevice } from '../model/discover.ts';
+import { useReads } from './use-reads.ts';
 import { airRooms, houseRoomAir, AIR_ACTIONS, type RoomAir, type AirActionKind } from '../model/air.ts';
 import { SECTIONS, type Kind } from '../model/kinds.ts';
 import { LOOKS, isLook, SETUP_TABS, setupTabOrder, dayKey, normaliseConfig, normaliseTariffs, offeredSections, tariffDayProblem, tariffDeleteEffect, tariffPrice, withNewTariff, type HouseConfig, type CustomButton, type Tariff } from '../model/config.ts';
@@ -55,7 +56,9 @@ export function Setup({ registry, config, onChange, admin, t, lang, warnings, ph
   const tab: Tab = onTab ? ((TABS as readonly string[]).includes(placed ?? '') ? placed as Tab : first) : ownPicked ? own : first;
   const setTab = (id: Tab) => { if (onTab) onTab(id === first ? null : id); else { setOwn(id); setOwnPicked(true); } };
   const [note, setNote] = useState(''), [question, ask] = useState<Question | null>(null);
-  const home = useMemo(() => discover(registry, config, claimedEntities(registry, config)), [registry, config]);
+  // a state change works out only what it touched (SYS-10): the modules' claims while what they read stands, the house from memory
+  const claimed = useReads(registry, [config], reg => claimedEntities(reg, config)), discoverHome = useMemo(() => rememberDiscover(), []);
+  const home = useMemo(() => discoverHome(registry, config, claimed), [registry, config, claimed]);
   /** «Saved» appears only after the store confirms; a refused save is reported by the panel and clears the note. */
   // Every edit is made on the settings as they are NOW, not on the copy of the render that drew the control: a question may stay open for
   // minutes while another screen saves something, and «Удалить» then wrote that old copy over it. `given` is the last config the shell
