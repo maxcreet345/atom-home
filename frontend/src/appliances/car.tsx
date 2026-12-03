@@ -115,32 +115,36 @@ export const CAR_HOLD_MS = 6000;
  * again while its own command waits is the same wish, not a second one. Nothing is sent after the page is closed or while the car is out of reach. */
 function useCarQueue(ui: Run, registry: Registry, off: boolean) {
   type Wish = { key: string; steps: Array<[string, string, Record<string, unknown>]>; done: Array<(ok: boolean) => void> };
+  type Held = { id: string; was: string | undefined; timer: ReturnType<typeof setTimeout> };
   const wishes = useRef(new Map<string, Wish>()), timer = useRef<ReturnType<typeof setTimeout> | null>(null), alive = useRef(true), offRef = useRef(off); offRef.current = off;
-  const [held, setHeld] = useState<{ key: string; id: string; was: string | undefined; until: number } | null>(null), [, redraw] = useState(0), heldRef = useRef(held); heldRef.current = held;
-  const stateOf = (id: string) => registry.states[id]?.state;
-  // the car answered with another state (or the wait is over): the control is free again
-  useEffect(() => { if (held && stateOf(held.id) !== held.was) setHeld(null); }, [held && stateOf(held.id)]);
-  useEffect(() => { if (!held) return; const x = setTimeout(() => setHeld(h => h === held ? null : h), Math.max(0, held.until - Date.now())); return () => clearTimeout(x); }, [held]);
-  useEffect(() => () => { alive.current = false; if (timer.current) clearTimeout(timer.current); for (const x of wishes.current.values()) x.done.forEach(f => f(false)); wishes.current.clear(); }, []);
+  // the latest registry and runner: a queued wish goes out from a timer, after the render that queued it
+  const regRef = useRef(registry), uiRef = useRef(ui); regRef.current = registry; uiRef.current = ui;
+  const held = useRef(new Map<string, Held>()), [, redraw] = useState(0);
+  const stateOf = (id: string) => regRef.current.states[id]?.state;
+  const free = (key: string) => { const h = held.current.get(key); if (!h) return; clearTimeout(h.timer); held.current.delete(key); redraw(n => n + 1); };
+  // each held control is free again once the car answers with another state, or when its wait is over
+  useEffect(() => { for (const [k, h] of [...held.current]) if (stateOf(h.id) !== h.was) free(k); });
+  useEffect(() => () => { alive.current = false; if (timer.current) clearTimeout(timer.current); for (const h of held.current.values()) clearTimeout(h.timer); held.current.clear(); for (const x of wishes.current.values()) x.done.forEach(f => f(false)); wishes.current.clear(); }, []);
   const control = (key: string) => key.split(':')[0];
   const go = async (x: Wish) => {
     const [domain, service, data] = x.steps[0], id = typeof data.entity_id === 'string' ? data.entity_id : '', was = stateOf(id);
-    const ok = await ui.run(x.key, x.steps);
-    if (ok && alive.current && TOGGLES.has(service) && WATCHED.has(domain) && id) setHeld({ key: x.key, id, was, until: Date.now() + CAR_HOLD_MS });
+    const ok = await uiRef.current.run(x.key, x.steps);
+    if (ok && alive.current && TOGGLES.has(service) && WATCHED.has(domain) && id) { free(x.key); held.current.set(x.key, { id, was, timer: setTimeout(() => free(x.key), CAR_HOLD_MS) }); redraw(n => n + 1); }
     x.done.forEach(f => f(ok)); return ok;
   };
   const pump = () => {
     timer.current = null; if (!alive.current) return;
-    if (ui.running()) { timer.current = setTimeout(pump, 300); return; }
+    if (uiRef.current.running()) { timer.current = setTimeout(pump, 300); return; }
     const first = wishes.current.entries().next().value; if (!first) return;
     const [k, x] = first; wishes.current.delete(k); redraw(n => n + 1);
     if (offRef.current) { x.done.forEach(f => f(false)); if (wishes.current.size) timer.current = setTimeout(pump, 0); return; }
     void go(x).then(() => { if (alive.current && wishes.current.size && !timer.current) timer.current = setTimeout(pump, 0); });
   };
   const send = (key: string, domain: string, service: string, data: Record<string, unknown>): Promise<boolean> => {
-    const steps: Wish['steps'] = [[domain, service, data]], toggle = TOGGLES.has(service), h = heldRef.current;
+    if (offRef.current || !alive.current) return Promise.resolve(false);
+    const steps: Wish['steps'] = [[domain, service, data]], toggle = TOGGLES.has(service);
     // the same toggle once more while the car has not answered the first: nothing new to send
-    if (toggle && ((h && h.key === key) || ui.busy === key || wishes.current.has(control(key)) && wishes.current.get(control(key))!.key === key)) return Promise.resolve(false);
+    if (toggle && (held.current.has(key) || ui.busy === key || wishes.current.get(control(key))?.key === key)) return Promise.resolve(false);
     if (!ui.running() && !wishes.current.size) return go({ key, steps, done: [] });
     return new Promise<boolean>(done => {
       const c = control(key), had = wishes.current.get(c);
@@ -148,7 +152,7 @@ function useCarQueue(ui: Run, registry: Registry, off: boolean) {
       if (!timer.current) timer.current = setTimeout(pump, 300);
     });
   };
-  const busy = (key: string) => ui.busy === key || held?.key === key || [...wishes.current.values()].some(x => x.key === key);
+  const busy = (key: string) => ui.busy === key || held.current.has(key) || [...wishes.current.values()].some(x => x.key === key);
   return { send, busy };
 }
 function useCar(view: InstanceView, registry: Registry, host: Host, t: T, lang: Lang, inert = false): Ctx & { question: Question | null; closeAsk: () => void } {

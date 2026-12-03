@@ -625,7 +625,8 @@ test('a hydronic boiler is recognised by its own device without the module: its 
     { entity_id: 'sensor.k_boiler_flow_temp', device_id: 'B' }, { entity_id: 'sensor.k_boiler_pressure', device_id: 'B' }, { entity_id: 'sensor.k_boiler_partload_kw', device_id: 'B' }, { entity_id: 'switch.k_boiler_dhw_enable', device_id: 'B' },
     { entity_id: 'sensor.k_plug_power', device_id: 'P' }, { entity_id: 'sensor.k_plug_pressure', device_id: 'P' },
     { entity_id: 'sensor.heatpump_flow_temp', device_id: 'H' },
-  ], states: { 'sensor.k_boiler_flow_temp': st('°C', 'temperature'), 'sensor.k_boiler_pressure': st('bar', 'pressure'), 'sensor.k_boiler_partload_kw': st('kW', 'power'), 'sensor.k_plug_power': st('W', 'power'), 'sensor.k_plug_pressure': st('hPa', 'pressure'), 'sensor.heatpump_flow_temp': st('°C', 'temperature') } } as never;
+    { entity_id: 'sensor.hp_flow_temperature', device_id: 'E' }, { entity_id: 'sensor.hp_pressure', device_id: 'E' }, { entity_id: 'sensor.hp_power', device_id: 'E' },
+  ], states: { 'sensor.hp_flow_temperature': st('°C', 'temperature'), 'sensor.hp_pressure': st('bar', 'pressure'), 'sensor.hp_power': st('kW', 'power'), 'sensor.k_boiler_flow_temp': st('°C', 'temperature'), 'sensor.k_boiler_pressure': st('bar', 'pressure'), 'sensor.k_boiler_partload_kw': st('kW', 'power'), 'sensor.k_plug_power': st('W', 'power'), 'sensor.k_plug_pressure': st('hPa', 'pressure'), 'sensor.heatpump_flow_temp': st('°C', 'temperature') } } as never;
   assert.deepEqual([...hydronicDevices(reg)], ['B']);
   assert.deepEqual([...boilerDeviceIds([], reg)], ['B']);
 });

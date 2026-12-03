@@ -11,16 +11,18 @@ export function boilerDeviceIds(modules: ActiveModule[], registry: Registry): Se
   return out;
 }
 /** A water boiler's own HA device without the module (its detection did not match the house's names): a device that reports a flow temperature
- * in °C and a water pressure in bar is a heating boiler, and its `power` readings in kW are the burner's heat (part load), not electricity. */
+ * in °C, a water pressure in bar and a burner's load in kW (part load, modulation, heat output) is a fuel-fired heating boiler, and its `power`
+ * readings are heat, not electricity. A heat pump reports the first two as well, but its power is electric: without a burner reading it stays. */
 export function hydronicDevices(registry: Registry): Set<string> {
-  const flow = new Set<string>(), pressure = new Set<string>();
+  const flow = new Set<string>(), pressure = new Set<string>(), burner = new Set<string>();
   for (const e of registry.entities) {
     if (!e.device_id || e.disabled_by || !e.entity_id.startsWith('sensor.')) continue;
     const a = registry.states[e.entity_id]?.attributes ?? {}, unit = String(a.unit_of_measurement ?? '').toLowerCase();
     if (/_flow_temp(erature)?$/.test(e.entity_id) && (unit === '°c' || a.device_class === 'temperature')) flow.add(e.device_id);
     if (/_pressure$/.test(e.entity_id) && unit === 'bar') pressure.add(e.device_id);
+    if (/part_?load|burner|modulation|heat_?output/.test(e.entity_id) && unit === 'kw') burner.add(e.device_id);
   }
-  return new Set([...flow].filter(d => pressure.has(d)));
+  return new Set([...flow].filter(d => pressure.has(d) && burner.has(d)));
 }
 /** The owner's rule (04.11.2026): «Энергия сейчас» on the home face is the sum of the Sonoff SPM channels — the house feed — never the plugs
  * on top of it (they are already inside the feed). Without an SPM in the home the electric readings are summed as before. */
