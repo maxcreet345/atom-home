@@ -67,3 +67,5 @@
 @container (max-width:360px){.hm-shell .at-sp-skip{width:46px;height:46px}.hm-shell .at-sp-mini{width:40px;height:40px}.hm-shell .at-sp-play{width:60px;height:60px}.hm-shell .at-sp-title{font-size:1.1875rem}}
 @media (prefers-reduced-motion:no-preference){.hm-shell .at-sp-bar i{transition:width 1s linear}}
 .hm-shell .at-sp-status:empty{display:none}
+/* «Выполнить» with nothing typed is no main button yet: dimmed like «Произнести вслух» beside it */
+.hm-shell .at-sp-say .at-sp-say-acts .hm-pill.is-primary:disabled{background:var(--ah-tile);color:var(--ah-ink)}
