@@ -92,7 +92,7 @@ test('DM-06 of the audit of 02.12.2026: the UPS running out is the card\'s probl
   let reg = clone(); const inst = instance(reg);
   assert.equal(family.alert!(reg, inst, ru, 'ru'), null, 'a calm NAS says nothing on the strip');
   set(reg, 'sensor.nas_ups_power_remaining', '7');
-  assert.equal(sentence(readNas(reg, inst), ru), 'ИБП NAS: осталось 7 %'); assert.equal(nasTileLine(reg, inst, ru, 'ru'), 'ИБП NAS: осталось 7 %');
+  assert.equal(sentence(readNas(reg, inst), ru), 'ИБП: всего 7 %'); assert.equal(nasTileLine(reg, inst, ru, 'ru'), 'ИБП: всего 7 %');
   assert.equal(family.alert!(reg, inst, ru, 'ru'), null, 'the UPS is a warning (the strip already says «садится батарея»)');
   set(reg, 'sensor.nas_ups_power_remaining', '20'); assert.equal(readNas(reg, inst).issues.length, 0);
   // the system's fault and a drive gone: the strip says the worst and how many more
