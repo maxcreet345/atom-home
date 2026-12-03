@@ -166,3 +166,13 @@ test('the boiler\'s pressure word, the outdoor line and the shared degree of the
   assert.equal(outdoorText({ temp: -2.9, state: 'fog' })!.temp, -3); assert.equal(outdoorText({ temp: null, state: 'fog' }), null);
   assert.equal(hystMax(0.4), 0.6); assert.equal(hystMax(0.2), 0.8); assert.equal(hystMax(1), 0); // «вверх» shown 0,4 leaves «вниз» 0,6: together 1°
 });
+
+// CL-05 (audit 02.12.2026): «Сон» and «Нет дома» say «Сам» only where the house's own rule brings them — read, never changed
+test('what brings «Сон» and «Нет дома» by themselves is read from the house', () => {
+  const none = readHeating(house(), NOW)!; assert.ok(none.auto, 'always read');
+  const off = readHeating(house({ 'input_boolean.heating_sleep_enabled': ['off'], 'automation.heating_presence': ['off'], 'automation.heating_security': ['on'] }), NOW)!;
+  assert.deepEqual(off.auto, { sleep: false, away: 'security' });
+  assert.deepEqual(readHeating(house({ 'input_boolean.heating_sleep_enabled': ['on'], 'automation.heating_presence': ['on'], 'automation.heating_security': ['on'] }), NOW)!.auto, { sleep: true, away: 'both' });
+  assert.deepEqual(readHeating(house({ 'automation.heating_presence': ['off'], 'automation.heating_security': ['off'] }), NOW)!.auto!.away, 'none');
+  assert.deepEqual(readHeating(house({ 'automation.heating_presence': ['on'] }), NOW)!.auto!.away, 'presence');
+});
