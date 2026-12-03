@@ -322,10 +322,12 @@
 .hm-shell .at-sys-room>h3{padding-bottom:6px;margin-bottom:8px;border-bottom:1px solid var(--ah-line)}
 /* the room's header reaches over exactly its own tiles (critique 19.11.2026): a hairline under the name as wide as the room's columns, so «Детская» visibly owns two tiles and «Кладовка» one */
 .hm-shell .at-lights-room>.hm-section-head{padding-bottom:6px;margin-bottom:8px;border-bottom:1px solid var(--ah-line)}
-/* a long room name takes two lines instead of «Коридор у спал…»: the room blocks of one row share their heads' height (subgrid), so the hairlines and the tiles stay in line */
+/* a long room name takes two lines instead of «Коридор у спал…»: the room blocks of one row share their heads' height (subgrid), so the hairlines and the tiles stay in line; a browser without subgrid keeps the one-line name */
+@supports (grid-template-rows:subgrid){
 .hm-shell .at-lights-room{display:grid;grid-template-columns:minmax(0,1fr);grid-row:span 2;grid-template-rows:subgrid;row-gap:10px;align-content:start}
 .hm-shell .at-lights-room>.hm-section-head{align-self:end}
 .hm-shell .at-lights-room .hm-section-head h2{white-space:normal;overflow-wrap:normal;hyphens:manual;text-wrap:balance;line-height:1.2}
+}
 
 /* audit 04.11.2026: H2 room pills wrap on phones; H3 room sub-blocks in Systems; H5 no hyphenation in tile names; H7 visible «···»; C2 no native play overlay, «no connection» state; N5 empty states */
 .is-narrow .ah-room-pills{flex-wrap:wrap;overflow:visible;margin-inline:0;padding-inline:0}
@@ -891,11 +893,13 @@
 .hm-shell .at-cs-tile:not(.is-street) .at-cs-name{padding-bottom:calc(.8125rem * 1.25)} /* the rooms' readings stand on the street's line */
 /* a street sensor's name takes the lines it needs («Солнечная стор…» on every wide screen): each tile is three rows of the grid (subgrid) — the name, the
    reading, the humidity — and the tiles of one row share the name's height, so every reading stands on one line; a name row is at least two lines */
+@supports (grid-template-rows:subgrid){
 .hm-shell .at-cs-grid{grid-auto-rows:minmax(calc(.8125rem * 1.25 * 2),auto) auto auto}
 .hm-shell .at-cs-tile{display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:2px;align-content:start}
 .hm-shell .at-cs-tile .at-cs-name{align-self:start}.hm-shell .at-cs-tile:not(.is-street) .at-cs-name{padding-bottom:0}
 .hm-shell .at-cs-name.is-street span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}
 .hm-shell .at-cs-tile.is-off .at-cs-off{grid-row:span 2}
+}
 /* A phone on its side (critique 19.11.2026, `is-short`: the panel is 360–420 px tall): the header is one row and «Нужно внимание» one row with its
    reasons side by side (they scroll sideways), so the first screen shows tiles, not only the header and the strip */
 .hm-shell.is-short.hm-route-home .hm-head{flex-wrap:nowrap;align-items:center;margin-bottom:8px}

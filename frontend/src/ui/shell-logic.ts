@@ -26,7 +26,7 @@ export function confirmWords(a: Action, device: string, t: T, security: Security
   if (a.question) { const yes = a.yes ?? (t(a.label as Key) === a.label ? a.label : t(a.label as Key)); return { text: a.question, no: t('confirm.no'), yes, leak: false }; }
   const special = `confirm.${a.domain === 'alarm_control_panel' ? 'alarm' : a.domain}.${a.id}` as Key, hasSpecial = t(special) !== special;
   const label = t(a.label as Key) === a.label ? a.label : t(a.label as Key);
-  const text = a.id === 'all_off' ? t('confirm.lightsOff', { n: a.entityId.split(',').length }) : hasSpecial ? t(special, { device }) : label === device ? t('confirm.text.one', { action: label }) : t('confirm.text', { action: label, device });
+  const text = a.id === 'all_off' ? a.question ?? t('confirm.lightsOff', { n: a.entityId.split(',').length }) /* the page counts lamps, not their lights */ : hasSpecial ? t(special, { device }) : label === device ? t('confirm.text.one', { action: label }) : t('confirm.text', { action: label, device });
   return { text, no: t('confirm.no'), yes: hasSpecial ? label : t('confirm.yes'), leak: false };
 }
 
