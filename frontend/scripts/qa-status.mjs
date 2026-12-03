@@ -58,20 +58,23 @@ for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
   const tag = `${dev}/${theme}`, { ctx, page, errors } = await open(P(theme, '#home'), w, h);
   const s = await strip(page);
   check(`${tag}: the strip stands above Home's cards, the cards begin with the clock as today`, !!s && s.above && /ah-clock|clock/.test(s.first), s);
-  check(`${tag}: «Нужно внимание: 2» with a chip per problem (the boiler, the chandelier), each a button`, s?.title === 'Нужно внимание: 2' && s.tone === 'warn' && s.chips.length === 2 && s.chips.every(c => c.button && c.tone === 'warn') && s.chips.some(c => c.kind === 'pressure') && s.chips.some(c => c.kind === 'nolink'), s);
+  check(`${tag}: «Нужно внимание: 2» with a chip per problem (the boiler, a device without link), each a button`, s?.title === 'Нужно внимание: 2' && s.tone === 'warn' && s.chips.length === 2 && s.chips.every(c => c.button && c.tone === 'warn') && s.chips.some(c => c.kind === 'pressure') && s.chips.some(c => c.kind === 'nolink'), s);
   check(`${tag}: the strip is as wide as Home's grid`, !!s && Math.abs(s.w - s.gw) <= 1, s);
   for (const sel of ['.ah-status-title', '.ah-status-chip-text']) { const c = await textContrast(page, `.ah-status ${sel}`); check(`${tag}: ${sel} holds 4.5:1 on what is under it`, c !== null && c >= 4.5, c); }
   await shot(page, `strip-warn-${dev}-${theme}`);
   // the chips open their places: the boiler's pressure → «Климат»; one device without link → its own sheet
   await page.locator('.ah-status-chip[data-kind="pressure"]').click(); await page.waitForTimeout(400);
-  // the eBUS boiler's card stands on «Климат» (its placement in the classic look), and that is where the chip leads (model/house-status.ts)
-  { const at = await page.evaluate(() => ({ hash: location.hash, boiler: !!document.querySelector('.hm-page .at-boiler') })); check(`${tag}: the pressure chip opens «Климат» with the boiler's card`, at.hash.startsWith('#climate') && at.boiler, at); }
+  // «Климат» is where the boiler's pressure is said: the eBUS boiler's card, or — a house with the heating model, as the 21.11 one — the heating
+  // panel's own line «Давление в котле … — подпитайте» (model/house-status.ts)
+  { const at = await page.evaluate(() => ({ hash: location.hash, boiler: !!document.querySelector('.hm-page .at-boiler'), said: /Давление в котле/.test(document.querySelector('.hm-page')?.innerText ?? '') })); check(`${tag}: the pressure chip opens «Климат» where the boiler's pressure is said`, at.hash.startsWith('#climate') && (at.boiler || at.said), at); }
   check(`${tag}: no strip outside Home`, await page.locator('.ah-status').count() === 0);
   await page.goBack(); await page.waitForTimeout(400); await page.locator('.ah-status-chip[data-kind="nolink"]').click(); await page.waitForTimeout(450);
-  check(`${tag}: the chandelier's chip opens its sheet`, await page.evaluate(() => /device=/.test(location.hash) && !!document.querySelector('.hm-sheet')), await page.evaluate(() => location.hash));
+  const silentKey = await page.evaluate(() => decodeURIComponent(location.hash.match(/device=([^&]+)/)?.[1] ?? '')); // the device that does not answer (the 21.11 house: the humidifier)
+  check(`${tag}: the chip of the device without link opens its sheet`, await page.evaluate(() => /device=/.test(location.hash) && !!document.querySelector('.hm-sheet')), await page.evaluate(() => location.hash));
   await page.evaluate(() => { location.hash = '#home'; }); await page.waitForTimeout(400);
-  // calm: the pressure back in its norm, the chandelier answers
-  await page.evaluate(() => { const st = window.atomPreview.host.states(), p = Object.keys(st).find(k => /ebusd.*pressure|pressure.*ebusd|boiler.*pressure/i.test(k)), l = Object.keys(st).find(k => /^light\..*/.test(k) && st[k].state === 'unavailable'); window.atomPreview.setStates({ ...(p ? { [p]: '1.4' } : {}), ...(l ? { [l]: 'off' } : {}) }); }); await page.waitForTimeout(500);
+  // calm: the pressure back in its norm (the house's threshold helper follows it), the silent device answers
+  await page.evaluate(key => { const st = window.atomPreview.host.states(), p = Object.keys(st).find(k => /^sensor\..*(ebusd.*pressure|pressure.*ebusd|boiler.*pressure)/i.test(k)), low = Object.keys(st).filter(k => /^binary_sensor\..*boiler.*pressure_low/.test(k)), l = key.startsWith('e:') ? key.slice(2) : null;
+    window.atomPreview.setStates({ ...(p ? { [p]: '1.4' } : {}), ...Object.fromEntries(low.map(k => [k, 'off'])), ...(l && st[l] ? { [l]: 'off' } : {}) }); }, silentKey); await page.waitForTimeout(500);
   const calm = await strip(page);
   check(`${tag}: a calm house: «Всё в порядке», no chip`, calm?.title === 'Всё в порядке' && calm.tone === 'ok' && calm.chips.length === 0, calm);
   check(`${tag}: calm, the strip is one short line (≤ 76 px)`, !!calm && calm.h <= 76, calm?.h);
