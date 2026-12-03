@@ -75,7 +75,9 @@ try {
     const place0 = await placeOf();
     await page.click('.at-cards-device[data-device="bedroomPurifierDevice"]'); await page.waitForTimeout(200); const place1 = await placeOf();
     await page.click(`.at-cards-device[data-device="${LIVING}"]`); await page.waitForTimeout(250); const place2 = await placeOf();
-    check(`${vp}:place-default-is-the-devices-room`, JSON.stringify(place0) === '{"area":"gostinaia","home":"false","room":"true"}' && JSON.stringify(place1) === '{"area":"spalnia","home":"false","room":"true"}' && JSON.stringify(place2) === JSON.stringify(place0), { place0, place1, place2 });
+    // since 23.11 (98548c7 «a card from Home goes to Home») a card added from Home stands on Home; its room still follows the device chosen
+    const pick = p => ({ area: p.area, home: p.home, room: p.room });
+    check(`${vp}:place-from-home-is-home-and-the-room-follows-the-device`, JSON.stringify(pick(place0)) === '{"area":"gostinaia","home":"true","room":"false"}' && JSON.stringify(pick(place1)) === '{"area":"spalnia","home":"true","room":"false"}' && JSON.stringify(place2) === JSON.stringify(place0), { place0, place1, place2 });
     await sheetShot('06-form-device-fields');
     await scrollSheet('[data-part="preview"]'); await shot('07-form-preview');
     check(`${vp}:preview-inert`, await page.evaluate(() => { const p = document.querySelector('.at-cards-preview'); return !!p && p.inert === true && !!p.querySelector('.ah-tile') && !!p.querySelector('.ah-sheet[data-kind="fan"]'); }));
