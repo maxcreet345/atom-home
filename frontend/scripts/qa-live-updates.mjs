@@ -44,7 +44,7 @@ check('home screen: the Air tile shows the fresh CO₂', r.tileValue, { sought: 
 check('open sheet: no history re-query during 25 updates', r.history === 0, { queries: r.history });
 check('open sheet: no automations re-query during 25 updates', r.autoOpen === 0, { queries: r.autoOpen });
 check('open sheet: the chart stays on screen, no blinking', r.chart && r.flips <= 1, { flips: r.flips, chart: r.chart });
-check('open sheet: the height does not jump', r.heights.length === 1, { heights: r.heights, sheet: r.sheet, key: r.sensorKey, hash: r.hash, search: r.search });
+check('open sheet: the height does not jump', r.heights.length === 1, { heights: r.heights, sheet: r.sheet }); console.log('  (opened by its tile: ' + r.sensorKey + ', the address then ' + r.hash + ')');
 check('fresh values still reach the screen through the same host', r.value, { sought: 624 });
 
 // ===== Audit 2026-11-09: the settings guard, the loads that retry by themselves, one render per burst, the registry by events =====
