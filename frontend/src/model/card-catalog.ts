@@ -298,6 +298,17 @@ export function candidates(reg: Registry, role: RoleSpec, ctx: { deviceId?: stri
   }
   return out.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'ru'));
 }
+/** A setting of the appliance (`as: 'parameter'`, which also offers diagnostic entities): by default only the entities of the appliance the card
+ * is for — the chosen device, or the device of the card's main field when it has no device to choose — the rest of the house behind «Показать
+ * все» (a dashcam's «Прошивка» offered the house's 1 099 entities, the NAS disks' firmware first). The entity already chosen always stays in the
+ * list; with nothing of its own the field shows everything, as before. `rest` = how many are behind «Показать все». */
+export function parameterChoices(reg: Registry, list: Candidate[], role: RoleSpec, device: string | undefined, value: string, all: boolean): { shown: Candidate[]; rest: number } {
+  if (all || role.as !== 'parameter' || !device) return { shown: list, rest: 0 };
+  const of = new Map(reg.entities.map(e => [e.entity_id, e.device_id ?? null]));
+  const own = list.filter(c => of.get(c.id) === device || c.id === value);
+  if (!own.some(c => of.get(c.id) === device)) return { shown: list, rest: 0 };
+  return { shown: own, rest: list.length - own.length };
+}
 /** The field's suggestion: only when it is unambiguous — the chosen device's own entity with the model's suffix, or the single candidate of the
  * device. Two equal ones are the installer's choice (the form shows the list with nothing picked). A field that names its suffix is never
  * filled with an entity that has not got it (the scale's only sensor is its weight, not its «Импеданс»). */

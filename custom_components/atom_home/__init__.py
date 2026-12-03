@@ -68,8 +68,23 @@ def _alarm_auth_update(user):
     """Validate changed records against the stored list while its write lock is held, and attribute them atomically."""
     def update(before: list, after: list, authors: dict) -> dict:
         previous = {a["id"]: a for a in normalise_alarms(before)}
+        kept = normalise_alarms(after)
+        if not user.is_admin:
+            # A removed alarm is checked like a changed one: deleting it needs control of every target it commands,
+            # so a direct API call cannot clear alarms over entities this user may not control. Its recorded author
+            # may always remove it (a removal commands nothing, and a revoked permission must not pin the alarm).
+            remaining, me = {a["id"] for a in kept}, getattr(user, "id", None)
+            for aid, alarm in previous.items():
+                if aid in remaining:
+                    continue
+                author = authors.get(aid)
+                if me is not None and isinstance(author, dict) and author.get("user_id") == me:
+                    continue
+                for entity_id in _alarm_targets(alarm):
+                    if not user.permissions.check_entity(entity_id, "control"):
+                        raise Unauthorized(entity_id=entity_id)
         updated = {}
-        for alarm in normalise_alarms(after):
+        for alarm in kept:
             aid = alarm["id"]
             if previous.get(aid) == alarm:
                 if aid in authors:

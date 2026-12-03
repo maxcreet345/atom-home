@@ -2,7 +2,7 @@ import { normaliseConfig, normaliseAlarms, type HouseConfig, type Alarm } from '
 /** Where the house configuration lives. Stage 2: browser storage for previews; stage 3: the HA integration. */
 export interface PhotoStore { upload(blob: Blob, mime: 'image/jpeg' | 'image/png' | 'image/webp'): Promise<string>; remove(url: string): Promise<void> }
 /** `not_loaded`: the panel has not read the house's settings yet (the read failed), so it has nothing real to save over them. */
-export type SaveErrorCode = 'conflict' | 'client_outdated' | 'too_large' | 'bad_schema' | 'unauthorized' | 'not_loaded' | 'failed';
+export type SaveErrorCode = 'conflict' | 'client_outdated' | 'too_large' | 'bad_schema' | 'unauthorized' | 'not_loaded' | 'failed' | /** «Посмотреть глазами»: nothing is saved */ 'viewing_as';
 /** A save the store refused or could not confirm; `code` picks the message the panel shows. */
 export class SaveError extends Error {
   readonly code: SaveErrorCode;

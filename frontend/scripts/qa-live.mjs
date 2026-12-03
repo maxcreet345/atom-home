@@ -71,24 +71,24 @@ try {
     const before = await ui();
     await flip(); await page.waitForTimeout(400);
     const ok = await ui(), sent = await page.evaluate(() => window.sets.slice());
-    check('revision/save-sends-revision', sent.length === 1 && sent[0].expected === 3 && sent[0].features === undefined && ok.note === 'Сохранено' && !ok.toast, { sent, ok });
+    check('revision/save-sends-revision', sent.length === 1 && sent[0].expected === 3 && sent[0].features === undefined && ok.toast === 'Сохранено', { sent, ok });
     await flip(); await flip(); await page.waitForTimeout(500);
     check('revision/quick-edits-queued', await page.evaluate(() => window.sets.slice(1).map(s => s.expected).join() === '4,5' && window.backend.revision === 6), { sets: await page.evaluate(() => window.sets) });
     // another tablet saved meanwhile: the next edit is refused, the panel shows the fresh config and says so
     await page.evaluate(() => { const b = window.backend; b.stored = { ...b.stored, home: { ...b.stored.home, name: 'Сохранено на планшете' } }; b.revision++; });
     await flip(); await page.waitForTimeout(600);
     const conflict = await ui();
-    check('revision/conflict-not-reported-as-saved', /другом устройстве/.test(conflict.toast) && conflict.note !== 'Сохранено' && conflict.on === ok.on, { conflict, ok });
+    check('revision/conflict-not-reported-as-saved', /другом устройстве/.test(conflict.toast) && !/Сохранено$/.test(conflict.toast) && conflict.on === ok.on, { conflict, ok });
     check('revision/conflict-reloads-fresh-config', await page.evaluate(() => /Сохранено на планшете/.test(document.querySelector('atom-home-panel').shadowRoot.textContent) || window.backend.stored.home.name === 'Сохранено на планшете'));
     // a disk failure: the change is undone, the stored config is unchanged
     await page.evaluate(() => { window.backend.fail = 'save_failed'; window.storedBefore = JSON.stringify(window.backend.stored); });
     const pre = await ui(); await flip(); await page.waitForTimeout(500);
     const failed = await ui();
-    check('revision/failed-write-undone', /Не удалось сохранить/.test(failed.toast) && failed.on === pre.on && failed.note !== 'Сохранено' && await page.evaluate(() => JSON.stringify(window.backend.stored) === window.storedBefore), { pre, failed });
+    check('revision/failed-write-undone', /Не удалось сохранить/.test(failed.toast) && failed.on === pre.on && !/^Сохранено$/.test(failed.toast) && await page.evaluate(() => JSON.stringify(window.backend.stored) === window.storedBefore), { pre, failed });
     // after the errors the panel saves normally again
     await page.evaluate(() => document.querySelector('atom-home-panel').shadowRoot.querySelector('.hm-toast')?.click());
     await flip(); await page.waitForTimeout(500);
-    check('revision/recovers-after-errors', (await ui()).note === 'Сохранено', await ui());
+    check('revision/recovers-after-errors', (await ui()).toast === 'Сохранено', await ui());
     check('revision/before-state-recorded', !!before.on, before);
     await page.screenshot({ path: resolve(out, 'revision-setup.png') });
     await page.close();

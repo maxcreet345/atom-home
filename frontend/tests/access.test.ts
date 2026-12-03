@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { broadOk, callTargets, normaliseAccess, normaliseRoles, resolveAccess, switchChoices, pickBuilding, scopeOf, scopeRegistry, rememberScope, deviceShown, controlPolicy, modeAllows, scopeConfig, hiddenSections, hiddenModules, mergeAlarms, accessUsers, starterAccess, copyRole, withoutRole, areaIndex, defaultAccess, effectiveMember, putRole, NO_BUILDING, ALL_BUILDINGS, type AccessConfig } from '../src/model/access.ts';
+import { broadOk, callTargets, normaliseAccess, normaliseRoles, resolveAccess, switchChoices, pickBuilding, scopeOf, scopeRegistry, rememberScope, deviceShown, controlPolicy, modeAllows, scopeConfig, hiddenSections, hiddenModules, mergeAlarms, accessUsers, starterAccess, copyRole, withoutRole, roleNameTaken, freeRoleName, areaIndex, defaultAccess, effectiveMember, putRole, NO_BUILDING, ALL_BUILDINGS, type AccessConfig } from '../src/model/access.ts';
 import { defaultConfig, normaliseConfig, type HouseConfig, type Alarm } from '../src/model/config.ts';
 import { discover } from '../src/model/discover.ts';
 import type { Registry } from '../src/model/registry.ts';
@@ -261,3 +261,22 @@ test('an edit starts from what the person would get: the starting point when off
   assert.deepEqual(effectiveMember(access({ enabled: true, newUsers: 'default', defaultBuilding: 'office', defaultRole: 'guest' }), 'nobody'), { buildings: { office: 'guest' } });
   assert.deepEqual(effectiveMember(access({ enabled: true, members: { u1: {} } }), 'u1'), {}, 'a written entry is taken as it is');
 });
+
+test('SET-16: a deleted «Сотрудник» stays deleted after «Выключить» → «Включить»; nobody gets another role in its place; role names stay apart', () => {
+  const users = accessUsers([{ id: 'f1', name: 'faur', is_active: true, group_ids: ['system-users'] }, { id: 'g1', name: 'gina', is_active: true, group_ids: ['system-users'] }]);
+  const gone = { ...withoutRole(access({ enabled: false, members: { g1: { buildings: { office: 'guest' } } } }), 'staff') };
+  assert.equal(gone.roles.staff, undefined);
+  const on = starterAccess(gone, users);
+  assert.equal(on.roles.staff, undefined, 'the deleted role does not come back');
+  assert.deepEqual(on.members, { g1: { buildings: { office: 'guest' } } }, 'faur gets no role in its place; gina keeps hers');
+  assert.equal(resolveAccess(on, { id: 'f1', admin: false }, '2026-12-03', ['office', 'contabilitate']).kind, 'none', 'faur is left without access (the question names him)');
+  assert.ok(starterAccess(undefined, users).roles.staff, 'a house with no access settings yet starts with «Сотрудник»');
+  assert.ok(starterAccess({ ...defaultAccess(), roles: {} }, users).roles.staff, 'a house with no roles at all gets it too');
+  const roles = defaultAccess().roles, nameOf = (id: string) => roles[id]?.name || id;
+  const taken = Object.keys(roles).find(r => r !== 'staff')!;
+  assert.equal(roleNameTaken(roles, 'staff', nameOf(taken).toUpperCase(), nameOf), true, 'another role\'s name, in any case');
+  assert.equal(roleNameTaken(roles, 'staff', nameOf('staff'), nameOf), false, 'its own name');
+  const c1 = copyRole(roles, 'staff', freeRoleName(roles, 'Копия', nameOf)), n2 = freeRoleName(c1.roles, 'Копия', id => c1.roles[id]?.name || id);
+  assert.equal(n2, 'Копия 2', 'a second copy gets a name of its own');
+});
+

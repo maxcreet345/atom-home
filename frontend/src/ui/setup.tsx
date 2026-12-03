@@ -15,7 +15,7 @@ import { artOf } from './cards.tsx';
 import { ProductPhoto } from './photo.tsx';
 import { photoKey, takesPhoto } from '../model/photos.ts';
 import { DeviceArt, DEVICE_ART_TYPES } from './device-art.tsx';
-import { errorText, iconOfKind, locales, numFixed, stateText, type Lang } from './format.ts';
+import { errorText, iconOfKind, locales, nameUnderRoom, numFixed, stateText, type Lang } from './format.ts';
 import { ANRE_TARIFFS, channels } from '../model/energy-load.ts';
 import { houseDate } from '../runtime/zone.ts';
 import { customAction } from '../runtime/actions.ts';
@@ -24,6 +24,8 @@ import type { AccessUser } from '../model/access.ts';
 import { AccessTab, WhoSees } from './setup-access.tsx';
 
 const TABS = SETUP_TABS;
+/** «Разделы»: the points of the menu (in the menu's order) and the tabs of «Устройства»; «Дом», «Комнаты» are always there, «Погода» is a tile */
+const SECTION_MENU = ['lights', 'systems', 'car', 'energy', 'security'] as const, SECTION_TABS = ['climate', 'cleaning', 'camera'] as const;
 type Tab = typeof TABS[number];
 const KINDS: Kind[] = ['light', 'switch', 'socket', 'climate', 'fan', 'cover', 'lock', 'vacuum', 'media', 'camera', 'weather', 'environment', 'energy', 'leak', 'opening', 'motion', 'alarm', 'valve', 'alarm_panel', 'person', 'measurement'];
 const ICONS = ['light', 'power', 'socket', 'heating', 'fan', 'blinds', 'lock', 'vacuum', 'media', 'camera', 'air', 'thermo', 'energy', 'water', 'door', 'motion', 'warning', 'shield', 'person', 'systems', 'home', 'rooms', 'flame', 'more'];
@@ -35,11 +37,13 @@ export interface SetupProps { registry: Registry; config: HouseConfig; onChange:
   /** the house's settings have not been read yet (the shell's `configPending`): nothing typed here could be saved, so nothing can be typed */ pending?: boolean;
   /** the price of a kWh in Home Assistant's own Energy settings, when the house has one there (`prefTariff`): what the panel counts by until the first own tariff */ haPrice?: number | null;
   /** the sections this house has (the shell's `present`); not given: every section is offered in «Разделы» */ sections?: readonly string[];
-  /** «Доступ»: Home Assistant's users and the named screens are read through it; «Посмотреть глазами» hands the user to the shell */ host?: Host; onViewAs?: (u: AccessUser) => void }
+  /** «Доступ»: Home Assistant's users and the named screens are read through it; «Посмотреть глазами» hands the user to the shell */ host?: Host; onViewAs?: (u: AccessUser) => void;
+  /** the shell's own toast for good news («Сохранено»): said where every refusal is said, in sight whatever the page is scrolled to */ tell?: (text: string, undo?: { label: string; run: () => void }) => void }
 /** A question before something is deleted or replaced: what exactly, a cancel, and the answer's own word on the button. */
-export type Question = { text: string; yes: string; run: () => void; /** the «no» button's own words («Пусть сушит»); else «Отмена» */ no?: string };
+export type Question = { text: string; yes: string; run: () => void; /** the «no» button's own words («Пусть сушит»); else «Отмена» */ no?: string; /** what cannot be undone here (a reset, an import that drops cards): the answer's button is red */ danger?: boolean };
 type AskFn = (q: Question) => void;
-type Patch = (fn: (c: HouseConfig) => void) => void;
+/** the same as `Save`; a field that hands its answer back (`DraftInput`) keeps what was typed when the house refused it */
+type Patch = (fn: (c: HouseConfig) => void) => Promise<boolean>;
 /** The same edit, answering whether the house has it (release classic, step 4 — studio ST-03, CODEX-004): a form that sent something keeps it
  * until then, and a photo's file is asked to go only after. */
 type Save = (fn: (c: HouseConfig) => void) => Promise<boolean>;
@@ -47,33 +51,36 @@ type Save = (fn: (c: HouseConfig) => void) => Promise<boolean>;
  * host element and never a control of the panel (audit 2026-11-09, round 2). */
 const activeIn = (node: Node | null | undefined): HTMLElement | null => ((node?.getRootNode() ?? document) as Document | ShadowRoot).activeElement as HTMLElement | null;
 /** In-panel configurator: every control edits a copy of HouseConfig and hands it back; the caller saves and re-discovers. */
-export function Setup({ registry, config, onChange, admin, t, lang, warnings, photos, tab: placed, onTab, pending, haPrice, sections, host, onViewAs }: SetupProps) {
+export function Setup({ registry, config, onChange, admin, t, lang, warnings, photos, tab: placed, onTab, pending, haPrice, sections, host, onViewAs, tell }: SetupProps) {
   const [own, setOwn] = useState<Tab>('devices');
   // the tabs in the owner's order (23.11.2026); the address without a tab opens the first of them, an address that names a tab opens that one
   const order = setupTabOrder(config.setupTabs), first = order[0];
   const [ownPicked, setOwnPicked] = useState(false);
   const tab: Tab = onTab ? ((TABS as readonly string[]).includes(placed ?? '') ? placed as Tab : first) : ownPicked ? own : first;
   const setTab = (id: Tab) => { if (onTab) onTab(id === first ? null : id); else { setOwn(id); setOwnPicked(true); } };
-  const [note, setNote] = useState(''), [question, ask] = useState<Question | null>(null);
+  const [question, ask] = useState<Question | null>(null);
   const home = useMemo(() => discover(registry, config, claimedEntities(registry, config)), [registry, config]);
-  /** «Saved» appears only after the store confirms; a refused save is reported by the panel and clears the note. */
+  /** «Сохранено» is said only after the store confirms, by the shell's toast; a refused save is said by the shell the same way. */
   // Every edit is made on the settings as they are NOW, not on the copy of the render that drew the control: a question may stay open for
   // minutes while another screen saves something, and «Удалить» then wrote that old copy over it. `given` is the last config the shell
   // handed in, `live` the same plus what has just been sent (two edits in one tick build on each other); a refused save returns to `given`.
   const given = useRef(config), live = useRef(config); if (given.current !== config) { given.current = config; live.current = config; }
   // A save answers whether the house has it (ST-03): «Добавить кнопку» and «Импорт» keep what they sent until then and after a refusal; a photo's
   // file is asked to go only after (CODEX-004). The shell has already said why a save was refused; nothing more here.
-  const commit = async (next: HouseConfig, done: string): Promise<boolean> => { live.current = next; setNote(t('setup.saving')); try { await onChange(next); setNote(done); return true; } catch { live.current = given.current; setNote(''); return false; } };
+  const commit = async (next: HouseConfig, done: string): Promise<boolean> => { live.current = next; try { await onChange(next); tell?.(done); return true; } catch { live.current = given.current; return false; } };
   const save: Save = fn => { const next = structuredClone(live.current); fn(next); return commit(normaliseConfig(next).config, t('setup.saved')); };
-  const patch: Patch = fn => { void save(fn); };
+  const patch: Patch = fn => save(fn);
   // a question belongs to the tab it was asked on: «Назад» or a tap on another tab takes it away with the page under it
   useEffect(() => { ask(null); }, [tab]);
   const friendly = (id: string) => { const n = registry.states[id]?.attributes?.friendly_name; return typeof n === 'string' && n.trim() && !ENTITY_ID.test(n) ? n.trim() : undefined; };
-  const lock = pending || undefined;
+  // without the house nothing typed here can be saved: the settings wait (inert, as while they are read) and say why — the switches used to look
+  // grey and still move
+  const offline = host?.online === false, lock = pending || offline || undefined;
   if (!admin) return <div className="hm-card at-placeholder"><Icon name="lock" size={40} /><p className="hm-muted">{t('setup.adminOnly')}</p></div>;
   const tabs: Array<[Tab, Key]> = order.map(id => [id, `setup.${id}` as Key]);
-  return <div className="at-setup" data-tab={tab} data-told={[pending !== undefined && 'pending', haPrice !== undefined && 'price', sections && 'sections'].filter(Boolean).join(' ') || undefined} onInput={() => { if (note) setNote(''); /* a stale «Сохранено» goes as soon as something new is typed; on the way UP, after the field has kept its text (in the capture phase this redraw reset the field and ate the first keystroke) */ }}>
+  return <div className="at-setup" data-tab={tab} data-told={[pending !== undefined && 'pending', haPrice !== undefined && 'price', sections && 'sections'].filter(Boolean).join(' ') || undefined}>
     <div className="hm-range-tabs at-setup-tabs" role="group" aria-label={t('setup.title')} ref={el => { const on = el?.querySelector<HTMLElement>('.is-active'); if (el && on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - 8; /* a phone: the open tab is never beyond the edge of the bar */ }}>{tabs.map(([id, key]) => <button type="button" key={id} aria-pressed={tab === id} className={tab === id ? 'is-active' : ''} onClick={() => setTab(id)}>{t(key)}</button>)}</div>
+    {offline && <div className="hm-card at-setup-cardhint" role="status" data-setting="offline"><p>{t('setup.offline')}</p></div>}
     {warnings.length > 0 && <details className="hm-fold"><summary><span>{t('setup.warnings')} ({warnings.length})</span><Icon name="next" size={18} /></summary><div className="hm-fold-body">{warnings.map(w => <p className="hm-muted">{w}</p>)}</div></details>}
     {tab === 'devices' && <DevicesTab onModules={() => setTab('modules')} home={home} config={config} patch={patch} save={save} ask={ask} t={t} lang={lang} photos={photos} friendly={friendly} lock={lock} />}
     {tab === 'rooms' && <RoomsTab registry={registry} home={home} config={config} patch={patch} save={save} ask={ask} t={t} photos={photos} lock={lock} />}
@@ -81,11 +88,11 @@ export function Setup({ registry, config, onChange, admin, t, lang, warnings, ph
     {tab === 'modules' && <ModulesTab registry={registry} config={config} patch={patch} save={save} ask={ask} photos={photos} t={t} lock={lock} />}
     {/* «Погода» is no page of the panel (its tile lives on the main screen), so it is not offered as a section; nor is a section this house
         has nothing for (no cameras, no alarm) — unless it is hidden now, when its switch is the way back */}
-    {tab === 'sections' && <div className="hm-rows" inert={lock}>{offeredSections(SECTIONS.filter(s => s !== 'home' && s !== 'rooms' && s !== 'weather'), sections, config.sections).map(s => <div className="hm-setting at-setting-row" data-section={s} key={s}><span>{t(`section.${s}` as Key)}</span><Toggle on={!config.sections[s]?.hidden} label={`${t('setup.show')}: ${t(`section.${s}` as Key)}`} onToggle={() => patch(c => { c.sections[s] = { hidden: !c.sections[s]?.hidden }; })} /></div>)}</div>}
+    {/* two groups, as the panel has them: the points of the menu, and the tabs inside «Устройства» — each row says what its switch does */}
+    {tab === 'sections' && <div className="at-setup-sections" inert={lock}>{([['menu', SECTION_MENU], ['tabs', SECTION_TABS]] as const).map(([group, ids]) => { const list = offeredSections(ids, sections, config.sections); return list.length > 0 && <section key={group} data-group={group}><h3 className="at-setup-h">{t(`setup.sections.${group}` as Key)}</h3><div className="hm-rows">{list.map(s => { const n = t(`section.${s}` as Key); return <div className="hm-setting at-setting-row" data-section={s} key={s}><span>{n}<small className="hm-muted">{s === 'systems' ? t('setup.sections.systemsLine') : t(group === 'menu' ? 'setup.sections.menuLine' : 'setup.sections.tabLine', { name: n })}</small></span><Toggle on={!config.sections[s]?.hidden} label={`${t('setup.show')}: ${n}`} onToggle={() => patch(c => { c.sections[s] = { hidden: !c.sections[s]?.hidden }; })} /></div>; })}</div></section>; })}</div>}
     {tab === 'access' && <AccessTab registry={registry} config={config} save={save} ask={ask} t={t} host={host} onViewAs={onViewAs} lock={lock} />}
     {tab === 'buttons' && <ButtonsTab config={config} patch={patch} save={save} ask={ask} t={t} registry={registry} lock={lock} />}
-    {tab === 'home' && <HomeTab onReorder={() => { if (onTab) onTab('home'); else { setOwn('home'); setOwnPicked(true); } }} config={config} fresh={() => live.current} patch={patch} ask={ask} onImport={cfg => commit(cfg, t('setup.imported'))} t={t} lock={lock} />}
-    {note && <div className="hm-badge tone-calm at-note" role="status">{note}</div>}
+    {tab === 'home' && <HomeTab onReorder={() => { if (onTab) onTab('home'); else { setOwn('home'); setOwnPicked(true); } }} config={config} fresh={() => live.current} patch={patch} ask={ask} onImport={(cfg, done) => commit(cfg, done ?? t('setup.imported'))} t={t} lock={lock} />}
     {question && <Ask q={question} t={t} onClose={() => ask(null)} />}
   </div>;
 }
@@ -101,7 +108,7 @@ export function Ask({ q, t, onClose }: { q: Question; t: T; onClose: () => void 
     if (e.key !== 'Tab') return; const b = [...(box.current?.querySelectorAll<HTMLElement>('button') ?? [])], i = b.indexOf(activeIn(box.current) as HTMLElement);
     e.preventDefault(); b[(i + (e.shiftKey ? b.length - 1 : 1)) % b.length]?.focus();
   };
-  const node = <div className="hm-scrim is-top at-setup-ask" onClick={e => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={key}><div className="hm-confirm risk-custom" role="alertdialog" aria-modal="true" aria-labelledby="at-setup-ask-h" aria-describedby="at-setup-ask-p" ref={box}><h2 id="at-setup-ask-h">{t('confirm.title')}</h2><p id="at-setup-ask-p">{q.text}</p><div><button type="button" className="hm-pill" data-answer="no" onClick={onClose}>{q.no ?? t('confirm.no')}</button><button type="button" className="hm-pill is-primary risk-custom" data-answer="yes" onClick={() => { onClose(); q.run(); }}>{q.yes}</button></div></div></div>;
+  const node = <div className="hm-scrim is-top at-setup-ask" onClick={e => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={key}><div className="hm-confirm risk-custom" role="alertdialog" aria-modal="true" aria-labelledby="at-setup-ask-h" aria-describedby="at-setup-ask-p" ref={box}><h2 id="at-setup-ask-h">{t('confirm.title')}</h2><p id="at-setup-ask-p">{q.text}</p><div><button type="button" className="hm-pill" data-answer="no" onClick={onClose}>{q.no ?? t('confirm.no')}</button><button type="button" className={`hm-pill is-primary ${q.danger ? 'risk-security' : 'risk-custom'}`} data-answer="yes" onClick={() => { onClose(); q.run(); }}>{q.yes}</button></div></div></div>;
   return <><span ref={anchor} hidden />{host && createPortal(node, host)}</>;
 }
 type InputRest = { type: 'text' | 'number' | 'date' | 'url'; placeholder?: string; maxLength?: number; inputMode?: 'numeric' | 'decimal' | 'url'; step?: string; min?: string; max?: string; required?: boolean; autocomplete?: string; autocapitalize?: string; autocorrect?: string; spellcheck?: boolean };
@@ -109,12 +116,19 @@ type InputRest = { type: 'text' | 'number' | 'date' | 'url'; placeholder?: strin
  * field bound straight to the configuration was reset under the fingers: here the text is a local draft while the field has focus and
  * reaches the configuration on blur or Enter (Escape gives the stored value back). `onCommit` may answer with an error text: nothing is
  * saved then, the stored value returns and the text is shown under the field. */
-function DraftInput({ value, onCommit, label, seen, ...rest }: { value: string; onCommit: (v: string) => string | void; /** the accessible name when the caption beside the field does not say whose it is («Название: Кухня») */ label?: string; /** what the error was said about (the row as stored): once that changes, the error is about the past and goes */ seen?: string } & InputRest) {
+function DraftInput({ value, onCommit, label, seen, ...rest }: { value: string; /** an error text (nothing saved), or the save's answer: refused (a conflict with another screen, the house away), the typed text stays in the field to send again */ onCommit: (v: string) => string | void | Promise<boolean>; /** the accessible name when the caption beside the field does not say whose it is («Название: Кухня») */ label?: string; /** what the error was said about (the row as stored): once that changes, the error is about the past and goes */ seen?: string } & InputRest) {
   const [draft, setDraft] = useState<string | null>(null), [err, setErr] = useState(''), errId = useId();
   const seenAt = useRef(seen); if (seenAt.current !== seen) { seenAt.current = seen; if (err) setErr(''); }
-  const live = useRef<{ draft: string | null; value: string; onCommit: (v: string) => string | void }>({ draft, value, onCommit }); live.current = { draft, value, onCommit };
+  const live = useRef<{ draft: string | null; value: string; onCommit: (v: string) => string | void | Promise<boolean> }>({ draft, value, onCommit }); live.current = { draft, value, onCommit };
   const field = useRef<HTMLInputElement>(null);
-  const commit = () => { const now = live.current; if (now.draft === null) return; live.current = { ...now, draft: null }; setDraft(null); const bad = now.draft !== now.value ? now.onCommit(now.draft) || '' : ''; setErr(bad); if (bad && field.current) field.current.value = now.value; /* a refused text never stays in the field as if it were stored */ };
+  const commit = () => {
+    const now = live.current; if (now.draft === null) return; live.current = { ...now, draft: null }; setDraft(null);
+    const r = now.draft !== now.value ? now.onCommit(now.draft) : undefined;
+    // a save the house refused (another screen saved first: the panel now shows the fresh settings): what was typed comes back into the field,
+    // so Enter or leaving the field sends it again on the fresh settings — unless something new has been typed meanwhile
+    if (r instanceof Promise) { const sent = now.draft; setErr(''); void r.then(ok => { if (ok || live.current.draft !== null) return; live.current = { ...live.current, draft: sent }; setDraft(sent); }); return; }
+    const bad = r || ''; setErr(bad); if (bad && field.current) field.current.value = now.value; /* a refused text never stays in the field as if it were stored */
+  };
   // a field taken off the screen with a draft in it (another tab, the row folded) is a field that was left: what was typed is not thrown away
   useEffect(() => () => { const now = live.current; if (now.draft !== null && now.draft !== now.value) now.onCommit(now.draft); }, []);
   return <><input ref={field} {...(rest as Record<string, unknown>)} value={draft ?? value} aria-label={label} aria-invalid={err ? true : undefined} aria-describedby={err ? errId : undefined} onInput={e => { const v = (e.target as HTMLInputElement).value; live.current = { ...live.current, draft: v }; setDraft(v); if (err) setErr(''); }} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); live.current = { ...live.current, draft: null }; setDraft(null); if (field.current) field.current.value = value; } }} />{err && <small className="at-field-err" role="alert" id={errId}>{err}</small>}</>;
@@ -127,12 +141,18 @@ function Toggle({ on, label, onToggle, held, describedBy }: { on: boolean; label
 /** A device HA gave no name to is called by its kind here («Показание»), never by its entity id: the id is the second line, for the administrator. */
 /** One photo slot per appliance (model/photos.ts): the HA device's own (`d:<id>`) — the one «Модули» and every card of the appliance read — else the card's key. */
 const slotOf = (d: HomeDevice) => d.haDeviceId ? `d:${d.haDeviceId}` : d.key;
-const shownName = (d: HomeDevice, t: T) => ENTITY_ID.test(d.name) ? t(`kind.${d.kind}` as Key) : d.name;
+/** A row that moved after its own change (another place in the order, another room): back into sight once it is drawn there, the focus in the
+ * same field — the open card used to stay where the row had been, its field scrolled away. */
+const follow = (root: HTMLElement | null, sel: string, field: string) => requestAnimationFrame(() => { const row = root?.querySelector<HTMLElement>(sel); if (!row) return; const f = row.querySelector<HTMLElement>(`[data-field="${field}"] :is(input,select)`); (f?.closest('.at-field') ?? row).scrollIntoView({ block: 'nearest' }); if (f && activeIn(f) !== f) f.focus({ preventScroll: true }); });
+const shownName = (d: HomeDevice, t: T) => rawName(d.name) ? t(`kind.${d.kind}` as Key) : d.name;
 function DevicesTab({ home, config, patch, save, ask, t, lang, photos, friendly, lock, onModules }: { /** to the «Модули» tab: where the panel's own cards are set up */ onModules: () => void; home: Home; config: HouseConfig; patch: Patch; save: Save; ask: AskFn; t: T; lang: Lang; photos?: PhotoStore; friendly: (id: string) => string | undefined; lock?: boolean }) {
-  const [q, setQ] = useState(''), [open, setOpen] = useState<string | null>(null);
+  const [q, setQ] = useState(''), [open, setOpen] = useState<string | null>(null), box = useRef<HTMLDivElement>(null);
   const roomName = (id: string) => home.rooms.find(r => r.id === id)?.name || t('room.none');
+  const moved = (key: string, field: string) => (ok: boolean) => { if (ok) follow(box.current, `[data-device-key="${CSS.escape(key)}"]`, field); return ok; };
   const own = home.devices.filter(d => !config.devices[d.key]?.mergeInto), find = q.trim();
-  const list = own.filter(d => !find || `${shownName(d, t)} ${d.primary.id} ${roomName(d.roomId)}`.toLowerCase().includes(find.toLowerCase()));
+  // a device merged into another lives in that one's card: «В составе: …» there, with «Отделить»; the search finds it through the card it is in
+  const partsOf = (key: string) => home.devices.filter(x => config.devices[x.key]?.mergeInto === key);
+  const list = own.filter(d => !find || `${shownName(d, t)} ${d.primary.id} ${roomName(d.roomId)} ${partsOf(d.key).map(x => `${shownName(x, t)} ${x.primary.id}`).join(' ')}`.toLowerCase().includes(find.toLowerCase()));
   // the family looks for «кормушка», «весы», «регистратор» here, and those are cards of the panel, not devices of this list (audit 22.11.2026, H-14): the search says so and where they are set up
   // by the card's own word («Кормушка») or a word people call it by; by its maker or model only when no device was found (else «xiaomi» named three cards over the plugs it found)
   const low = find.toLowerCase(), cardWord = (p: typeof PROFILES[number]) => p.module && t(`module.${p.module}` as Key) !== `module.${p.module}` ? t(`module.${p.module}` as Key) : '';
@@ -142,27 +162,32 @@ function DevicesTab({ home, config, patch, save, ask, t, lang, photos, friendly,
   const enabled = home.devices.filter(d => d.enabled).length;
   // a hidden entity is in no device any more: its human name is the one Home Assistant gives it, then the one typed here; the id only when there is neither
   const hiddenName = (id: string) => { const typed = config.entities[id]?.name; return friendly(id) ?? (typed && !ENTITY_ID.test(typed) ? typed : undefined); };
-  return <div className="at-setup-devices" inert={lock}>
+  return <div className="at-setup-devices" inert={lock} ref={box}>
     {/* while something is searched the counter speaks about the search («найдено 3 из 71»), and a search that finds nothing says so */}
     <div className="hm-toolbar"><label className="at-search-wrap"><span className="at-vh">{t('setup.search.label')}</span><input type="search" className="at-search" aria-label={t('setup.search.label')} placeholder={t('setup.search')} enterkeyhint="search" {...CODE} value={q} onInput={e => setQ((e.target as HTMLInputElement).value)} /></label><span role="status" data-count={find ? 'found' : 'shown'}>{find ? t('setup.foundCount', { n: list.length, total: own.length }) : t('setup.enabledCount', { n: enabled, total: home.devices.length })}</span></div>
     {cardsHit.length > 0 && <div className="hm-card at-setup-cardhint" role="status">{cardsHit.map(p => <p>{t('setup.cardHint', { name: p.module && t(`module.${p.module}` as Key) !== `module.${p.module}` ? t(`module.${p.module}` as Key) : t(p.titleKey as Key) })} {t(p.module ? 'setup.cardHint.modules' : 'setup.cardHint.sheet')}</p>)}{cardsHit.some(p => p.module) && <button type="button" className="hm-pill" onClick={onModules}>{t('setup.modules')}</button>}</div>}
     {find && list.length === 0 && cardsHit.length === 0 && <div className="hm-card at-placeholder" data-empty="search"><Icon name="search" size={40} /><p className="hm-muted">{t('setup.notFound', { q: find })}</p></div>}
     {rooms.map(rid => <section className="hm-section" key={rid}><div className="hm-section-head"><h2>{roomName(rid)}</h2></div><div className="hm-rows">
-      {byRoom.get(rid)!.map(d => { const o = config.devices[d.key] ?? {}; const isOpen = open === d.key; const name = shownName(d, t); return <div className={`hm-row at-setup-row ${d.enabled ? '' : 'is-off'}`} data-device-key={d.key} key={d.key}>
+      {byRoom.get(rid)!.map(d => { const o = config.devices[d.key] ?? {}; const isOpen = open === d.key; const name = shownName(d, t), raw = rawName(d.name);
+        // under the room's own header the name goes without the room («Гостиная · Термоголовка» is «Термоголовка»); the switch and the field keep the whole name
+        const short = nameUnderRoom(name, roomName(rid)), parts = partsOf(d.key); return <div className={`hm-row at-setup-row ${d.enabled ? '' : 'is-off'}`} data-device-key={d.key} key={d.key}>
         <div className="at-setup-main">
           <Toggle on={d.enabled} label={`${t('setup.show')}: ${name}`} onToggle={() => patch(c => { c.devices[d.key] = { ...(c.devices[d.key] ?? {}), enabled: !d.enabled }; })} />
-          <button type="button" className="hm-row-open" onClick={() => setOpen(isOpen ? null : d.key)} aria-expanded={isOpen}><span className="hm-thumb"><ProductPhoto src={takesPhoto(d) ? d.photo ?? config.devices[slotOf(d)]?.photo ?? null : null}>{artOf(d) ? <DeviceArt type={artOf(d)!} fill /> : <Icon name={d.icon ?? iconOfKind[d.kind] ?? 'generic'} size={22} />}</ProductPhoto></span><span className="hm-row-text"><strong>{name}</strong><small>{t(`kind.${d.kind}` as Key)} · {stateText(d.primary, t, lang)}</small><small className="at-setup-id">{d.primary.id}</small></span><Icon name={isOpen ? 'back' : 'next'} size={18} /></button>
+          <button type="button" className="hm-row-open" onClick={() => setOpen(isOpen ? null : d.key)} aria-expanded={isOpen}><span className="hm-thumb"><ProductPhoto src={takesPhoto(d) ? d.photo ?? config.devices[slotOf(d)]?.photo ?? null : null}>{artOf(d) ? <DeviceArt type={artOf(d)!} fill /> : <Icon name={d.icon ?? iconOfKind[d.kind] ?? 'generic'} size={22} />}</ProductPhoto></span><span className="hm-row-text"><strong>{short}</strong><small>{t(`kind.${d.kind}` as Key)} · {stateText(d.primary, t, lang)}</small>{parts.length > 0 && <small data-merged-count={parts.length}>{t('setup.merged', { list: parts.map(x => nameUnderRoom(shownName(x, t), roomName(rid))).join(', ') })}</small>}{(isOpen || raw) && <small className="at-setup-id">{d.primary.id}</small> /* the id is for the administrator: in the open card, or where the house gave no name */}</span><Icon name={isOpen ? 'back' : 'next'} size={18} /></button>
         </div>
         {isOpen && <div className="at-setup-form">
           <label className="at-field"><span>{t('setup.name')}</span><DraftInput type="text" value={o.name ?? ''} placeholder={name} maxLength={80} autocomplete="off" onCommit={v => patch(c => { c.devices[d.key] = { ...(c.devices[d.key] ?? {}), name: v.trim() || undefined }; })} /></label>
-          <label className="at-field"><span>{t('setup.room')}</span><select value={o.roomId ?? d.roomId} onChange={e => patch(c => { c.devices[d.key] = { ...(c.devices[d.key] ?? {}), roomId: (e.target as HTMLSelectElement).value }; })}>{[...home.rooms, ...(home.rooms.some(r => r.id === NO_ROOM) ? [] : [{ id: NO_ROOM, name: t('room.none') }])].map(r => <option value={r.id}>{r.name || t('room.none')}</option>)}</select></label>
+          <label className="at-field" data-field="room"><span>{t('setup.room')}</span><select value={o.roomId ?? d.roomId} onChange={e => void patch(c => { c.devices[d.key] = { ...(c.devices[d.key] ?? {}), roomId: (e.target as HTMLSelectElement).value }; }).then(moved(d.key, 'room'))}>{[...home.rooms, ...(home.rooms.some(r => r.id === NO_ROOM) ? [] : [{ id: NO_ROOM, name: t('room.none') }])].map(r => <option value={r.id}>{r.name || t('room.none')}</option>)}</select></label>
           <label className="at-field"><span>{t('setup.kind')}</span><select value={o.kind ?? d.kind} onChange={e => patch(c => { c.devices[d.key] = { ...(c.devices[d.key] ?? {}), kind: (e.target as HTMLSelectElement).value as Kind }; })}>{KINDS.map(k => <option value={k}>{t(`kind.${k}` as Key)}</option>)}</select></label>
           <label className="at-field"><span>{t('setup.icon')}</span><select value={o.icon ?? ''} onChange={e => patch(c => { c.devices[d.key] = { ...(c.devices[d.key] ?? {}), icon: (e.target as HTMLSelectElement).value || undefined }; })}><option value="">—</option>{ICONS.map(i => <option value={i}>{t(`setup.icon.${i}` as Key)}</option>)}</select></label>
           <WhoSees value={o.roles} roles={config.access?.roles} t={t} onChange={v => patch(c => { const next = { ...(c.devices[d.key] ?? {}) }; if (v) next.roles = v; else delete next.roles; c.devices[d.key] = next; })} />
           <label className="at-field"><span>{t('setup.favorite')}</span><Toggle on={!!o.favorite} label={t('setup.favorite')} onToggle={() => patch(c => { c.devices[d.key] = { ...(c.devices[d.key] ?? {}), favorite: !o.favorite || undefined }; })} /></label>
           <label className="at-field at-art-field"><span>{t('setup.art')}</span><select value={o.art ?? ''} onChange={e => patch(c => { c.devices[d.key] = { ...(c.devices[d.key] ?? {}), art: (e.target as HTMLSelectElement).value || undefined }; })}><option value="">{t('setup.art.auto')}</option><option value="none">{t('setup.art.none')}</option>{DEVICE_ART_TYPES.map(a => <option value={a}>{t(`art.${a}` as Key)}</option>)}</select></label>
-          <label className="at-field"><span>{t('setup.mergeInto')}</span><select value={o.mergeInto ?? ''} onChange={e => patch(c => { c.devices[d.key] = { ...(c.devices[d.key] ?? {}), mergeInto: (e.target as HTMLSelectElement).value || undefined }; })}><option value="">{t('setup.noMerge')}</option>{home.devices.filter(x => x.key !== d.key && x.roomId === d.roomId && !config.devices[x.key]?.mergeInto).map(x => <option value={x.key}>{shownName(x, t)} · {t(`kind.${x.kind}` as Key)}</option>)}</select></label>
-          <label className="at-field"><span>{t('setup.order')}</span><DraftInput type="number" inputMode="numeric" step="1" autocomplete="off" value={String(o.order ?? 0)} onCommit={v => patch(c => { c.devices[d.key] = { ...(c.devices[d.key] ?? {}), order: Math.round(Number(v)) || 0 }; })} /></label>
+          <label className="at-field" data-field="merge"><span>{t('setup.mergeInto')}</span><select value={o.mergeInto ?? ''} onChange={e => { const el = e.target as HTMLSelectElement, into = el.value, target = home.devices.find(x => x.key === into); el.value = o.mergeInto ?? ''; /* nothing changes before the answer */ if (!into || !target) return;
+            // the row leaves the list (it is shown inside the other device's card): asked first, and said where it can be taken back
+            const other = shownName(target, t); ask({ text: t('setup.merge.ask', { name, into: other }), yes: t('setup.merge.yes'), run: () => void patch(c => { c.devices[d.key] = { ...(c.devices[d.key] ?? {}), mergeInto: into }; }).then(ok => { if (ok) { setOpen(into); follow(box.current, `[data-device-key="${CSS.escape(into)}"]`, 'merge'); } }) }); }}><option value="">{t('setup.noMerge')}</option>{home.devices.filter(x => x.key !== d.key && x.roomId === d.roomId && !config.devices[x.key]?.mergeInto).map(x => <option value={x.key}>{shownName(x, t)} · {t(`kind.${x.kind}` as Key)}</option>)}</select></label>
+          {parts.map(x => { const pn = nameUnderRoom(shownName(x, t), roomName(rid)); return <div className="hm-setting at-setup-part" data-part-of={d.key} data-part={x.key} key={x.key}><span>{t('setup.merged', { list: pn })}<small className="at-setup-id">{x.primary.id}</small></span><button type="button" className="hm-pill" data-action="unmerge" aria-label={`${t('setup.unmerge')}: ${pn}`} onClick={() => void patch(c => { const next = { ...(c.devices[x.key] ?? {}) }; delete next.mergeInto; c.devices[x.key] = next; })}>{t('setup.unmerge')}</button></div>; })}
+          <label className="at-field" data-field="order"><span>{t('setup.order')}</span><DraftInput type="number" inputMode="numeric" step="1" min="-999" max="999" autocomplete="off" value={String(o.order ?? 0)} onCommit={v => { const n = orderOf(v); if (n === null) return t('setup.err.order'); return patch(c => { c.devices[d.key] = { ...(c.devices[d.key] ?? {}), order: n }; }).then(moved(d.key, 'order')); }} /></label>
           {/* an appliance's photo; a sensor, a relay, a plug keeps its pictogram (owner, 11.11.2026) — a photo set on one before can still be removed */}{(takesPhoto(d) || !!o.photo || !!config.devices[slotOf(d)]?.photo) && <PhotoField label={t('setup.photo')} subject={name} value={o.photo ?? config.devices[slotOf(d)]?.photo ?? null} photos={photos} t={t} ask={ask} cutout onChange={url => save(c => { const slot = slotOf(d); if (slot !== d.key && c.devices[d.key]?.photo) c.devices[d.key] = { ...c.devices[d.key], photo: null }; c.devices[slot] = { ...(c.devices[slot] ?? {}), photo: url }; })} />}
           {(d.metrics.length + d.controls.length) > 1 && <details className="hm-fold"><summary><span>{t('setup.entities')} ({d.controls.length + d.metrics.length})</span><Icon name="next" size={18} /></summary><div className="hm-fold-body">{[...d.controls, ...d.metrics].map(e => { const shown = ENTITY_ID.test(e.name) ? t(`kind.${e.kind ?? d.kind}` as Key) : e.name; return <div className="hm-setting" key={e.id}><span>{shown}<small className="at-setup-id">{e.id}</small></span><button type="button" className="hm-pill" aria-label={`${t('setup.hideEntity')}: ${shown}`} onClick={() => patch(c => { c.entities[e.id] = { ...(c.entities[e.id] ?? {}), hidden: true }; })}>{t('setup.hideEntity')}</button></div>; })}</div></details>}
         </div>}
@@ -192,10 +217,11 @@ function RoomsTab({ registry, home, config, patch, save, ask, t, photos, lock }:
     <label className="at-field"><span>{t('setup.air.actions')}</span><select data-field="air-actions" aria-label={`${t('setup.air.actions')}: ${rn}`} value={actionsValue(a.actions)} onChange={e => { const v = (e.target as HTMLSelectElement).value; setAir(id, { actions: v === 'both' ? [...AIR_ACTIONS] : v === 'none' ? [] : [v as AirActionKind] }); }}>{(['none', 'dehumidify', 'purify', 'both'] as const).map(v => <option value={v}>{t(`setup.air.actions.${v}`)}</option>)}</select></label>
   </>; };
   // eight rows of the same four fields: each field is named with its room («Название: Кухня»), or a screen reader hears «Название» eight times
-  return <div className="hm-rows" inert={lock}>{sensed.size > 0 && <div className="hm-card at-setup-cardhint" data-setting="air-hint"><p>{t('setup.air.hint')}</p></div>}{chargerRow}{rooms.map(r => { const o = config.rooms[r.id] ?? {}, rn = r.name || t('room.none'); const count = home.devices.filter(d => d.enabled && d.roomId === r.id).length; return <div className="hm-row at-setup-row" data-room-id={r.id} key={r.id}>
+  const box = useRef<HTMLDivElement>(null);
+  return <div className="hm-rows" inert={lock} ref={box}>{sensed.size > 0 && <div className="hm-card at-setup-cardhint" data-setting="air-hint"><p>{t('setup.air.hint')}</p></div>}{chargerRow}{rooms.map(r => { const o = config.rooms[r.id] ?? {}, rn = r.name || t('room.none'); const count = home.devices.filter(d => d.enabled && d.roomId === r.id).length; return <div className="hm-row at-setup-row" data-room-id={r.id} key={r.id}>
     <div className="at-setup-main"><Toggle on={!r.hidden} label={`${t('setup.show')}: ${r.name || t('room.none')}`} onToggle={() => patch(c => { c.rooms[r.id] = { ...(c.rooms[r.id] ?? {}), hidden: !r.hidden }; })} /><span className="hm-row-text"><strong>{r.name || t('room.none')}</strong><small>{t('setup.roomDevices', { n: count })}</small>{r.id !== NO_ROOM && <small className="at-setup-id">{r.id}</small>}</span></div>
     <div className="at-setup-form"><label className="at-field"><span>{t('setup.name')}</span><DraftInput type="text" label={`${t('setup.name')}: ${rn}`} value={o.name ?? ''} placeholder={r.name || t('room.none')} maxLength={80} autocomplete="off" onCommit={v => patch(c => { c.rooms[r.id] = { ...(c.rooms[r.id] ?? {}), name: v.trim() || undefined }; })} /></label>
-      <label className="at-field"><span>{t('setup.order')}</span><DraftInput type="number" label={`${t('setup.order')}: ${rn}`} inputMode="numeric" step="1" autocomplete="off" value={String(o.order ?? r.order)} onCommit={v => patch(c => { c.rooms[r.id] = { ...(c.rooms[r.id] ?? {}), order: Math.round(Number(v)) || 0 }; })} /></label>
+      <label className="at-field" data-field="order"><span>{t('setup.order')}</span><DraftInput type="number" label={`${t('setup.order')}: ${rn}`} inputMode="numeric" step="1" min="-999" max="999" autocomplete="off" value={String(o.order ?? r.order)} onCommit={v => { const n = orderOf(v); if (n === null) return t('setup.err.order'); return patch(c => { c.rooms[r.id] = { ...(c.rooms[r.id] ?? {}), order: n }; }).then(ok => { if (ok) follow(box.current, `[data-room-id="${CSS.escape(r.id)}"]`, 'order'); return ok; }); }} /></label>
       {(feeds.length > 0 || o.feed) && <label className="at-field"><span>{t('setup.feed')}</span><select aria-label={`${t('setup.feed')}: ${rn}`} value={o.feed ?? ''} onChange={e => patch(c => { const v = (e.target as HTMLSelectElement).value; c.rooms[r.id] = { ...(c.rooms[r.id] ?? {}), feed: v || undefined }; })}><option value="">{t('setup.feed.none')}</option>{feeds.map(f => <option value={f.key}>{f.name}</option>)}{o.feed && !feeds.some(f => f.key === o.feed) && <option value={o.feed}>{o.feed}</option>}</select></label>}
       {airFields(r.id, rn)}
       <PhotoField label={t('setup.photo')} subject={rn} value={o.photo ?? null} fallback={stockRoomArt(r.name, config.home.theme)} photos={photos} t={t} ask={ask} onChange={url => save(c => { c.rooms[r.id] = { ...(c.rooms[r.id] ?? {}), photo: url }; })} /></div>
@@ -205,6 +231,9 @@ function RoomsTab({ registry, home, config, patch, save, ask, t, photos, lock }:
  * own time. Until the owner writes one, the Energy panel counts by ANRE's figures for Premier Energy, and this page says so and offers them. */
 function EnergyTab({ config, patch, ask, t, lang, haPrice, lock }: { config: HouseConfig; patch: Patch; ask: AskFn; t: T; lang: Lang; haPrice?: number | null; lock?: boolean }) {
   const list = config.energy?.tariffs ?? [], loc = locales[lang], price = (v: number) => numFixed(v, lang, 2);
+  // the field shows a price as money, with two decimals at least («3,60», not «3,6»), and every decimal that was typed («3,217»)
+  const priceText = (v: number) => { const [i, d = ''] = String(v).split('.'); return `${i}${lang === 'en' ? '.' : ','}${d.padEnd(2, '0')}`; };
+  const addHint = useId();
   // a tariff day is a calendar day, not a moment: it is printed as written (no zone can move it), and «today» is the HOUSE's day — a browser
   // in another zone used to allow tomorrow's date, or refuse today's, for some hours around midnight
   const day = (from: string) => { const [y, m, d] = from.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, ''); };
@@ -254,10 +283,11 @@ function EnergyTab({ config, patch, ask, t, lang, haPrice, lock }: { config: Hou
         : <><p className="at-tariff-now" role="status" data-source={ha !== null ? 'ha' : 'anre'}>{ha !== null ? t('setup.tariff.ha', { v: price(ha) }) : t('setup.tariff.none', { list: ANRE_TARIFFS.map(item).join(', ') })}</p><button type="button" className="hm-pill" data-action="use-anre" onClick={useAnre}>{t('setup.tariff.useAnre')}</button></>}
       <div className="hm-rows">{list.map((x, i) => { const id = idOf(x.from); return <div className="hm-row at-setup-row" data-tariff-from={x.from} data-tariff-row={id} key={id}><div className="at-setup-form">
         <label className="at-field" data-field="from"><span>{t('setup.tariff.from')}</span><DraftInput type="date" value={x.from} seen={sig} min="2000-01-01" max={todayKey} required autocomplete="off" onCommit={v => setDay(i, v)} /></label>
-        <label className="at-field" data-field="price"><span>{t('setup.tariff.price')}</span><DraftInput type="text" inputMode="decimal" autocomplete="off" seen={sig} value={String(x.lei).replace('.', lang === 'en' ? '.' : ',')} onCommit={v => setPrice(i, v)} /></label>
+        <label className="at-field" data-field="price"><span>{t('setup.tariff.price')}</span><DraftInput type="text" inputMode="decimal" autocomplete="off" seen={sig} value={priceText(x.lei)} onCommit={v => setPrice(i, v)} /></label>
         <div className="at-field"><span>&nbsp;</span><button type="button" className="hm-pill" data-action="delete-tariff" aria-label={`${t('setup.delete')}: ${item(x)}`} onClick={() => remove(x)}>{t('setup.delete')}</button></div>
       </div></div>; })}</div>
-      <button type="button" className="hm-pill is-primary" data-action="add-tariff" disabled={list.some(x => x.from === todayKey)} onClick={add}>{t('setup.tariff.add')}</button>
+      {/* today has its price already: the button waits, and says why under it */}
+      {(today => <><button type="button" className="hm-pill is-primary" data-action="add-tariff" disabled={today} aria-describedby={today ? addHint : undefined} onClick={add}>{t('setup.tariff.add')}</button>{today && <small className="hm-muted at-tariff-why" id={addHint}>{t('setup.tariff.addToday')}</small>}</>)(list.some(x => x.from === todayKey))}
     </section>
   </div>;
 }
@@ -303,6 +333,10 @@ export async function removePhoto(url: string | null, save: () => Promise<boolea
   if (saved && url && photos) await photos.remove(url).catch(() => undefined);
   return saved;
 }
+/** «Порядок»: a whole number from −999 to 999 (a place in a list, not a figure); anything else is refused with words. */
+export const orderOf = (v: string): number | null => { const s = v.trim().replace(',', '.'); if (!/^[-−]?\d{1,3}$/.test(s)) return null; const n = Number(s.replace('−', '-')); return Number.isInteger(n) ? n || 0 : null; };
+/** A name Home Assistant made from an id with no words in it («living_co2», «sensor.living_co2»): not shown as a name. */
+export const rawName = (n: string) => ENTITY_ID.test(n) || /^[a-z0-9]+(?:_[a-z0-9]+)+$/.test(n.trim());
 // ---- end of the plain logic ----
 
 function ButtonsTab({ config, patch, save, ask, t, registry, lock }: { config: HouseConfig; patch: Patch; save: Save; ask: AskFn; t: T; registry: Registry; lock?: boolean }) {
@@ -365,7 +399,7 @@ function accessChange(was: HouseConfig, will: HouseConfig, t: T): string {
   const a = !!was.access?.enabled, b = !!will.access?.enabled;
   return a && !b ? ' ' + t('access.import.off' as Key) : !a && b ? ' ' + t('access.import.on' as Key) : '';
 }
-function HomeTab({ config, fresh, patch, ask, onImport, t, lock, onReorder }: { /** the tab order is about to change: the open tab is named in the address first, so it stays open */ onReorder?: () => void; config: HouseConfig; /** the settings as they are at the moment of the answer */ fresh: () => HouseConfig; patch: Patch; ask: AskFn; /** saves the whole settings and answers whether the house has them */ onImport: (cfg: HouseConfig) => Promise<boolean>; t: T; lock?: boolean }) {
+function HomeTab({ config, fresh, patch, ask, onImport, t, lock, onReorder }: { /** the tab order is about to change: the open tab is named in the address first, so it stays open */ onReorder?: () => void; config: HouseConfig; /** the settings as they are at the moment of the answer */ fresh: () => HouseConfig; patch: Patch; ask: AskFn; /** saves the whole settings and answers whether the house has them; `done` is what is said once it has («Настройки сброшены») */ onImport: (cfg: HouseConfig, done?: string) => Promise<boolean>; t: T; lock?: boolean }) {
   const [text, setText] = useState(''), [err, setErr] = useState(''), errId = useId();
   // ST-03: the pasted text stays until the house has it — a refused import leaves it, byte for byte, to send again; a success clears only the
   // text that was sent (`version` counts every edit). While it is on its way «Экспорт», «Импорт» and «Сбросить» wait (aria-disabled, the focus
@@ -374,7 +408,7 @@ function HomeTab({ config, fresh, patch, ask, onImport, t, lock, onReorder }: { 
   // the text cleared, «Импорт» has nothing to do (`disabled`): the keyboard that stood on it goes on into the empty JSON field, not to the page
   // (checked after the redraw: the question that asked may only now be closing, and its «back to the opener» lands on a button that is disabled)
   const cleared = () => { setText(''); requestAnimationFrame(() => { const box = json.current; if (!box) return; const a = activeIn(box), doc = box.ownerDocument, lost = !a || a === doc.body ? !doc.activeElement || doc.activeElement === doc.body : false; if (lost || a === importer.current) box.focus({ preventScroll: true }); }); };
-  const send = (cfg: HouseConfig, sent?: number) => { if (busy.current) return; busy.current = true; setSending(true); void onImport(cfg).then(ok => { if (ok && sent !== undefined && version.current === sent) cleared(); }).finally(() => { busy.current = false; setSending(false); }); };
+  const send = (cfg: HouseConfig, sent?: number, done?: string) => { if (busy.current) return; busy.current = true; setSending(true); void onImport(cfg, done).then(ok => { if (ok && sent !== undefined && version.current === sent) cleared(); }).finally(() => { busy.current = false; setSending(false); }); };
   // «Импорт JSON» is checked before anything is saved (a truncated paste used to store the factory configuration over the house's own);
   // a text that is a configuration is shown as «было → станет» and replaces the settings only after a «yes»
   const doImport = () => {
@@ -383,7 +417,7 @@ function HomeTab({ config, fresh, patch, ask, onImport, t, lock, onReorder }: { 
     // a price dated after the house's today is what the tariff editor itself refuses: a pasted text does not bring it in either, and it is counted among the skipped
     const kept = normaliseTariffs(r.config.energy.tariffs, dayKey(houseDate())), future = r.config.energy.tariffs.length - kept.length, next = future ? { ...r.config, energy: { tariffs: kept } } : r.config, dropped = r.warnings.length + future;
     setErr(''); const was = configCounts(config), will = configCounts(next), sent = version.current;
-    ask({ text: `${t('setup.import.ask', { r0: was.rooms, r1: will.rooms, d0: was.devices, d1: will.devices, b0: was.buttons, b1: will.buttons, a0: was.alarms, a1: will.alarms, t0: was.tariffs, t1: will.tariffs, c0: was.cards, c1: will.cards })}${dropped ? ' ' + t('setup.import.dropped', { n: dropped }) : ''}${accessChange(config, next, t)}`, yes: t('setup.import.yes'), run: () => send(next, sent) });
+    ask({ text: `${t('setup.import.ask', { r0: was.rooms, r1: will.rooms, d0: was.devices, d1: will.devices, b0: was.buttons, b1: will.buttons, a0: was.alarms, a1: will.alarms, t0: was.tariffs, t1: will.tariffs, c0: was.cards, c1: will.cards })}${dropped ? ' ' + t('setup.import.dropped', { n: dropped }) : ''}${accessChange(config, next, t)}`, yes: t('setup.import.yes'), danger: will.cards < was.cards /* SET-01: an import that drops catalogue cards is red */, run: () => send(next, sent) });
   };
   const logo = (v: string) => { const url = v.trim(); if (url && !/^(data:image\/(png|jpeg|webp);base64,|\/local\/|https?:\/\/)/.test(url)) return t('setup.err.logo'); patch(c => { c.home.logo = url || null; }); };
   return <div className="at-setup-home" inert={lock}>
@@ -400,7 +434,7 @@ function HomeTab({ config, fresh, patch, ask, onImport, t, lock, onReorder }: { 
         <button type="button" className="hm-icon-btn" aria-label={`${t('setup.tabDown')}: ${t(`setup.${id}` as Key)}`} aria-disabled={i === order.length - 1 || undefined} onClick={() => { if (i === order.length - 1) return; onReorder?.(); patch(c => { const o = setupTabOrder(c.setupTabs), at = o.indexOf(id); if (at >= 0 && at < o.length - 1) { [o[at + 1], o[at]] = [o[at], o[at + 1]]; c.setupTabs = o; } }); }}><Icon name="next" size={18} /></button></div>))(setupTabOrder(config.setupTabs))}
     </details>
     <h3 className="at-setup-h">{t('setup.group.copy')}</h3>
-    <div className="hm-chips"><button type="button" data-action="export" aria-disabled={sending || undefined} onClick={() => { if (busy.current) return; version.current++; setText(exportConfig(config)); setErr(''); }}>{t('setup.export')}</button><button type="button" data-action="import" ref={importer} onClick={doImport} disabled={!text.trim()} aria-disabled={sending || undefined} aria-busy={sending || undefined}>{t('setup.import')}</button><button type="button" data-action="reset" aria-disabled={sending || undefined} onClick={() => { if (!busy.current) ask({ text: `${t('setup.reset.ask')}${fresh().access?.enabled ? ' ' + t('access.reset.kept' as Key) : ''}`, yes: t('setup.reset.yes'), run: () => { const f = fresh(); send(normaliseConfig({ schemaVersion: 1, home: f.home, ...(f.access ? { access: f.access } : {}) }).config); } }); /* the split by building stays: a reset of the look must not open every building to everyone (docs/ACCESS.md) */ }}>{t('setup.reset')}</button></div>
+    <div className="hm-chips"><button type="button" data-action="export" aria-disabled={sending || undefined} onClick={() => { if (busy.current) return; version.current++; setText(exportConfig(config)); setErr(''); }}>{t('setup.export')}</button><button type="button" data-action="import" ref={importer} onClick={doImport} disabled={!text.trim()} aria-disabled={sending || undefined} aria-busy={sending || undefined}>{t('setup.import')}</button><button type="button" className="at-setup-reset" data-action="reset" aria-disabled={sending || undefined} onClick={() => { if (!busy.current) ask({ danger: true, text: `${t('setup.reset.ask')}${fresh().access?.enabled ? ' ' + t('access.reset.kept' as Key) : ''}`, yes: t('setup.reset.yes'), run: () => { const f = fresh(); send(normaliseConfig({ schemaVersion: 1, home: f.home, ...(f.access ? { access: f.access } : {}) }).config, undefined, t('setup.reset.done')); } }); /* the split by building stays: a reset of the look must not open every building to everyone (docs/ACCESS.md) */ }}>{t('setup.reset')}</button></div>
     {err && <p className="hm-badge tone-danger at-setup-err" role="alert" id={errId}>{err}</p>}
     <label className="at-field"><span>{t('setup.json')}</span><textarea ref={json} className="at-json" rows={12} value={text} onInput={e => { version.current++; setText((e.target as HTMLTextAreaElement).value); if (err) setErr(''); }} aria-invalid={err ? true : undefined} aria-describedby={err ? errId : undefined} {...CODE} /></label>
   </div>;
@@ -441,10 +475,11 @@ function ModulesTab({ registry, config, patch, save, t, lock, ask, photos }: { r
   // a module that draws one appliance (the kettle, the feeder, the boiler) offers that appliance's photo: the same `photo` slot of its device as «Устройства» fills
   const photoSlot = (def: typeof MODULES[number], own: Record<string, string | undefined> | undefined, match: ReturnType<typeof MODULES[number]['detect']>) => { const id = def.photoEntity?.({ ...(match?.entities ?? {}), ...(own ?? {}) }); return id ? photoKey(registry, id) : null; };
   // what the store would silently drop (an entity id with a capital or a space) is refused here, with the reason
-  const role = (id: string, key: string, raw: string) => { const v = raw.trim().toLowerCase(); if (v && !ENTITY_ID.test(v)) return t('setup.err.entity'); patch(c => { const ents = { ...(c.modules[id]?.entities ?? {}) }; if (v) ents[key] = v; else delete ents[key]; c.modules[id] = { ...(c.modules[id] ?? {}), entities: ents }; }); };
-  const option = (id: string, key: string, raw: string) => { const v = raw.trim(); if (v && !/^[\w.\-]{1,64}$/.test(v)) return t('setup.err.option'); patch(c => { const opts = { ...(c.modules[id]?.options ?? {}) }; if (v) opts[key] = v; else delete opts[key]; c.modules[id] = { ...(c.modules[id] ?? {}), options: opts }; }); };
+  // a required field may be emptied only while the house finds its entity by itself (the placeholder shows which): then that one is used
+  const role = (id: string, key: string, raw: string, need?: { required?: boolean; found?: string }) => { const v = raw.trim().toLowerCase(); if (v && !ENTITY_ID.test(v)) return t('setup.err.entity'); if (!v && need?.required && !need.found) return t('setup.err.required'); patch(c => { const ents = { ...(c.modules[id]?.entities ?? {}) }; if (v) ents[key] = v; else delete ents[key]; c.modules[id] = { ...(c.modules[id] ?? {}), entities: ents }; }); };
+  const option = (id: string, key: string, raw: string, need?: { required?: boolean; found?: string }) => { const v = raw.trim(); if (v && !/^[\w.\-]{1,64}$/.test(v)) return t('setup.err.option'); if (!v && need?.required && !need.found) return t('setup.err.required'); patch(c => { const opts = { ...(c.modules[id]?.options ?? {}) }; if (v) opts[key] = v; else delete opts[key]; c.modules[id] = { ...(c.modules[id] ?? {}), options: opts }; }); };
   return <div className="hm-rows" inert={lock}>{MODULES.map(def => { const match = def.detect(registry); const o = config.modules[def.id] ?? {}; const enabled = o.enabled !== false, slot = photoSlot(def, o.entities, match), title = t(def.titleKey as Key); return <div className="hm-row at-setup-row" data-module-id={def.id} key={def.id}>
     <div className="at-setup-main"><Toggle on={enabled} label={`${t('setup.show')}: ${t(def.titleKey as Key)}`} onToggle={() => patch(c => { c.modules[def.id] = { ...(c.modules[def.id] ?? {}), enabled: !enabled }; })} /><span className="hm-row-text"><strong>{t(def.titleKey as Key)}</strong><small>{match ? `${t('module.detected')} · ${match.label}` : t('module.notDetected')}</small></span></div>
-    <div className="at-setup-form">{def.roles.map(r => <label className="at-field" key={r.role}><span>{t(r.labelKey as Key)}{r.required ? ' *' : ''}</span><DraftInput type="text" {...CODE} value={o.entities?.[r.role] ?? ''} placeholder={match?.entities[r.role] ?? 'sensor.…'} onCommit={v => role(def.id, r.role, v)} /></label>)}{(def.options ?? []).map(f => <label className="at-field" key={f.key}><span>{t(f.labelKey as Key)}{f.required ? ' *' : ''}</span><DraftInput type="text" {...CODE} value={o.options?.[f.key] ?? ''} placeholder={match?.options?.[f.key] ?? f.placeholder ?? ''} onCommit={v => option(def.id, f.key, v)} /></label>)}{slot && <PhotoField label={t('setup.photo')} subject={title} value={config.devices[slot]?.photo ?? null} photos={photos} t={t} ask={ask} cutout onChange={url => save(c => { c.devices[slot] ={ ...(c.devices[slot] ?? {}), photo: url }; })} />}</div>
+    <div className="at-setup-form">{def.roles.map(r => <label className="at-field" key={r.role}><span>{t(r.labelKey as Key)}{r.required ? ' *' : ''}</span><DraftInput type="text" {...CODE} value={o.entities?.[r.role] ?? ''} placeholder={match?.entities[r.role] ?? 'sensor.…'} onCommit={v => role(def.id, r.role, v, { required: r.required, found: match?.entities[r.role] })} /></label>)}{(def.options ?? []).map(f => <label className="at-field" key={f.key}><span>{t(f.labelKey as Key)}{f.required ? ' *' : ''}</span><DraftInput type="text" {...CODE} value={o.options?.[f.key] ?? ''} placeholder={match?.options?.[f.key] ?? f.placeholder ?? ''} onCommit={v => option(def.id, f.key, v, { required: f.required, found: match?.options?.[f.key] })} /></label>)}{slot && <PhotoField label={t('setup.photo')} subject={title} value={config.devices[slot]?.photo ?? null} photos={photos} t={t} ask={ask} cutout onChange={url => save(c => { c.devices[slot] ={ ...(c.devices[slot] ?? {}), photo: url }; })} />}</div>
   </div>; })}</div>;
 }

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Registry } from '../src/model/registry.ts';
-import { foundHere, candidates, instanceView, profileById, type ProfileInstance } from '../src/model/card-catalog.ts';
+import { foundHere, candidates, instanceView, parameterChoices, profileById, type ProfileInstance } from '../src/model/card-catalog.ts';
 import { family, readDashcam, batteryOf } from '../src/appliances/dashcam.profiles.ts';
 import { translator } from '../src/i18n/index.ts';
 
@@ -73,3 +73,24 @@ test('DM-07/DM-11 of the audit of 02.12.2026: a camera silent for over a day, an
   odd.states[b.network] = { ...odd.states[b.network], state: '-1' }; assert.equal(readDashcam(odd, b).network, null);
   odd.states[b.network] = { ...odd.states[b.network], state: '3' }; assert.equal(readDashcam(odd, b).network, 3);
 });
+
+test('SET-08: a setting of the dashcam offers its own device\'s entities, the rest of the house behind «Показать все»; the chosen one always stays', () => {
+  const b = pick(live), dev = live.entities.find(e => e.entity_id === b.tracker)?.device_id ?? undefined;
+  assert.ok(dev, 'the tracker has its device');
+  for (const id of ['firmware', 'network']) {
+    const role = P.roles.find(r => r.id === id)!, every = candidates(live, role, { areaId: 'avto' });
+    const { shown, rest } = parameterChoices(live, every, role, dev, '', false);
+    assert.ok(every.length > 50, `${id}: the house offers ${every.length}`);
+    assert.ok(shown.length > 0 && shown.length < 10, `${id}: ${shown.length} of its own`);
+    assert.ok(shown.every(c => live.entities.find(e => e.entity_id === c.id)?.device_id === dev), id);
+    assert.equal(rest, every.length - shown.length);
+    const other = every.find(c => !shown.includes(c))!;
+    assert.ok(parameterChoices(live, every, role, dev, other.id, false).shown.some(c => c.id === other.id), 'a chosen entity of another device stays in the list');
+    assert.equal(parameterChoices(live, every, role, dev, '', true).shown.length, every.length, '«Показать все»');
+  }
+  const metric = P.roles.find(r => r.id === 'voltage')!, v = candidates(live, metric, {});
+  assert.equal(parameterChoices(live, v, metric, dev, '', false).shown.length, v.length, 'a reading is not narrowed');
+  const net = P.roles.find(r => r.id === 'network')!, n = candidates(live, net, {});
+  assert.equal(parameterChoices(live, n, net, 'no-such-device', '', false).shown.length, n.length, 'nothing of its own: the whole list, as before');
+});
+

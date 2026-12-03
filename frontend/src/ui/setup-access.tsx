@@ -5,7 +5,7 @@
  * The tab is built for the person setting it up (1.45.0): one line saying whether the split is on, then a table — a person per row, a
  * building per column, a coloured chip of the role in each cell; a chip opens a short list of roles, each with one line of what it allows.
  * Roles, buildings, screens and the policy for new people are folded below: the everyday work never reaches them. */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Registry } from '../model/registry.ts';
 import type { HouseConfig } from '../model/config.ts';
 import { dayKey } from '../model/config.ts';
@@ -13,7 +13,7 @@ import type { Host } from '../runtime/host.ts';
 import type { T, Key } from '../i18n/index.ts';
 import { houseDate } from '../runtime/zone.ts';
 import { normaliseProfiles } from '../model/tile-layout.ts';
-import { ACCESS_SECTIONS, ACCESS_MODULES, ACCESS_MODES, NO_BUILDING, ALL_BUILDINGS, buildingsOf, accessUsers, starterAccess, copyRole, withoutRole, defaultAccess, effectiveMember, putRole, resolveAccess, DEFAULT_ROLES, type AccessConfig, type AccessUser, type AccessRole, type AccessMode, type AccessMember } from '../model/access.ts';
+import { ACCESS_SECTIONS, ACCESS_MODULES, ACCESS_MODES, NO_BUILDING, ALL_BUILDINGS, buildingsOf, accessUsers, starterAccess, copyRole, roleNameTaken, freeRoleName, withoutRole, defaultAccess, effectiveMember, putRole, resolveAccess, DEFAULT_ROLES, type AccessConfig, type AccessUser, type AccessRole, type AccessMode, type AccessMember } from '../model/access.ts';
 import { Icon } from './primitives.tsx';
 
 type Save = (fn: (c: HouseConfig) => void) => Promise<boolean>;
@@ -30,10 +30,10 @@ export function roleLine(role: AccessRole, t: T): string {
 }
 const Switch = ({ on, label, onToggle, held }: { on: boolean; label: string; onToggle: () => void; held?: boolean }) => <button type="button" role="switch" aria-checked={on} aria-label={label} aria-disabled={held || undefined} className={`hm-switch ${on ? 'is-on' : ''}`} onClick={() => { if (!held) onToggle(); }}><span className="hm-switch-knob" /></button>;
 /** A text field that writes on leaving it (the panel redraws on every state of the house: a bound field would lose what is typed). */
-function Field({ value, onCommit, label, type = 'text', maxLength }: { value: string; onCommit: (v: string) => void; label: string; type?: 'text' | 'date'; maxLength?: number }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = () => { if (draft !== null && draft !== value) onCommit(draft); setDraft(null); };
-  return <input type={type as 'text'} aria-label={label} maxLength={maxLength} autocomplete="off" value={draft ?? value} onInput={e => setDraft((e.target as HTMLInputElement).value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape') setDraft(null); }} />;
+function Field({ value, onCommit, label, type = 'text', maxLength }: { value: string; /** an error text: nothing is saved, the stored value comes back and the words stay under the field */ onCommit: (v: string) => string | void; label: string; type?: 'text' | 'date'; maxLength?: number }) {
+  const [draft, setDraft] = useState<string | null>(null), [err, setErr] = useState(''), errId = useId();
+  const commit = () => { const bad = draft !== null && draft !== value ? onCommit(draft) || '' : ''; setErr(bad); setDraft(null); };
+  return <><input type={type as 'text'} aria-label={label} maxLength={maxLength} autocomplete="off" value={draft ?? value} aria-invalid={err ? true : undefined} aria-describedby={err ? errId : undefined} onInput={e => { setDraft((e.target as HTMLInputElement).value); if (err) setErr(''); }} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape') setDraft(null); }} />{err && <small className="at-field-err" role="alert" id={errId}>{err}</small>}</>;
 }
 const shortDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); return m ? `${m[3]}.${m[2]}.${m[1]}` : d; };
 /** The role a person has in one building (`*` — «Все здания»). */
@@ -54,16 +54,26 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
     ws<unknown>({ type: 'config/auth/list' }).then(r => { if (alive) setUsers(accessUsers(r)); }, () => { if (alive) setUsersFailed(true); });
     host?.layouts?.get().then(r => { if (alive) setScreens(Object.entries(normaliseProfiles((r as { profiles?: unknown } | null)?.profiles)).map(([id, p]) => ({ id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))); }, () => { if (alive) setScreens([]); });
     return () => { alive = false; }; }, [host]);
+  // the list opens downward, or upward when below its chip there is not room for it and above there is more (the last rows of the table:
+  // only «Нет доступа» was in sight); then it is brought whole into sight, before its checked line takes the focus
+  useLayoutEffect(() => {
+    const box = menu ? root.current?.querySelector<HTMLElement>('.at-access-menu') : null; if (!box) return;
+    const at = box.parentElement!.getBoundingClientRect(), h = box.offsetHeight, bar = (box.getRootNode() as Document | ShadowRoot).querySelector?.('.hm-tabbar')?.getBoundingClientRect();
+    const floor = Math.min(box.ownerDocument.defaultView?.innerHeight ?? 0, bar && bar.height > 0 ? bar.top : Infinity), below = floor - at.bottom, above = at.top;
+    box.classList.toggle('is-up', below < h + 8 && above > below);
+    box.scrollIntoView({ block: 'nearest' });
+  }, [menu]);
   // an open list closes on a press anywhere else and on Escape; its checked line takes the focus
   useEffect(() => {
     if (!menu) return;
     const el = root.current, box = el?.querySelector<HTMLElement>('.at-access-menu');
-    (box?.querySelector<HTMLElement>('[aria-checked="true"]') ?? box?.querySelector<HTMLElement>('[role=menuitemradio]'))?.focus();
+    (box?.querySelector<HTMLElement>('[aria-checked="true"]') ?? box?.querySelector<HTMLElement>('[role=menuitemradio]'))?.focus({ preventScroll: true });
     const down = (e: Event) => { if (!e.composedPath().some(n => n instanceof HTMLElement && (n.classList.contains('at-access-menu') || n.dataset.opens === 'menu'))) setMenu(null); };
     document.addEventListener('pointerdown', down, true);
     return () => { document.removeEventListener('pointerdown', down, true); };
   }, [menu]);
   const edit = (fn: (a: AccessConfig) => AccessConfig | void) => save(c => { const a = c.access ? c.access : defaultAccess(); const r = fn(a); c.access = r ?? a; });
+  const starterRole = !!access.roles.staff || !Object.keys(access.roles).length;
   const roles = Object.entries(access.roles), rn = (id: string) => roleName(id, access.roles[id], t);
   const floorName = (id: string) => id === ALL_BUILDINGS ? t('access.allBuildings' as Key) : id === NO_BUILDING ? t('access.noBuilding' as Key) : floors.find(f => f.floor_id === id)?.name ?? id;
   const roomsOf = (ids: string[]) => ids.map(id => config.rooms[id]?.name ?? registry.areas.find(a => a.area_id === id)?.name ?? id).join(' · ');
@@ -88,7 +98,8 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
   const turn = () => {
     if (access.enabled) { ask({ text: t('access.disable.ask' as Key), yes: t('access.disable.yes' as Key), run: () => { void edit(a => ({ ...a, enabled: false })); } }); return; }
     if (!users) return;
-    const fresh = people.filter(u => !access.members[u.id]).length;
+    // «Сотрудник» is given on switching on only while the house has that role (or no role at all): a deleted one is not promised
+    const fresh = starterRole ? people.filter(u => !access.members[u.id]).length : 0;
     ask({ text: `${fresh ? t('access.wizard.text' as Key, { n: fresh }) : t('access.wizard.ready' as Key)}${nobody.length ? ' ' + t('access.nobody.after' as Key, { names: nobody.map(who).join(', ') }) : ''}`, yes: t('access.wizard.yes' as Key), run: () => { void edit(a => starterAccess(config.access ? a : undefined, users)); } });
   };
   // Escape closes an open list (and only it: the settings stay) and gives the focus back to its chip
@@ -133,7 +144,7 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
         <div className="at-access-tr at-access-thead" role="row"><span role="columnheader">{t('access.person' as Key)}</span>
           {floors.map(f => <span role="columnheader" className="at-access-th" data-floor={f.floor_id}>{chipHead(f.floor_id, f.name)}</span>)}<span role="columnheader"><span className="at-vh">{t('access.viewAs' as Key)}</span></span></div>
         {people.map(u => { const own = Object.hasOwn(access.members, u.id), m: AccessMember = effectiveMember(access, u.id), expired = !!m.until && today > m.until, open = more === u.id;
-          const sub = [!own && t(!access.enabled ? 'access.byDefault.off' as Key : access.newUsers === 'default' ? 'access.byDefault.on' as Key : 'access.byDefault.none' as Key), u.login && (sameName(u) || u.login.toLowerCase() !== u.name.toLowerCase()) && u.login, m.until && (expired ? t('access.expiredOn' as Key, { date: shortDate(m.until) }) : t('access.untilOn' as Key, { date: shortDate(m.until) })), u.localOnly && t('access.localOnly' as Key), !u.active && t('access.inactive' as Key)].filter(Boolean).join(' · ');
+          const sub = [!own && t(!access.enabled ? (starterRole ? 'access.byDefault.off' as Key : 'access.byDefault.none' as Key) : access.newUsers === 'default' ? 'access.byDefault.on' as Key : 'access.byDefault.none' as Key), u.login && (sameName(u) || u.login.toLowerCase() !== u.name.toLowerCase()) && u.login, m.until && (expired ? t('access.expiredOn' as Key, { date: shortDate(m.until) }) : t('access.untilOn' as Key, { date: shortDate(m.until) })), u.localOnly && t('access.localOnly' as Key), !u.active && t('access.inactive' as Key)].filter(Boolean).join(' · ');
           return <div className={`at-access-person ${own ? '' : 'is-default'} ${expired ? 'is-expired' : ''} ${open ? 'is-more' : ''}`} data-user={u.id} role="rowgroup">
             <div className="at-access-tr" role="row">
               <span role="rowheader" className="at-access-name"><button type="button" className="at-access-name-hit" data-action="person-more" aria-expanded={open} onClick={() => setMore(open ? null : u.id)}><strong>{u.name}</strong>{sub && <small>{sub}</small>}</button></span>
@@ -161,11 +172,11 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
     <div className="at-access-extras">
       <details className="hm-fold at-access-fold" data-access="roles"><summary><span><strong>{t('access.roles.title' as Key)}</strong><small className="hm-muted">{t('access.roles.sub' as Key)}</small></span><Icon name="next" size={18} /></summary><div className="at-access-fold-body at-access-roles">
         {roles.map(([id, r]) => <details className="hm-fold at-access-role" data-role={id}><summary><span className={`at-access-role-head tone-${r.mode}`}><i aria-hidden="true" /><span><strong>{rn(id)}</strong><small className="hm-muted">{roleLine(r, t)}</small></span></span><Icon name="next" size={18} /></summary><div className="at-access-role-body">
-          <label className="at-field"><span>{t('access.role.name' as Key)}</span><Field value={r.name || rn(id)} maxLength={40} label={`${t('access.role.name' as Key)}: ${rn(id)}`} onCommit={v => void edit(a => { a.roles[id] = { ...a.roles[id], name: v.trim() === roleName(id, { name: '' }, t) ? '' : v.trim().slice(0, 40) }; })} /></label>
+          <label className="at-field"><span>{t('access.role.name' as Key)}</span><Field value={r.name || rn(id)} maxLength={40} label={`${t('access.role.name' as Key)}: ${rn(id)}`} onCommit={v => { if (v.trim() && roleNameTaken(access.roles, id, v.slice(0, 40), rn)) return t('access.role.nameTaken' as Key); void edit(a => { a.roles[id] = { ...a.roles[id], name: v.trim() === roleName(id, { name: '' }, t) ? '' : v.trim().slice(0, 40) }; }); }} /></label>
           <label className="at-field"><span>{t('access.role.mode' as Key)}</span><select value={r.mode} onChange={e => { const md = (e.target as HTMLSelectElement).value as AccessMode; void edit(a => { a.roles[id] = { ...a.roles[id], mode: md }; }); }}>{ACCESS_MODES.map(md => <option value={md}>{t(`access.can.${md}` as Key)}</option>)}</select></label>
           <fieldset className="at-access-checks"><legend>{t('access.role.sections' as Key)}</legend>{ACCESS_SECTIONS.map(s => <label className="at-check"><input type="checkbox" checked={r.sections.includes(s)} onChange={() => void edit(a => { const cur = a.roles[id].sections; a.roles[id] = { ...a.roles[id], sections: cur.includes(s) ? cur.filter(x => x !== s) : ACCESS_SECTIONS.filter(x => x === s || cur.includes(x)) }; })} />{t(`section.${s}` as Key)}</label>)}</fieldset>
           <fieldset className="at-access-checks"><legend>{t('access.role.modules' as Key)}</legend>{ACCESS_MODULES.map(md => <label className="at-check"><input type="checkbox" checked={r.modules.includes(md)} onChange={() => void edit(a => { const cur = a.roles[id].modules; a.roles[id] = { ...a.roles[id], modules: cur.includes(md) ? cur.filter(x => x !== md) : ACCESS_MODULES.filter(x => x === md || cur.includes(x)) }; })} />{t(`access.module.${md}` as Key)}</label>)}</fieldset>
-          <div className="hm-chips"><button type="button" className="hm-pill" data-action="role-copy" onClick={() => void edit(a => { const c = copyRole(a.roles, id, t('access.role.copyName' as Key, { name: rn(id) })); return { ...a, roles: c.roles }; })}>{t('access.role.copy' as Key)}</button>
+          <div className="hm-chips"><button type="button" className="hm-pill" data-action="role-copy" onClick={() => void edit(a => { const c = copyRole(a.roles, id, freeRoleName(a.roles, t('access.role.copyName' as Key, { name: rn(id) }), r => roleName(r, a.roles[r], t))); return { ...a, roles: c.roles }; })}>{t('access.role.copy' as Key)}</button>
             {roles.length > 1 && <button type="button" className="hm-pill" data-action="role-delete" onClick={() => ask({ text: t('access.role.deleteAsk' as Key, { name: rn(id) }), yes: t('access.role.delete' as Key), run: () => { void save(c => { c.access = withoutRole(c.access ?? defaultAccess(), id); for (const [k, d] of Object.entries(c.devices)) if (d.roles?.includes(id)) { const left = d.roles.filter(x => x !== id); c.devices[k] = { ...d, roles: left }; } }); } })}>{t('access.role.delete' as Key)}</button>}</div>
         </div></details>)}
       </div></details>

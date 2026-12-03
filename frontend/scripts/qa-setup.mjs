@@ -118,7 +118,7 @@ try {
   await page.evaluate(() => (location.hash = '#setup')); await page.waitForTimeout(400);
   // 8a. «Импорт JSON»: broken, truncated and wrong-shaped text changes nothing and is said as an error, in Russian, in red
   await tabTo('Дом'); const hold = await cfg();
-  const tryImport = async text => { await page.evaluate(v => { const ta = document.querySelector('.at-json'); ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); }, text); await page.evaluate(() => document.querySelector('.at-setup-home [data-action="import"]')?.click()); await page.waitForTimeout(400); return page.evaluate(() => { const e = document.querySelector('.at-setup-home .at-setup-err'); return { err: e?.innerText ?? '', role: e?.getAttribute('role') ?? '', red: e ? getComputedStyle(e).color : '', asked: !!document.querySelector('.at-setup-ask'), note: document.querySelector('.at-note')?.innerText ?? '' }; }); };
+  const tryImport = async text => { await page.evaluate(v => { const ta = document.querySelector('.at-json'); ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); }, text); await page.evaluate(() => document.querySelector('.at-setup-home [data-action="import"]')?.click()); await page.waitForTimeout(400); return page.evaluate(() => { const e = document.querySelector('.at-setup-home .at-setup-err'); return { err: e?.innerText ?? '', role: e?.getAttribute('role') ?? '', red: e ? getComputedStyle(e).color : '', asked: !!document.querySelector('.at-setup-ask'), note: document.querySelector('.hm-toast')?.innerText ?? '' }; }); };
   const full = await page.evaluate(() => localStorage.getItem('atom-home:config'));
   for (const [name, text, want] of [['truncated', full.slice(0, Math.floor(full.length / 2)), /не JSON/], ['broken', '{not json', /не JSON/], ['array', '[1,2,3]', /нет настроек панели/], ['empty-object', '{}', /нет настроек панели/], ['wrong-shape', '{"schemaVersion":1,"home":{"name":"X"},"rooms":[]}', /нет настроек панели/], ['other-json', '{"name":"package","version":"1.0.0"}', /нет настроек панели/]]) {
     const r = await tryImport(text), [cr, cg, cb] = (r.red.match(/\d+/g) ?? []).map(Number);
@@ -167,7 +167,7 @@ try {
   check('typing-a-date-deletes-nothing', (await tariffs()).length === first.length && (await page.evaluate(() => document.querySelectorAll('.at-setup-row[data-tariff-from]').length)) === first.length, { now: await tariffs() });
   await page.keyboard.press('Escape'); await page.evaluate(s => document.querySelector(s)?.blur(), `${row0} input[type=date]`); await page.waitForTimeout(300);
   check('escape-returns-the-stored-date', JSON.stringify(await tariffs()) === JSON.stringify(first));
-  const setField = async (sel, v) => { await page.evaluate(([s, v]) => { const i = document.querySelector(s); i.focus(); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); }, [sel, v]); await page.waitForTimeout(400); return page.evaluate(s => ({ err: document.querySelector(s)?.closest('.at-field')?.querySelector('.at-field-err')?.innerText ?? '', value: document.querySelector(s)?.value ?? null, note: document.querySelector('.at-note')?.innerText ?? '' }), sel); };
+  const setField = async (sel, v) => { await page.evaluate(([s, v]) => { const i = document.querySelector(s); i.focus(); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); }, [sel, v]); await page.waitForTimeout(400); return page.evaluate(s => ({ err: document.querySelector(s)?.closest('.at-field')?.querySelector('.at-field-err')?.innerText ?? '', value: document.querySelector(s)?.value ?? null, note: document.querySelector('.hm-toast')?.innerText ?? '' }), sel); };
   for (const [name, v, want] of [['half-typed', '', /Введите дату полностью/], ['year-0002', '0002-11-09', /Введите дату полностью/], ['future', '2999-01-01', /не позже сегодняшнего/], ['taken', todayKey, /уже есть цена/]]) {
     const r = await setField(`${row0} input[type=date]`, v);
     check(`tariff-date-${name}-refused-row-kept`, JSON.stringify(await tariffs()) === JSON.stringify(first) && want.test(r.err) && r.value === first[0].from, r);
@@ -179,9 +179,9 @@ try {
   await shot('setup-tariff-errors');
   const okPrice = await setField(`${row0} .at-field:nth-child(2) input`, '3,21');
   check('tariff-price-with-comma-saved', (await tariffs())[0].lei === 3.21 && !okPrice.err, { okPrice, now: await tariffs() });
-  // the first keystroke after a save (while «Сохранено» is still shown) is not eaten
-  await page.focus(`${row0} .at-field:nth-child(2) input`); await page.keyboard.press('End'); const hadNote = await page.evaluate(() => !!document.querySelector('.at-note')); await page.keyboard.type('7');
-  check('first-keystroke-after-a-save-is-kept', hadNote && (await page.evaluate(s => document.querySelector(s).value, `${row0} .at-field:nth-child(2) input`)) === '3,217' && !(await $('.at-note')), { hadNote, value: await page.evaluate(s => document.querySelector(s).value, `${row0} .at-field:nth-child(2) input`) });
+  // the first keystroke after a save (while the toast «Сохранено» is still shown) is not eaten
+  await page.focus(`${row0} .at-field:nth-child(2) input`); await page.keyboard.press('End'); const hadNote = await page.evaluate(() => /Сохранено/.test(document.querySelector('.hm-toast')?.textContent ?? '')); await page.keyboard.type('7');
+  check('first-keystroke-after-a-save-is-kept', hadNote && (await page.evaluate(s => document.querySelector(s).value, `${row0} .at-field:nth-child(2) input`)) === '3,217', { hadNote, value: await page.evaluate(s => document.querySelector(s).value, `${row0} .at-field:nth-child(2) input`) });
   await page.keyboard.press('Escape'); await page.evaluate(s => document.querySelector(s).blur(), `${row0} .at-field:nth-child(2) input`); await page.waitForTimeout(200);
   const okDay = await setField(`${row0} input[type=date]`, '2024-02-29');
   check('tariff-date-saved-when-whole', (await tariffs())[0].from === '2024-02-29' && (await tariffs()).length === first.length, { okDay, now: await tariffs() });
