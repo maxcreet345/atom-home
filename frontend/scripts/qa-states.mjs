@@ -34,11 +34,12 @@ try {
     const go = async hash => { await page.evaluate(x => { location.hash = x; }, '#' + hash); await page.waitForTimeout(450); };
     // --- loading: first paint with a throttled network: is there a placeholder and no «0»/«—» values?
     served = fixtures.normal; const cdp = await page.context().newCDPSession(page); await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 400, downloadThroughput: 50 * 1024, uploadThroughput: 20 * 1024 });
-    const t0 = Date.now(); await page.goto(origin); await page.waitForFunction(() => window.ready); const early = await page.evaluate(() => document.getElementById('root').innerText.trim().slice(0, 80));
+    // the page is read while the bundle (over 2 MB) still crawls in at 50 KB/s: what is on screen then is what a slow phone sees; `load` waits for it
+    const t0 = Date.now(); await page.goto(origin, { waitUntil: 'commit' }); await page.waitForFunction(() => !!document.getElementById('root'), null, { timeout: 60000 }); const early = await page.evaluate(() => ({ text: document.getElementById('root').innerText.trim().slice(0, 80), bundle: !!window.ready })); await page.waitForFunction(() => window.ready, null, { timeout: 240000 });
     await page.evaluate(async c => { window.fx = await (await fetch('/fixture.json')).json(); await window.mountPreview(document.getElementById('root'), window.fx, c); }, ownerConfig); await page.waitForSelector('.at-shell'); const loadMs = Date.now() - t0;
     await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     const firstPaint = await page.evaluate(() => ({ dashes: [...document.querySelectorAll('.ah-tile b, .ah-value-num b')].filter(b => b.textContent.trim() === '—').length, zeros: [...document.querySelectorAll('.ah-value-num b')].filter(b => b.textContent.trim() === '0').length, tiles: document.querySelectorAll('.ah-tile').length }));
-    check(`${label}: loading — a skeleton («Подключаемся к дому…») is on screen before the bundle`, /Подключаемся/.test(early), { early });
+    check(`${label}: loading — a skeleton («Подключаемся к дому…») is on screen before the bundle`, /Подключаемся/.test(early.text) && !early.bundle, { early });
     // loadMs is dominated by the 1.3 MB registry fixture at 50 KB/s, so it is recorded, not judged; the skeleton above is the gate
     check(`${label}: loading — panel mounted after the throttled load, tiles on screen`, firstPaint.tiles > 0, { loadMs, ...firstPaint }); await shot('01-loading');
     // --- unavailable
@@ -72,10 +73,13 @@ try {
     const n1 = await page.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws').length); await page.evaluate(() => window.atomPreview.host.setDelay(0));
     check(`${label}: delay — a double tap sends one command while pending`, n1 - n0 <= 1, { sent: n1 - n0 });
     // --- confirmation for risky actions: valve / lock / alarm panel / all lights off / heating from off
-    const risky = Object.keys(base.states).filter(id => /^(valve|lock|alarm_control_panel)\./.test(id)).slice(0, 3); const conf = {};
+    // one of each kind; a valve is asked about when it is OPENED — shutting the water is one tap by the owner's rule, checked below as well
+    const risky = ['valve', 'lock', 'alarm_control_panel'].map(d => Object.keys(base.states).sort().find(id => id.startsWith(d + '.'))).filter(Boolean); const conf = {};
+    const valve = risky.find(id => id.startsWith('valve.'));
+    if (valve) { await page.evaluate(id => window.atomPreview.setStates({ [id]: 'open' }), valve); await go('systems?device=e%3A' + encodeURIComponent(valve)); await page.waitForTimeout(300); const shut = await page.$('.hm-sheet .at-actions .hm-pill'); if (shut) { await shut.click(); await page.waitForTimeout(300); } conf.shutWithoutQuestion = !!shut && !(await page.$('.hm-confirm')); await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.evaluate(id => window.atomPreview.setStates({ [id]: 'closed' }), valve); }
     for (const id of risky) { await go('systems?device=e%3A' + encodeURIComponent(id)); await page.waitForTimeout(300); const btn = await page.$('.hm-sheet .hm-chips .hm-pill, .hm-sheet .at-actions .hm-pill'); if (!btn) { conf[id] = 'no-button'; continue; } await btn.click(); await page.waitForTimeout(300); conf[id] = !!(await page.$('.hm-confirm')); await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
     served = fixtures.lit; await mount(page); await go('lights'); await page.click('.at-lights-bar .hm-pill').catch(() => null); await page.waitForTimeout(300); conf.allLightsOff = !!(await page.$('.hm-confirm')); if (conf.allLightsOff) await shot('05-confirm-all-off'); await page.keyboard.press('Escape'); served = fixtures.normal; await mount(page);
-    check(`${label}: confirmation — valve / lock / alarm / «all lights off» ask first`, Object.values(conf).every(v => v === true || v === 'no-button') && conf.allLightsOff === true, conf);
+    check(`${label}: confirmation — opening a valve / lock / alarm / «all lights off» ask first, shutting the water does not`, Object.values(conf).every(v => v === true || v === 'no-button') && conf.allLightsOff === true && (!valve || conf.shutWithoutQuestion), conf);
     // --- offline → online recovery: the banner and the state after return
     await go('home'); await page.evaluate(() => window.atomPreview.setOnline(false)); await page.waitForTimeout(600); await shot('06-offline');
     const sentBefore = await page.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws').length);
@@ -122,3 +126,5 @@ try {
 } finally { await browser.close(); server.close(); }
 await writeFile(resolve(out, 'report.json'), JSON.stringify(report, null, 2));
 console.log(`${report.checks.filter(c => c.ok).length}/${report.checks.length} checks, ${report.errors.length} page errors`); if (report.errors.length) console.log(report.errors.join('\n'));
+
+if (report.errors.length || report.checks.some(c => !c.ok)) process.exitCode = 1;
