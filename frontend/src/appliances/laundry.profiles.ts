@@ -172,7 +172,8 @@ function readSamsung(reg: Registry, b: Record<string, string>, now: number): Lau
   let endAt: number | null = null, left: number | null = null, overdue = false, progress: number | null = null, total: number | null = null, startAt: number | null = null, delayAt: number | null = null;
   if (phase === 'running' || phase === 'paused') {
     endAt = finish ?? (minutes !== null ? now + minutes * 60_000 : null); left = finish !== null ? Math.max(0, Math.ceil((finish - now) / 60_000)) : minutes;
-    if (late(finish, now)) { left = minutes !== null && minutes > 0 ? minutes : null; overdue = left === null; } // a finish that did not move (a pause) while the minutes still count
+    // a finish long past: a running dryer's report is late («ждёт ответа машины»); a paused one's finish just did not move — its minutes count
+    if (late(finish, now)) { if (phase === 'paused' && minutes !== null && minutes > 0) { left = minutes; endAt = now + minutes * 60_000; } else { overdue = true; left = null; } }
     const p = n(st('progress')?.state); if (p !== null) progress = Math.max(0, Math.min(1, p / 100));
     const since = ms(running?.last_changed); if (running?.state === 'on' && since !== null) startAt = since;
   } else if (phase === 'delay') delayAt = finish;

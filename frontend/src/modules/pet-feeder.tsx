@@ -52,6 +52,8 @@ function read({ registry, entities, host, t, lang }: Props, log: FeederLog | nul
   // the desiccant comes from the cloud: the local property reads 0 % on this firmware while Mi Home shows the true value
   const desiccantDue = !!log?.desiccant && log.desiccant.level <= 5;
   // a plan meal that passed with nothing dispensed, while the plan surely stood then: a warning on the tile too, not only a row in the sheet (AP-04)
+  // the tile starts the plan's clock too (as the sheet does on its first open): a device that never opened the sheet still learns when a meal is missed
+  const stamp = storedPlan(); if (schedule && planOn !== null && (!stamp || stamp.raw !== schedule.raw || stamp.on !== planOn)) try { localStorage.setItem(PLAN_KEY, JSON.stringify({ raw: schedule.raw, on: planOn, at: Date.now() })); } catch { /* private mode */ }
   const planFrom = schedule && planOn !== null ? planSince(storedPlan(), schedule.raw, planOn, today) : null;
   const missed = log && !stale && planOn === true && plan === 'ok' && planFrom !== null ? pastUnfed(meals.map(m => mins(m.time)), eventsOf(log, today).filter(e => e.kind === 'plan').map(e => mins(clock(e.at))), mins(hhmm), planFrom).missed : [];
   const fedSince = (m: number) => eventsOf(log, today).some(e => e.kind !== 'ate' && mins(clock(e.at)) >= m); // fed by hand since: the tile has nothing to warn of

@@ -174,7 +174,9 @@ test('audit 02.12.2026: an end long past is not «почти готово · з�
   assert.equal(lineOf(late, t, 'ru'), 'Стирка · ждёт ответа машины'); assert.equal(tileOf(late, t, 'ru'), 'Ждёт ответа');
   assert.equal(lineOf(wash(NOW - 3_600_000, 'pause'), t, 'ru'), 'Пауза');
   const dl = readLaundry(withStates({ [db.machine]: { state: 'active' }, [db.stage]: { state: 'drying' }, [db.running]: { state: 'on' }, [db.power]: { state: 'on' }, [db.finishAt]: { state: iso(NOW - 10 * 3_600_000) } }), d, t, NOW)!;
-  assert.equal(dl.overdue, false, 'the remaining minutes still count'); assert.equal(dl.left, 270);
+  assert.equal(dl.overdue, true, 'a running dryer whose finish is hours past: its report is late'); assert.equal(dl.left, null);
+  const dp2 = readLaundry(withStates({ [db.machine]: { state: 'pause' }, [db.stage]: { state: 'drying' }, [db.running]: { state: 'off' }, [db.power]: { state: 'on' }, [db.finishAt]: { state: iso(NOW - 10 * 3_600_000) } }), d, t, NOW)!;
+  assert.equal(dp2.phase, 'paused'); assert.equal(dp2.overdue, false); assert.equal(dp2.left, 270); assert.equal(dp2.endAt, NOW + 270 * 60_000, 'never the old finish');
   const dl0 = readLaundry(withStates({ [db.machine]: { state: 'active' }, [db.stage]: { state: 'drying' }, [db.running]: { state: 'on' }, [db.power]: { state: 'on' }, [db.finishAt]: { state: iso(NOW - 10 * 3_600_000) }, [db.left]: { state: '0' } }), d, t, NOW)!;
   assert.equal(dl0.overdue, true); assert.equal(tileOf(dl0, t, 'ru'), 'Ждёт ответа');
   // AP-06 / AP-17: the tile says the time first; the sheet's line under the big minutes is the stage alone
