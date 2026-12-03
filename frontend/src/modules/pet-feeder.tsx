@@ -12,7 +12,7 @@ import type { T } from '../i18n/index.ts';
 import type { Lang } from '../ui/format.ts';
 import type { ModuleEntities, ModuleOptions } from './types.ts';
 import { errorText, num } from '../ui/format.ts';
-import { clock, clockShift, dayKey, eatenOn, eventsOf, hoursOf, journalAge, mealsForFeeder, missedMeals, parseZone, shiftTime, tileLine, weekOf, type FeederLog } from './feeder-log.ts';
+import { clock, clockShift, dayKey, eatenOn, eventsOf, hoursOf, journalAge, mealsForFeeder, parseZone, pastUnfed, planSince, shiftTime, tileLine, weekOf, type FeederLog } from './feeder-log.ts';
 import { askScroll, editFeederSchedule, feedCall, nextMeal, onOff, optionInt, parseFeederSchedule, planState, scheduleCall, SCHEDULE_ATTR, stateKnown, type FeederMeal } from './feeder-protocol.ts';
 type Props = { registry: Registry; entities: ModuleEntities; options: ModuleOptions; host: Host; t: T; lang: Lang };
 type Mood = 'hungry' | 'eating' | 'full' | 'calm' | 'sleep';
@@ -23,6 +23,8 @@ let commandRunning = false;
 let lastFeed = 0, lastFeedSure = true;
 const FEED_LOCK_MS = 60000, ZONE_KEY = 'atom-home-feeder-tz', known = new Map<string, { log: FeederLog; at: number }>(), PLAN_KEY = 'atom-home-feeder-plan';
 const storedZone = () => { try { return parseZone(localStorage.getItem(ZONE_KEY)); } catch { return null; } };
+const storedPlan = () => { try { return JSON.parse(localStorage.getItem(PLAN_KEY) ?? 'null') as { raw?: unknown; on?: unknown; at?: unknown } | null; } catch { return null; } };
+const mins = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3));
 /** The journal lives in Xiaomi's cloud: read on open and every two minutes while visible. A failed read keeps the last good journal; a reopened sheet starts from what is known. */
 function useLog(host: Host, entity?: string) {
   const [state, setState] = useState<{ log: FeederLog | null; answered: boolean; fetchedAt: number }>(() => { const k = entity ? known.get(entity) : undefined; return { log: k?.log ?? null, answered: !!k, fetchedAt: k?.at ?? 0 }; });
@@ -34,7 +36,7 @@ function useLog(host: Host, entity?: string) {
 function read({ registry, entities, host, t, lang }: Props, log: FeederLog | null, fetchedAt: number) {
   const st = (role: string) => { const id = entities[role]; return id ? registry.states[id] : undefined; };
   const feed = st('feed'), available = !!feed && feed.state !== 'unavailable' && host.online;
-  const bowlS = st('bowl'), bowl = bowlS && Number.isFinite(Number(bowlS.state)) ? Number(bowlS.state) : null;
+  const bowlS = st('bowl'), bowl = bowlS && Number.isFinite(Number(bowlS.state)) && Number(bowlS.state) >= 0 ? Number(bowlS.state) : null; // a scale that drifted below zero («-3 г») says nothing
   // unavailable / unknown is not «enough food», not «by hand» and not «normal»: three states everywhere (audit 2026-11-09)
   const stock = st('stock')?.state, stockKnown = stateKnown(stock), low = stock === 'low', planS = st('plan'), planOn: boolean | null = planS ? onOff(planS.state) : false;
   const rawPlan = st('info')?.attributes[SCHEDULE_ATTR], schedule = parseFeederSchedule(rawPlan), plan = planState(rawPlan);
@@ -49,12 +51,16 @@ function read({ registry, entities, host, t, lang }: Props, log: FeederLog | nul
   const outAbnormal = st('outStatus')?.state === 'abnormal', stuck = st('stuck')?.state === 'abnormal', batteryLow = st('battery')?.state === 'on';
   // the desiccant comes from the cloud: the local property reads 0 % on this firmware while Mi Home shows the true value
   const desiccantDue = !!log?.desiccant && log.desiccant.level <= 5;
+  // a plan meal that passed with nothing dispensed, while the plan surely stood then: a warning on the tile too, not only a row in the sheet (AP-04)
+  const planFrom = schedule && planOn !== null ? planSince(storedPlan(), schedule.raw, planOn, today) : null;
+  const missed = log && !stale && planOn === true && plan === 'ok' && planFrom !== null ? pastUnfed(meals.map(m => mins(m.time)), eventsOf(log, today).filter(e => e.kind === 'plan').map(e => mins(clock(e.at))), mins(hhmm), planFrom).missed : [];
+  const missedAt = missed.length ? meals.find(m => mins(m.time) === missed[missed.length - 1])?.time ?? null : null;
   const faults = [!available && host.online && tk(t, 'offline'), stuck && tk(t, 'stuckNow'), outAbnormal && t('module.feeder.outAbnormal')].filter((x): x is string => !!x);
-  const warnings = [low && t('module.feeder.stockLow'), batteryLow && tk(t, 'batteryNow'), desiccantDue && t('module.feeder.desiccantDue')].filter((x): x is string => !!x);
+  const warnings = [missedAt && tk(t, 'missed', { time: missedAt }), low && t('module.feeder.stockLow'), batteryLow && tk(t, 'batteryNow'), desiccantDue && t('module.feeder.desiccantDue')].filter((x): x is string => !!x);
   // an empty bowl between meals is the normal state: the cat is sad only over a fault or when it has really gone long without food
   const lastEver = (log?.events ?? []).filter(e => e.kind === 'ate').reduce((m, e) => Math.max(m, e.at), 0), hungry = !!log && !stale && (bowlS ? bowl === 0 : true) && Date.now() / 1000 - lastEver > 6 * 3600;
   const mood: Mood = faults.length ? 'hungry' : ago >= 0 && ago < 240 ? 'eating' : hour >= 23 || hour < 6 ? 'sleep' : bowl ? 'full' : hungry ? 'hungry' : 'calm';
-  return { st, available, bowl, stock, stockKnown, low, planS, planOn, schedule, plan, meals, shift, hhmm, next, today, eaten, mood, faults, warnings, stale, asOf, asOfShort, catLabel: available ? tk(t, `cat.${mood}`) : tk(t, 'offline') };
+  return { st, available, bowl, stock, stockKnown, low, planS, planOn, schedule, plan, meals, shift, hhmm, next, today, eaten, mood, faults, warnings, stale, asOf, asOfShort, catLabel: available ? tk(t, `cat.${mood}`) : tk(t, 'offline'), zoneKnown: zone !== null, missedAt };
 }
 const FUR = '#ffae3b', FUR_DARK = '#f0921c', CREAM = '#ffe2b5', INK = '#2b2118', PINK = '#ff8f7a';
 /** The head alone, on the sheet's title and inside every pose. */
@@ -109,7 +115,7 @@ const pad2 =(n: number) => String(n).padStart(2, '0');
 export function FeederSheet(props: Props & { room?: string; onClose: () => void; automations?: SheetAutomation[]; wide?: boolean }) {
   const { entities, options, host, t, lang, room, onClose, automations = [], wide } = props;
   const { log, answered, fetchedAt, refresh } = useLog(host, entities.info);
-  const { st, available, bowl, stock, stockKnown, low, planS, planOn, schedule, plan, meals, shift, hhmm, next, today, eaten, mood, faults, warnings, stale: aged, asOf, catLabel } = read(props, log, fetchedAt);
+  const { st, available, bowl, stock, stockKnown, low, planS, planOn, schedule, plan, meals, shift, hhmm, next, today, eaten, mood, faults, warnings, stale: aged, asOf, catLabel, zoneKnown } = read(props, log, fetchedAt);
   const grams = optionInt(options.portionGrams, 10, 1, 200), max = optionInt(options.maxPortions, 15, 1, 50), unit = tk(t, 'g');
   const [view, setView] = useState<View>('main'), [day, setDay] = useState(today), [statDay, setStatDay] = useState(today), [range, setRange] = useState<'day' | 'week'>('day');
   const [feedOpen, setFeedOpen] = useState(false), [dose, setDose] = useState(1), [confirm, setConfirm] = useState<'plan' | 'save' | 'reset' | 'calibrate' | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState<{ text: string; bad: boolean }>({ text: '', bad: false });
@@ -182,13 +188,15 @@ export function FeederSheet(props: Props & { room?: string; onClose: () => void;
     const fedAt = events.filter(e => e.kind === 'plan').map(e => minutes(clock(e.at)));
     const stood = planStamp.current?.at ?? 0, planFrom = stood && dayKey(new Date(stood)) === today ? minutes(clock(Math.floor(stood / 1000))) : -1;
     // a dispense that came late closes its meal (feeder-log.ts missedMeals): never «Не выдано» and «По плану» for one meal
-    const lost = key === today && planOn === true && log && !aged ? new Set(missedMeals(meals.map(m => minutes(m.time)), fedAt, minutes(hhmm)).filter(m => m > planFrom)) : new Set<number>();
-    const missed = meals.filter(m => lost.has(minutes(m.time))).map(m => ({ time: m.time, past: true, next: false, missed: true, text: tk(t, 'notFed', { n: portions(m.portions) }) }));
+    // a meal from before the panel knew this plan is not hidden: «нет записи о выдаче», plainly, not «Не выдано» (feeder-log.ts pastUnfed)
+    const unfed = key === today && planOn === true && log && !aged ? pastUnfed(meals.map(m => minutes(m.time)), fedAt, minutes(hhmm), planFrom) : { missed: [], unsure: [] }, lost = new Set(unfed.missed), unsure = new Set(unfed.unsure);
+    const missed = meals.filter(m => lost.has(minutes(m.time)) || unsure.has(minutes(m.time))).map(m => ({ time: m.time, past: true, next: false, missed: lost.has(minutes(m.time)), text: tk(t, lost.has(minutes(m.time)) ? 'notFed' : 'noRecord', { n: portions(m.portions) }) }));
     const planned = key === today && planOn !== false ? meals.filter(m => m.time > hhmm).map(m => ({ time: m.time, past: false, next: next?.time === m.time, missed: false, text: `${portions(m.portions)} · ${approx(m.portions)}` })) : [];
     const rows = [...done, ...missed, ...planned].sort((a, b) => a.time.localeCompare(b.time)), shown = limit ? rows.filter((r, i) => r.missed || i >= rows.length - limit) : rows;
     return shown.length ? <ol className="at-fd-line">{shown.map(r => <li className={`${r.past ? 'is-past' : ''} ${r.next ? 'is-next' : ''} ${r.missed ? 'is-missed' : ''}`}><i /><b>{r.time}</b><span>{r.text}</span>{r.next && <em>{t('module.feeder.next')}</em>}</li>)}</ol> : <p className="at-fd-empty">{tk(t, 'noJournal')}</p>;
   };
-  const alerts = (faults.length > 0 || warnings.length > 0) && <div className="at-fd-alerts" role="status">{faults.map(w => <p className="is-fault"><Icon name="warning" size={18} />{w}</p>)}{warnings.map(w => <p className="is-warn"><Icon name="warning" size={18} />{w}</p>)}</div>;
+  // no connection to the house: said once, so a pale «Покормить» and an old «Следующее» are explained (AP-08)
+  const alerts = (!host.online || faults.length > 0 || warnings.length > 0) && <div className="at-fd-alerts" role="status">{!host.online && <p className="is-warn"><Icon name="warning" size={18} />{t('ui.offline')}</p>}{faults.map(w => <p className="is-fault"><Icon name="warning" size={18} />{w}</p>)}{warnings.map(w => <p className="is-warn"><Icon name="warning" size={18} />{w}</p>)}</div>;
   if (view === 'journal') { const days = weekOf(log); return <div ref={bodyRef} className="hm-sheet-body ah-sheet at-feeder-sheet" data-view={view} data-kind="feeder">{head(tk(t, 'journal'))}
     <div className="at-fd-days" role="tablist">{days.map(d => <button type="button" role="tab" aria-selected={d.key === day} className={`${d.key === day ? 'is-active' : ''} ${d.grams ? '' : 'is-empty'}`} onClick={() => setDay(d.key)}><small>{d.date.toLocaleDateString(lang, { weekday: 'short' })}</small><b>{d.date.getDate()}</b></button>)}</div>
     <div className="ah-group"><small className="ah-group-title">{day === today ? tk(t, 'today') : new Date(day + 'T12:00').toLocaleDateString(lang, { day: 'numeric', month: 'long' })}{log ? ` · ${num(eatenOn(log, day), lang, 0)} ${unit}` : ''}</small>{timeline(day)}</div>{aged && <p className="at-fd-tz">{asOf}</p>}</div>; }
@@ -239,7 +247,7 @@ export function FeederSheet(props: Props & { room?: string; onClose: () => void;
       {notice}{feedLocked && !note && <p className="at-feeder-note" role="status">{lastFeedSure ? tk(t, 'fedAt', { time: clock(Math.floor(lastFeed / 1000)) }) : tk(t, 'unknownResult')}</p>}
     </div>
     <div className="at-feeder-col">
-      <div className="at-fd-card"><button type="button" className="at-fd-card-head" onClick={() => go('journal')}><strong>{tk(t, 'journalToday')}</strong><Icon name="next" size={18} /></button>{timeline(today, 6)}{aged && eaten === null && <p className="at-fd-tz">{asOf}</p>}</div>
+      <div className="at-fd-card"><button type="button" className="at-fd-card-head" onClick={() => go('journal')}><strong>{tk(t, 'journalToday')}</strong><Icon name="next" size={18} /></button>{timeline(today, 6)}{aged && eaten === null && <p className="at-fd-tz">{asOf}</p>}{!zoneKnown && <p className="at-fd-tz">{tk(t, 'feederTime')}</p> /* the plan's hours as the feeder's clock has them: it may be off by an hour (AP-03) */}</div>
       <div className="ah-rows">
         {link('clock', tk(t, 'auto'), planOn === false ? t('module.feeder.planOff') : plan === 'unparsed' ? tk(t, 'planUnparsed') : plan === 'missing' || planOn === null ? t('state.unknown') : tk(t, 'autoSum', { m: meals.length }), 'plan')}
         {link('bars', tk(t, 'statsTitle'), cloud(log && `${num(weekTotal, lang, 0)} ${unit} · ${tk(t, 'gWeek')}`), 'stats')}
@@ -254,13 +262,13 @@ export const petFeeder: ModuleDef = {
   ...petFeederSpec, sheetKey: 'feeder', // no product photo: the owner keeps the drawn cat (11.11.2026), on the tile, in the sheet's head and its hero
   claims: entities => [...Object.entries(entities).filter(([k]) => k !== 'device' && k !== 'rest').map(([, v]) => v), ...(entities.rest ?? '').split(',')].filter((x): x is string => !!x),
   Card(props) {
-    const { t, lang, onOpen, host, entities } = props, { log, answered, fetchedAt } = useLog(host, entities.info), { available, bowl, eaten, planOn, plan, meals, next, faults, warnings, mood, stale, asOfShort } = read(props, log, fetchedAt), size = useSlotSize()?.size;
+    const { t, lang, onOpen, host, entities } = props, { log, answered, fetchedAt } = useLog(host, entities.info), { available, bowl, eaten, planOn, plan, meals, next, faults, warnings, mood, stale, asOfShort, zoneKnown, missedAt } = read(props, log, fetchedAt), size = useSlotSize()?.size;
     // the number is what was eaten today; without the journal it is the bowl's weight, and then the line under the name says so
     const value = eaten ?? (answered ? bowl : null), ofBowl = eaten === null && value !== null;
     // (the bowl's weight is read now, from the feeder: it is «в миске», never «данные 09.11» — that is the journal's date, and the journal is not shown)
-    const alert = faults[0] ?? warnings[0], line = tileLine(!!alert, ofBowl, stale), sub = line === 'alert' ? alert! : line === 'bowl' ? t('module.feeder.bowl') : line === 'asOf' ? asOfShort : planOn === null ? t('state.unknown') : planOn && next ? tk(t, 'feedAt', { time: next.time }) : planOn ? t('module.feeder.planOn') : t('module.feeder.planOff');
+    const alert = faults[0] ?? (missedAt ? tk(t, 'missedTile', { time: missedAt }) /* the tile holds about twelve characters */ : warnings[0]), line = tileLine(!!alert, ofBowl, stale), sub = line === 'alert' ? alert! : line === 'bowl' ? t('module.feeder.bowl') : line === 'asOf' ? asOfShort : planOn === null ? t('state.unknown') : planOn && next && zoneKnown /* an hour by the feeder's own clock is not said as the house's (AP-03) */ ? tk(t, 'feedAt', { time: next.time }) : planOn ? t('module.feeder.planOn') : t('module.feeder.planOff');
     return <div className={`ah-tile ah-value hm-card at-fd-tile ${faults.length ? 'is-fault' : warnings.length ? 'is-warning' : ''} ${available ? '' : 'is-off'}`} data-module-card="pet_feeder"><button type="button" className="ah-tile-hit" onClick={onOpen} disabled={!onOpen}><span className="at-fd-tile-cat"><CatArt mood={mood} grams={bowl} /></span><span className="ah-value-num"><b>{value === null ? '—' : num(value, lang, 0)}</b>{value !== null && <i>{tk(t, 'g')}</i>}</span><span className="ah-tile-text"><strong>{t('module.pet_feeder')}</strong><small>{sub}</small></span>
       {/* a big card (2×2 and more, «Расставить») also shows the day's plan: its hours, the next one marked — as the sheet's plan does, only a plan that is on and read */}
-      {(size === 'l' || size === 'xl') && available && planOn === true && plan === 'ok' && meals.length > 0 && <span className="at-fd-tile-plan" aria-hidden="true">{meals.map(m => <i className={next?.time === m.time ? 'is-next' : ''}>{m.time}</i>)}</span>}</button></div>;
+      {(size === 'l' || size === 'xl') && available && zoneKnown && planOn === true && plan === 'ok' && meals.length > 0 && <span className="at-fd-tile-plan" aria-hidden="true">{meals.map(m => <i className={next?.time === m.time ? 'is-next' : ''}>{m.time}</i>)}</span>}</button></div>;
   },
 };
