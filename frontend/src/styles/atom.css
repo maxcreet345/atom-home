@@ -459,7 +459,7 @@
 .hm-shell .hm-sidebar nav button{padding-inline:0}.hm-shell .hm-sidebar nav button span{letter-spacing:-.15px}
 .hm-shell.is-short .hm-sidebar{gap:6px;padding-top:8px;padding-bottom:max(8px,var(--ah-safe-b))}
 .hm-shell.is-short .hm-sidebar nav{gap:2px}
-.hm-shell.is-short .hm-sidebar nav button{min-height:clamp(44px,calc((var(--hm-height) - 150px)/7),60px);padding-block:3px;gap:2px} /* seven places since 1.27.0 */
+.hm-shell.is-short .hm-sidebar nav button{min-height:clamp(44px,calc((var(--hm-height) - 150px)/var(--hm-nav-n,7)),60px);padding-block:3px;gap:2px} /* seven places since 1.27.0 */
 .hm-shell:where(:not(.ph-461)) .hm-clock small{display:none}
 .hm-shell:where(:not(.ph-461)) .hm-sidebar nav button svg{width:22px;height:22px}
 .hm-shell:where(:not(.ph-461)) .hm-conn{min-height:28px}
