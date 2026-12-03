@@ -257,3 +257,4 @@ try {
   }
 } finally { await browser.close(); server.close(); }
 const report = { pass: checks.every(c => c.p) && !errors.length, checks, errors }; await writeFile(resolve(out, 'report.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 1));
+process.exitCode = report.pass ? 0 : 1;
