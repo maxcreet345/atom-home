@@ -180,6 +180,10 @@ export async function loadReport(host: Host, x: LoadInput): Promise<EnergyReport
   const stats = host.statistics.bind(host), tz = x.tz ?? undefined, { start, end } = range(x.period, x.offset, x.now, tz), until = Math.min(x.now, end), e = edges(x.period, start, end, tz), chs = x.channels, colors = feedColors(chs);
   const feeds = chs.map((c, i) => ({ key: c.key, name: c.name, short: c.short, color: colors[i], charger: c.charger, ...(c.charger && x.chargerOf && x.chargerOf !== c.key && chs.some(o => o.key === x.chargerOf) ? { partOf: x.chargerOf } : {}) }));
   const zero = (): Split => Object.fromEntries(chs.map(c => [c.key, 0]));
+  // the price of a kWh (owner, 09.11.2026): the panel's own history first, then HA's Energy settings (one price), then ANRE's figures for Premier
+  // Energy until the owner writes his own. Every statistics row is billed at the price of its own start (a bar's `lei`); `tariff.lei` is the
+  // period's average price for the shares that have no bars of their own (devices, rooms, the daily average)
+  const own = Array.isArray(x.tariff) && x.tariff.length > 0, rates: Rate[] = own ? x.tariff as Rate[] : typeof x.tariff === 'number' ? [{ from: 0, lei: x.tariff }] : ratesOf(ANRE_TARIFFS, tz); // from the HOUSE's midnight of ANRE's day, like the owner's own (a browser in Tokyo wrote «с 1 апреля»)
   const stat = (id: string, a: number, b: number): Promise<number | null> => b <= a ? Promise.resolve(0) : host.statistic ? host.statistic(id, a, b, ['change']).then(r => typeof r.change === 'number' ? r.change : null, () => null) : Promise.resolve(null);
   const energyIds = chs.map(c => c.energy), powerIds = chs.map(c => c.power.id), prev = range(x.period, x.offset - 1, x.now, tz), running = until < end;
   // statistic_during_period ends with the 5-minute slots that start before its end (recorder/statistics.py: `start_ts < end_time_ts`). Today's
@@ -209,13 +213,13 @@ export async function loadReport(host: Host, x: LoadInput): Promise<EnergyReport
     x.offset === 0 && host.energyMonth && !ownMonth ? host.energyMonth(energyIds).catch(() => null) : Promise.resolve(null),
     stats(energyIds, lead, start, STAT_PERIOD[x.period], ['change']).catch(() => null),
   ]);
-  const buckets: Bucket[] = e.map(at => ({ at, future: at > x.now, v: zero() })), hit = new Set<number>();
-  for (const c of chs) for (const r of main[c.energy] ?? []) { const i = indexOf(e, Math.max(r.start, start)); hit.add(i); buckets[i].v[c.key] += r.change ?? 0; }
+  const buckets: Bucket[] = e.map(at => ({ at, future: at > x.now, v: zero(), lei: zero() })), hit = new Set<number>();
+  for (const c of chs) for (const r of main[c.energy] ?? []) { const i = indexOf(e, Math.max(r.start, start)); hit.add(i); buckets[i].v[c.key] += r.change ?? 0; buckets[i].lei![c.key] += (r.change ?? 0) * priceAt(rates, Math.max(r.start, start)); }
   // the running hour: what statistic_during_period counted beyond the finished rows goes to the bar its last counted minute is in (upTo), not
   // to the bar of now: at 13:00:05 HA has not written the 12:00 row yet and the tail is 12:00–12:55, which in the 13:00 bar left 12:00 «no
   // data» and 13:00 «carried» on a normal day; the week at 00:00:05 put Monday's last hour into Tuesday the same way
   const tailOk = !!whole && whole.every(w => typeof w === 'number'), lastRowEnd = Math.min(until, Math.max(start, ...chs.flatMap(c => (main[c.energy] ?? []).map(r => r.end))));
-  if (whole) chs.forEach((c, i) => { const w = whole[i], rows = changeOf(main[c.energy]); if (typeof w === 'number' && w > rows) { const k = indexOf(e, Math.max(start, upTo - 1)); hit.add(k); buckets[k].v[c.key] += w - rows; } });
+  if (whole) chs.forEach((c, i) => { const w = whole[i], rows = changeOf(main[c.energy]); if (typeof w === 'number' && w > rows) { const k = indexOf(e, Math.max(start, upTo - 1)); hit.add(k); buckets[k].v[c.key] += w - rows; buckets[k].lei![c.key] += (w - rows) * priceAt(rates, Math.max(start, upTo - 1)); } });
   const firsts = chs.flatMap(c => (main[c.energy] ?? []).filter(r => (r.change ?? 0) !== 0 || r.start >= start).map(r => Math.max(r.start, start)));
   // a month's row (the year) starts on the 1st whatever day the statistics began: never before their first moment. When they already ran at the
   // period's start, its first row is not where they begin: a silence from 22:00 yesterday to 07:00 is seven silent bars and a carried 07:00, not
@@ -284,11 +288,7 @@ export async function loadReport(host: Host, x: LoadInput): Promise<EnergyReport
   if (typeof monthNow === 'number') { const m = range('month', 0, x.now, tz); month = { start: m.start, end: m.end, kwh: monthNow, ...(typeof x.first === 'number' && x.first > m.start ? { from: Math.min(x.first, m.end) } : {}) }; }
   // the spare SPM channel (live check 08.11.2026: «Канал 4», nothing on it) is left out while it counts nothing and no room hangs on it; a charger stays
   const counted = (k: string) => buckets.reduce((a, b) => a + (b.v[k] ?? 0), 0), shownFeeds = feeds.filter(f => f.charger || counted(f.key) >= 0.005 || x.meters.some(m => m.feed === f.key));
-  // the price of a kWh (owner, 09.11.2026): the panel's own history first, then HA's Energy settings (one price), then ANRE's figures for Premier
-  // Energy until the owner writes his own. Each bar is billed at the price of its own start; `lei` is the period's average price for the shares
-  // that have no bars of their own (devices, rooms, the daily average)
-  const own = Array.isArray(x.tariff) && x.tariff.length > 0, rates: Rate[] = own ? x.tariff as Rate[] : typeof x.tariff === 'number' ? [{ from: 0, lei: x.tariff }] : ratesOf(ANRE_TARIFFS, tz); // from the HOUSE's midnight of ANRE's day, like the owner's own (a browser in Tokyo wrote «с 1 апреля»)
-  const usedKwh = buckets.reduce((a, b) => a + sum(b.v), 0), spent = buckets.reduce((a, b) => a + priceAt(rates, b.at) * sum(b.v), 0);
+  const usedKwh = buckets.reduce((a, b) => a + sum(b.v), 0), spent = buckets.reduce((a, b) => a + sum(b.lei!), 0);
   const tariff: EnergyReport['tariff'] = { rates, lei: usedKwh > 0.005 ? Math.round(spent / usedKwh * 1e6) / 1e6 : priceAt(rates, x.now), assumed: !own && typeof x.tariff !== 'number', source: own ? 'panel' : typeof x.tariff === 'number' ? 'ha' : 'anre' };
   return { period: x.period, offset: x.offset, start, end, now: x.now, feeds: shownFeeds, network: network.filter(n => shownFeeds.some(f => f.key === n.feed)), tariff, power: null, buckets, curve, previous, devices, grouped: x.grouped, sessions, month, dataFrom, silentSince, upTo, ...(tz ? { tz } : {}) };
 }

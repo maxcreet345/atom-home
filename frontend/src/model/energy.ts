@@ -6,7 +6,21 @@ import type { ActiveModule } from '../modules/index.ts';
  * and does not belong to the device the boiler module watches. */
 export function boilerDeviceIds(modules: ActiveModule[], registry: Registry): Set<string> {
   const ids = modules.filter(m => m.def.id === 'boiler_ebus').flatMap(m => Object.values(m.entities)).filter((x): x is string => typeof x === 'string');
-  return new Set(ids.map(id => registry.entities.find(e => e.entity_id === id)?.device_id).filter((x): x is string => !!x));
+  const out = new Set(ids.map(id => registry.entities.find(e => e.entity_id === id)?.device_id).filter((x): x is string => !!x));
+  for (const d of hydronicDevices(registry)) out.add(d);
+  return out;
+}
+/** A water boiler's own HA device without the module (its detection did not match the house's names): a device that reports a flow temperature
+ * in °C and a water pressure in bar is a heating boiler, and its `power` readings in kW are the burner's heat (part load), not electricity. */
+export function hydronicDevices(registry: Registry): Set<string> {
+  const flow = new Set<string>(), pressure = new Set<string>();
+  for (const e of registry.entities) {
+    if (!e.device_id || e.disabled_by || !e.entity_id.startsWith('sensor.')) continue;
+    const a = registry.states[e.entity_id]?.attributes ?? {}, unit = String(a.unit_of_measurement ?? '').toLowerCase();
+    if (/_flow_temp(erature)?$/.test(e.entity_id) && (unit === '°c' || a.device_class === 'temperature')) flow.add(e.device_id);
+    if (/_pressure$/.test(e.entity_id) && unit === 'bar') pressure.add(e.device_id);
+  }
+  return new Set([...flow].filter(d => pressure.has(d)));
 }
 /** The owner's rule (04.11.2026): «Энергия сейчас» on the home face is the sum of the Sonoff SPM channels — the house feed — never the plugs
  * on top of it (they are already inside the feed). Without an SPM in the home the electric readings are summed as before. */

@@ -616,3 +616,31 @@ test('audit: the day the clocks change: the axis says the hours where the clock 
   assert.equal(names(mar).filter(x => x.twice).length, 0); assert.equal(names(nov).filter(x => x.twice).length, 0);
   assert.deepEqual(hourEnd(Date.UTC(2026, 9, 25, 0), 'Europe/Chisinau'), { h: 4, mi: 0, twice: true }); assert.equal(zone('Europe/Chisinau').parts(Date.UTC(2026, 9, 25, 0)).h, 3);
 });
+
+// CL-06 (audit 02.12.2026): the boiler's part-load kW counted as electricity when the boiler module did not detect the house's names
+test('a hydronic boiler is recognised by its own device without the module: its kW is not electricity', async () => {
+  const { boilerDeviceIds, hydronicDevices } = await import('../src/model/energy.ts');
+  const st = (unit: string, dc?: string) => ({ state: '1', attributes: { unit_of_measurement: unit, ...(dc ? { device_class: dc } : {}) }, last_changed: '', last_updated: '' });
+  const reg = { areas: [], devices: [], entities: [
+    { entity_id: 'sensor.k_boiler_flow_temp', device_id: 'B' }, { entity_id: 'sensor.k_boiler_pressure', device_id: 'B' }, { entity_id: 'sensor.k_boiler_partload_kw', device_id: 'B' }, { entity_id: 'switch.k_boiler_dhw_enable', device_id: 'B' },
+    { entity_id: 'sensor.k_plug_power', device_id: 'P' }, { entity_id: 'sensor.k_plug_pressure', device_id: 'P' },
+    { entity_id: 'sensor.heatpump_flow_temp', device_id: 'H' },
+  ], states: { 'sensor.k_boiler_flow_temp': st('°C', 'temperature'), 'sensor.k_boiler_pressure': st('bar', 'pressure'), 'sensor.k_boiler_partload_kw': st('kW', 'power'), 'sensor.k_plug_power': st('W', 'power'), 'sensor.k_plug_pressure': st('hPa', 'pressure'), 'sensor.heatpump_flow_temp': st('°C', 'temperature') } } as never;
+  assert.deepEqual([...hydronicDevices(reg)], ['B']);
+  assert.deepEqual([...boilerDeviceIds([], reg)], ['B']);
+});
+
+// EC-02 (audit 02.12.2026): half a year's bar is a week; a tariff change inside that week billed the whole week at the old price
+test('a week of the half-year cut by a tariff change is billed by its days, and the bars add up to the total', async () => {
+  const { cost, barCost, sum } = await import('../src/model/energy-report.ts');
+  const now = new Date(2026, 11, 3, 12).getTime(), chs = channels([SPM], new Set()), D = 86400000;
+  const mon = new Date(2026, 10, 30).getTime(), day = (d: number, change: number): StatRow => ({ start: mon + d * D, end: mon + (d + 1) * D, change });
+  const rows = { 'sensor.entrance_spm_apt9_energy_today@day': [day(0, 10), day(1, 20), day(2, 30)] }; // Monday 30.11 at 3 lei, 1 and 2 December at 4 lei
+  const tariff = [{ from: new Date(2026, 0, 1).getTime(), lei: 3 }, { from: new Date(2026, 11, 1).getTime(), lei: 4 }];
+  const r = await loadReport(fakeHost(rows, { statistic: () => null }), { channels: chs, meters: [], period: 'half', offset: 0, now, tariff, grouped: false });
+  assert.ok(Math.abs(cost(r) - (10 * 3 + 50 * 4)) < 1e-9, `the week is 10 kWh at 3 and 50 at 4: ${cost(r)}`);
+  const week = r.buckets.find(b => b.at <= mon + D && sum(b.v) > 0)!;
+  assert.ok(Math.abs(barCost(r, week) - 230) < 1e-9, 'the bar\'s readout says the same lei');
+  assert.ok(Math.abs(r.buckets.reduce((a, b) => a + barCost(r, b), 0) - cost(r)) < 1e-9);
+  assert.ok(Math.abs(r.tariff.lei - 230 / 60) < 1e-6, 'the average price over the period follows the days');
+});
