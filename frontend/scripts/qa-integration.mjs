@@ -14,12 +14,14 @@ const root = resolve(import.meta.dirname, '..'), out = resolve(process.argv[2] ?
 // a port nobody holds (the standing previews, other agents' servers and this script's own two never collide), and a start that cannot hang
 const kids = [];
 process.on('exit', () => { for (const k of kids) try { k.kill(); } catch { /* gone */ } });
-const serve = async script => { const port = await freePort(), s = spawn(process.execPath, [resolve(root, 'scripts', script), String(port)], { stdio: 'pipe' }); kids.push(s); let said = ''; s.stderr.on('data', d => { said += d; });
+const serve = async (script, env = {}) => { const port = await freePort(), s = spawn(process.execPath, [resolve(root, 'scripts', script), String(port)], { stdio: 'pipe', env: { ...process.env, ...env } }); kids.push(s); let said = ''; s.stderr.on('data', d => { said += d; });
   await new Promise((res, rej) => { s.stdout.once('data', res); s.once('exit', c => rej(new Error(`${script} stopped (${c}): ${said.slice(0, 300)}`))); setTimeout(() => rej(new Error(`${script} did not start in 40 s: ${said.slice(0, 300)}`)), 40000).unref(); });
   return { s, origin: `http://127.0.0.1:${port}` }; };
 // nothing here may wait for ever: a stall of three minutes ends the run as a failure
 let beat = Date.now(); setInterval(() => { if (Date.now() - beat > 180000) { console.log('✘ the script stalled for three minutes and was stopped'); process.exit(1); } }, 5000).unref();
-const house = await serve('preview-server.mjs'), cards = await serve('card-preview.mjs');
+// the whole house: the 21.11 snapshot has no thermostat tiles (its heating card stands instead) and no owner's buttons — the server lays a house
+// without the heating helpers (a head without a reading, one off above its minimum) and two owner's buttons, the last one sending at once, over it
+const house = await serve('preview-server.mjs', { PREVIEW_OVERLAYS: 'thermostats,buttons' }), cards = await serve('card-preview.mjs');
 const browser = await chromium.launch(), report = { checks: [], errors: [] };
 const check = (name, ok, extra) => { beat = Date.now(); report.checks.push({ name, ok: !!ok, extra }); console.log(`${ok ? '✔' : '✘'} ${name}${extra === undefined || ok ? '' : ' — ' + JSON.stringify(extra).slice(0, 700)}`); };
 const open = async ({ w = 1070, h = 764, url, tz = 'Europe/Chisinau', touch = w < 1100, init, mobile = false }) => {
@@ -64,13 +66,15 @@ try {
 
   // ---- 3. a scene says «Готово» when the house accepted, and nothing of the kind when it refused
   { const { ctx, page } = await open({ url: H('#home') });
+    const ownLine = await page.evaluate(() => [...document.querySelectorAll('.ah-scene')].at(-1)?.querySelector('small')?.textContent ?? null);
     const free = await page.evaluate(() => { window.atomPreview.setAccept(true); const hits = [...document.querySelectorAll('.ah-scene .hm-scene-hit')]; if (!hits.length) return null; hits[hits.length - 1].click(); return new Promise(r => setTimeout(() => r(!document.querySelector('.hm-confirm')), 250)); });
     if (free === null) check('the snapshot has scene tiles (the «Готово» sequence cannot be checked without them)', false);
     else { if (!free) await page.evaluate(() => [...document.querySelectorAll('.hm-confirm button')].at(-1).click());
       await page.waitForFunction(() => !document.querySelector('.ah-scene.is-pending'), null, { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(150);
       const done = await page.evaluate(() => { const s = [...document.querySelectorAll('.ah-scene')].at(-1); return { cls: s.className, text: s.querySelector('small')?.textContent }; });
+      // the tile's own line: what the button does («Свет», «10 ламп»), not the word «Сценарий» (critique 19.11)
       check('after the house accepted, the scene tile says «Готово»', /is-done/.test(done.cls) && done.text === 'Готово', done);
-      await page.waitForTimeout(2300); check('…for two seconds, then it is «Сценарий» again', await page.evaluate(() => [...document.querySelectorAll('.ah-scene')].at(-1).querySelector('small')?.textContent === 'Сценарий'));
+      await page.waitForTimeout(2300); const back = await page.evaluate(() => [...document.querySelectorAll('.ah-scene')].at(-1).querySelector('small')?.textContent); check('…for two seconds, then its own line again', back === ownLine && back !== 'Готово', { back, ownLine });
       await page.evaluate(() => { window.atomPreview.setAccept(false); [...document.querySelectorAll('.ah-scene .hm-scene-hit')].at(-1).click(); }); await page.waitForTimeout(250);
       await page.evaluate(() => [...document.querySelectorAll('.hm-confirm button')].at(-1)?.click()); await page.waitForTimeout(700);
       const refused = await page.evaluate(() => ({ text: [...document.querySelectorAll('.ah-scene')].at(-1).querySelector('small')?.textContent, toast: document.querySelector('.hm-toast')?.textContent ?? null }));
@@ -98,10 +102,12 @@ try {
     await ctx.close(); }
 
   // ---- 5. security: the settings fields keep what is being typed; the room filter is a group of pressed buttons
-  { const { ctx, page } = await open({ url: C('security', 'vacation', '#security') });
+  // the four tabs of «Безопасность»: the room filter stands on «Датчики», the settings on «Настройки» (each in the address)
+  { const { ctx, page, go } = await open({ url: C('security', 'vacation', '#security?filter=sensors') });
     const roles = await page.evaluate(() => { const g = document.querySelector('.at-sec-panel .at-osec-chips'); return g ? { role: g.getAttribute('role'), name: g.getAttribute('aria-label'), tabs: g.querySelectorAll('[role=tab]').length, pressed: [...g.querySelectorAll('button')].map(b => b.getAttribute('aria-pressed')) } : null; });
     check('the room filter: role=group with a name, buttons with aria-pressed, no tabs', roles && roles.role === 'group' && !!roles.name && roles.tabs === 0 && roles.pressed.filter(p => p === 'true').length === 1 && roles.pressed.every(p => p === 'true' || p === 'false'), roles);
-    const field = page.locator('.at-sec-set input[type=number]:not([disabled])').first();
+    await go(C('security', 'vacation', '#security?filter=settings'));
+    const field = page.locator('.at-sec-field input[type=number]:not([disabled]), .at-sec-set input[type=number]:not([disabled])').first();
     if (await field.count()) { await field.scrollIntoViewIfNeeded(); const was = await field.inputValue(); await field.focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type('1');
       await page.evaluate(() => window.atomPreview.redraw()); await page.evaluate(() => { const st = window.atomPreview.host.states(), id = Object.keys(st).find(k => k.startsWith('sensor.')); window.atomPreview.setStates({ [id]: st[id].state }); }); await page.waitForTimeout(120);
       const mid = await field.inputValue(); await page.keyboard.type('4'); await page.waitForTimeout(80); const typed = await field.inputValue();
@@ -115,11 +121,13 @@ try {
   // ---- 6. the vacuum: the button waits for the robot; off the line the panel is dimmed and takes no commands
   { const { ctx, page } = await open({ url: C('vacuum', 'docked', '#cleaning') });
     await page.evaluate(() => window.atomPreview.setAccept(true)); const n0 = await sent(page);
-    await page.click('.at-vac-big'); await page.waitForTimeout(1200);
+    await page.click('.at-vac-big'); await page.waitForTimeout(300); const vacAsked = !!(await page.$('.hm-confirm')); if (vacAsked) await page.click('.hm-confirm .is-primary'); await page.waitForTimeout(1200); // starting the robot asks first (19.11)
+    check('starting the robot asks first', vacAsked);
     const held = await page.evaluate(() => { const b = document.querySelector('.at-vac-big'); const r = { busy: b.getAttribute('aria-busy'), disabled: b.getAttribute('aria-disabled') }; b.click(); return r; }); await page.waitForTimeout(300);
     check('after the house accepted «start» the button still waits for the robot', held.busy === 'true' && held.disabled === 'true', held);
     check('a second tap meanwhile sends nothing', (await sent(page)) - n0 === 1, (await sent(page)) - n0);
-    await page.evaluate(() => { const st = window.atomPreview.host.states(), id = Object.keys(st).find(k => k.startsWith('vacuum.') && st[k].state === 'docked'); window.atomPreview.setStates({ [id]: 'cleaning' }); }); await page.waitForTimeout(700);
+    // the robot the start went to (the house also has a template vacuum per room for Alice, docked too: not the robot)
+    await page.evaluate(() => { const c = window.atomPreview.host.log.filter(x => x.domain === 'vacuum').at(-1), id = c?.data?.entity_id; window.atomPreview.setStates({ [Array.isArray(id) ? id[0] : id]: 'cleaning' }); }); await page.waitForTimeout(700);
     check('the robot\'s new phase frees the button', await page.evaluate(() => document.querySelector('.at-vac-big').getAttribute('aria-busy') !== 'true'));
     await page.evaluate(() => window.atomPreview.setOnline(false)); await page.waitForTimeout(250); const n1 = await sent(page);
     const off = await page.evaluate(() => { const p = document.querySelector('.at-vac-panel'), b = document.querySelector('.at-vac-big'); b.click(); document.querySelector('.at-vac-side:last-child')?.click(); const dim = document.querySelector('.at-vac-map'); return { stale: p.classList.contains('is-stale'), line: document.querySelector('.at-vac-stale')?.textContent ?? null, disabled: b.getAttribute('aria-disabled'), opacity: dim ? getComputedStyle(dim).opacity : null }; }); await page.waitForTimeout(300);
@@ -234,6 +242,8 @@ try {
       await page.evaluate(() => { window.atomPreview.setAccept(true); window.atomPreview.setDelay(700); });
       await loc.focus(); const before = await active(page), n0 = await sent(page);
       await page.keyboard.press('Enter'); await page.waitForTimeout(200); const during = await active(page);
+      // a control that asks first (the robot's start): «Отмена» has the focus, Tab + Enter is «Выполнить»; the focus must come back to the control
+      if (await page.$('.hm-confirm')) { await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); }
       await page.waitForTimeout(5200); const after = await active(page);
       check(`focus kept: ${name}${tag}`, before !== 'body' && after === before && (await sent(page)) > n0, { before, during, after, sent: (await sent(page)) - n0 });
       await ctx.close();
@@ -368,6 +378,8 @@ try {
   const valveUrl = C('security', 'disarmed', '#systems?device=' + encodeURIComponent('e:valve.bath_water'));
   // ---- l88: no question while the house is offline
   { const { ctx, page } = await open({ url: H('#home') });
+    // Home's thermostat switched off: its «+» asks «Включить нагрев…» online
+    await page.evaluate(() => { const k = document.querySelector('.ah-thermo')?.dataset.deviceKey; if (k) window.atomPreview.setStates({ [k.replace(/^e:/, '')]: 'off' }); }); await page.waitForTimeout(300);
     const chev = page.locator('.ah-thermo .ah-chev.is-up:not([disabled])').first();
     if (!(await chev.count())) check('l88: a thermostat tile on Home', false);
     else { await chev.click(); await page.waitForTimeout(300); const asked = (await state(page)).confirm; if (asked) { await page.locator('.hm-confirm button').first().click(); await page.waitForTimeout(250); }
@@ -392,9 +404,10 @@ try {
   { const { ctx, page } = await open({ url: H('#home') });
     await page.evaluate(() => { location.hash = '#systems'; }); await page.waitForTimeout(300);
     const valve = await page.evaluate(() => { const st = window.atomPreview.host.states(); return Object.keys(st).find(id => id.startsWith('valve.')) ?? null; });
+    await page.evaluate(id => window.atomPreview.setStates({ [id]: 'closed' }), valve); await page.waitForTimeout(200); // «Открыть» asks; shutting the water is one tap by the owner's rule
     await page.evaluate(k => document.querySelector(`.ah-tile[data-device-key="e:${k}"] .ah-tile-more, .ah-tile[data-device-key="e:${k}"] .ah-tile-hit`)?.click(), valve); await page.waitForTimeout(400);
     let s0 = await state(page); if (!s0.sheet) { await page.evaluate(k => { location.hash = '#systems?device=' + encodeURIComponent('e:' + k); }, valve); await page.waitForTimeout(400); s0 = await state(page); }
-    await page.locator('.hm-sheet button', { hasText: /^(Открыть|Закрыть)$/ }).first().click(); await page.waitForTimeout(250); const asked = (await state(page)).confirm;
+    await page.locator('.hm-sheet button', { hasText: /^Открыть$/ }).first().click(); await page.waitForTimeout(250); const asked = (await state(page)).confirm;
     await page.goBack(); await page.waitForTimeout(500); const s1 = await state(page);
     check('l86: «Back» over a question on a sheet closes the question only: the sheet and its address stay', asked && !s1.confirm && s1.sheet && s1.hash === s0.hash, { s0, s1 });
     await page.goBack(); await page.waitForTimeout(500); const s2 = await state(page);

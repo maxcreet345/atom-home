@@ -9,13 +9,19 @@ import { spawn } from 'node:child_process';
 import { readFile, mkdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { layout } from './card-checks.mjs';
-import { needCards } from './fixtures.mjs';
+import { needCards, SKIPPED } from './fixtures.mjs';
+import { existsSync } from 'node:fs';
+import { FRAMES } from './camera-fixture.mjs';
 needCards('cameras'); // the private fixtures the preview needs: a clear skip (exit 77) before anything is started, not a server that dies
 const root = resolve(import.meta.dirname, '..'), out = resolve(root, process.argv[2] ?? 'evidence/cameras'); await rm(out, { recursive: true, force: true }); await mkdir(out, { recursive: true });
 const axe = await readFile(resolve(root, 'node_modules/axe-core/axe.min.js'), 'utf8'), port = await freePort();
 const server = spawn(process.execPath, [resolve(root, 'scripts/card-preview.mjs'), String(port)], { stdio: 'pipe' }); await new Promise(r => server.stdout.once('data', r));
 const origin = `http://127.0.0.1:${port}`, browser = await chromium.launch(), fails = []; let passed = 0;
 const check = (name, ok, info) => { if (ok) passed++; else fails.push(`${name}${info === undefined ? '' : ' — ' + JSON.stringify(info).slice(0, 300)}`); };
+// what plays «live» in the preview is a frame recorded from the house's go2rtc (private/camera-frames, not in git): without the folder every player
+// rightly says «Нет связи с камерой», and a check of a playing picture has nothing to see — it is skipped aloud (exit 77), never passed
+const framesHere = existsSync(FRAMES), skips = [];
+const live = (name, ok, info) => { if (framesHere) check(name, ok, info); else { skips.push(name); console.log(`SKIP ${name}: fixture missing: private/camera-frames`); } };
 const report = () => { console.log(`${passed} passed, ${fails.length} failed`); for (const f of fails) console.log('✘ ' + f); };
 const stop = code => { report(); server.kill(); process.exit(code); };
 process.on('uncaughtException', e => { fails.push('script stopped: ' + e.message.slice(0, 1500) + ' ' + (e.stack ?? '').split('\n').find(l => l.includes('qa-cameras'))?.trim()); stop(1); }); process.on('unhandledRejection', e => { fails.push('script stopped: ' + String(e?.message ?? e).slice(0, 1500) + ' ' + (e?.stack ?? '').split('\n').find(l => l.includes('qa-cameras'))?.trim()); stop(1); });
@@ -59,7 +65,8 @@ try {
   const want = { quiet: [DOOR, null, /^Тихо · 5 камер$/], person: [DOOR, 'is-warning', /^Человек · Лестница вниз · сейчас$/], ring: [DOOR, 'is-danger', /^Звонок · Камера звонка · \d\d:\d\d$/], offline: [DOOR, 'is-muted', /^1 камера без связи$/] };
   for (const [scenario, [focus, tone, line]] of Object.entries(want)) {
     const { page, ctx } = await open({ scenario }); const t = await tileInfo(page);
-    check(`${scenario}: big camera (the doorbell whatever happens: owner 14.11.2026, the big one changes only by a tap), tone and line`, t && t.focus === focus && t.tone === tone && line.test(t.line ?? '') && t.thumbs === 4 && t.live === 'live' && t.singles === 0, t); await ctx.close();
+    check(`${scenario}: big camera (the doorbell whatever happens: owner 14.11.2026, the big one changes only by a tap), tone and line`, t && t.focus === focus && t.tone === tone && line.test(t.line ?? '') && t.thumbs === 4 && t.singles === 0, t);
+    live(`${scenario}: the big camera plays`, t?.live === 'live', t); await ctx.close();
   }
   // 3. the panel: summary, cells, filters with counts, the cell of the event, offline camera
   { const { page, ctx } = await open({ scenario: 'person', hash: '#camera' });
@@ -80,7 +87,8 @@ try {
   // 4. the card's controls: the big picture, a frame and the caption
   { const { page, ctx } = await open({ scenario: 'quiet' });
     const thumbs = await page.evaluate(() => [...document.querySelectorAll('.at-cams-thumb')].map(b => ({ name: b.querySelector('small')?.textContent, live: b.querySelector('.at-go2rtc')?.dataset.playerStatus ?? null })));
-    check('tile: the three small cameras are live too, the C700 named after its room', thumbs.map(x => x.name).join() === 'Компьютерная,Лестница вниз,Лестница вверх,Прихожая' && thumbs.filter(x => x.name !== 'Прихожая').every(x => x.live === 'live') /* the hall has no recorded frame in the preview */, thumbs);
+    check('tile: the small cameras, the C700 named after its room', thumbs.map(x => x.name).join() === 'Компьютерная,Лестница вниз,Лестница вверх,Прихожая', thumbs);
+    live('tile: the three small cameras are live too', thumbs.filter(x => x.name !== 'Прихожая').every(x => x.live === 'live') /* the hall has no recorded frame in the preview */, thumbs);
     // a small camera is chosen, not opened (owner 14.11.2026): it becomes the big one at once, on the same player (nothing reconnects), and the choice outlives a reload
     await page.evaluate(() => { for (const v of document.querySelectorAll('.at-cams-tile .at-go2rtc')) v.__qa = v.dataset.stream; });
     await page.click(`.at-cams-thumb[data-device-key="${C700}"] .at-cams-hit`); await page.waitForTimeout(200);
@@ -91,7 +99,7 @@ try {
     await page.evaluate(() => { location.hash = '#lights'; }); await page.waitForTimeout(300); await page.evaluate(() => { location.hash = '#home'; }); await page.waitForSelector('.at-cams-tile'); await page.waitForTimeout(200); check('tile: the choice is remembered on this screen (the card drawn anew; the preview clears storage on a reload)', (await tileInfo(page)).focus === C700, await tileInfo(page));
     await page.click(`.at-cams-thumb[data-device-key="${DOOR}"] .at-cams-hit`); await page.waitForTimeout(200); check('tile: the doorbell can be chosen back', (await tileInfo(page)).focus === DOOR);
     await page.click('.at-cams-main'); await page.waitForTimeout(400); const stage = await page.evaluate(() => ({ layers: [...document.querySelectorAll('.hm-sheet .at-cam-layer')].map(l => `${l.dataset.quality ?? 'low'}:${l.classList.contains('is-pending') ? 'pending' : 'shown'}:${l.querySelector('.at-go2rtc')?.dataset.stream}`) }));
-    check('tile: the big picture opens the doorbell, its sheet on 1080p (the 720p gave way)', /device=e%3Acamera.entrance_doorbell/.test(page.url()) && stage.layers.join() === 'high:shown:entrance_doorbell', [page.url(), stage]);
+    live('tile: the big picture opens the doorbell, its sheet on 1080p (the 720p gave way)', /device=e%3Acamera.entrance_doorbell/.test(page.url()) && stage.layers.join() === 'high:shown:entrance_doorbell', [page.url(), stage]);
     await page.waitForTimeout(400); await page.keyboard.press('Escape'); await page.waitForTimeout(350);
     await page.click('.at-cams-caption'); await page.waitForTimeout(250); check('tile: the caption opens the panel', /#camera$/.test(page.url()), page.url());
     // keyboard: the three kinds of controls are reachable and named
@@ -199,7 +207,7 @@ try {
     await page.route('**/api/camera_proxy/camera.hall_camera_sd**', r => r.abort());
     await page.goto(`${origin}/?card=cameras&scenario=quiet&theme=light&lang=ru#camera`); await page.waitForFunction(() => window.ready); await page.waitForSelector('.at-cams-cell'); await page.waitForTimeout(1500);
     const f = await page.evaluate(() => { const c = document.querySelector('.at-cams-cell[data-device-key="e:camera.hall_camera_sd"]'); return { live: !!c?.querySelector('.hm-live.is-live'), status: c?.querySelector('.at-go2rtc')?.dataset.playerStatus, others: document.querySelectorAll('.at-cams-cell .hm-live.is-live').length }; });
-    check('l121: a frame that did not load is not shown under LIVE', !f.live && f.status !== 'live' && f.others === 4, f); await ctx.close(); }
+    live('l121: a frame that did not load is not shown under LIVE', !f.live && f.status !== 'live' && f.others === 4, f); await ctx.close(); }
   // ---- release classic, cameras (11.11.2026): the Codex review's players and the studio's ST-07 / ST-08, ported from design-2026 (6f68f3d) ----
   // A real player in the sheet: the camera's recorded frame is taken out of the preview, so the panel plays it as in the house — the add-on's stream
   // fails here (no supervisor) and HA's WebRTC takes over, answered by a stand-in peer whose stream is a drawn canvas with a sound track (no camera, no
@@ -261,11 +269,11 @@ try {
     const tree = await page.locator('.hm-sheet .at-cam-stage').ariaSnapshot().catch(e => 'error: ' + e.message);
     check('CODEX-016: the unseen full-quality layer is inert and aria-hidden while the light one plays', hd.pending && hd.inert && hd.hidden === 'true' && hd.retry && hd.low, hd);
     check('CODEX-016: Tab never lands on its «Повторить»', !walked.some(x => x.startsWith('HD:')), walked.filter(x => x.startsWith('HD:')));
-    check('CODEX-016: a screen reader hears neither its «Нет связи с камерой» nor its «Повторить»', !/Повторить|Нет связи/.test(tree), tree);
+    live('CODEX-016: a screen reader hears neither its «Нет связи с камерой» nor its «Повторить»', !/Повторить|Нет связи/.test(tree), tree);
     await page.screenshot({ path: `${out}/codex016-hd-pending.png` }); await ctx.close(); }
   { const { page, ctx } = await open({ scenario: 'quiet', hash: '#camera?device=e%3Acamera.entrance_doorbell' }); await page.waitForTimeout(600);
     const shown = await page.evaluate(() => { const l = document.querySelector('.hm-sheet .at-cam-layer[data-quality="high"]'); return { pending: l?.classList.contains('is-pending'), inert: l?.hasAttribute('inert') ?? null, hidden: l?.getAttribute('aria-hidden') ?? null }; });
-    check('CODEX-016: once the full stream plays, its layer is an ordinary part of the page again', shown.pending === false && shown.inert === false && shown.hidden === null, shown); await ctx.close(); }
+    live('CODEX-016: once the full stream plays, its layer is an ordinary part of the page again', shown.pending === false && shown.inert === false && shown.hidden === null, shown); await ctx.close(); }
   // ST-07: «Всего за неделю: N; остальное — в журнале HA» only for what the chosen filter hides. A busy week is written into the preview's history here
   // (the card's scenarios are not this script's): that many rings at the door, that many motions of the hall's Imou, five hours apart.
   const MORE = /журнале HA|HA logbook|jurnalul HA/;
@@ -358,4 +366,4 @@ try {
   // 6. reduced motion: nothing animates on the card
   { const { page, ctx } = await open({ reduced: true, scenario: 'ring' }); const anim = await page.evaluate(() => document.getAnimations().filter(a => a.effect?.target?.closest?.('.at-cams-tile')).length); check('reduced motion: the card is still', anim === 0, anim); await ctx.close(); }
 } finally { await browser.close(); }
-stop(fails.length ? 1 : 0);
+stop(fails.length ? 1 : skips.length ? SKIPPED : 0);

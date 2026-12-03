@@ -14,7 +14,11 @@ import { freePort } from './free-port.mjs';
 import { spawn } from 'node:child_process';
 import { mkdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { needCards, needPreviewServer } from './fixtures.mjs';
+import { needCards, needPreviewServer, SKIPPED } from './fixtures.mjs';
+import { existsSync } from 'node:fs';
+import { FRAMES } from './camera-fixture.mjs';
+// the doorbell's «live» frame in the preview is a recorded one (private/camera-frames): without it the takeover rightly shows HA's still
+const framesHere = existsSync(FRAMES); let skips = 0;
 needPreviewServer(); needCards('rooms', 'security', 'kettle', 'airfryer'); // the private fixtures the preview needs: a clear skip (exit 77) before anything is started, not a server that dies
 const root = resolve(import.meta.dirname, '..'), out = resolve(root, process.argv[2] ?? 'evidence/status'); await rm(out, { recursive: true, force: true }); await mkdir(out, { recursive: true });
 const fails = []; let passed = 0, browser = null; const servers = [];
@@ -36,7 +40,7 @@ const shot = (page, name) => page.screenshot({ path: resolve(out, `${name}.png`)
 const sent = page => page.evaluate(() => window.atomPreview.host.log.filter(x => x.domain !== 'ws').map(x => `${x.domain}.${x.service}`));
 const strip = page => page.evaluate(() => { const s = document.querySelector('.hm-page .ah-status'); if (!s) return null; const grid = document.querySelector('.hm-page .hm-home'), r = s.getBoundingClientRect();
   return { tone: s.dataset.tone, title: s.querySelector('.ah-status-title')?.textContent ?? '', chips: [...s.querySelectorAll('.ah-status-chip')].map(c => ({ text: c.textContent.trim(), tone: c.className.match(/tone-(\w+)/)?.[1], kind: c.dataset.kind, button: c.tagName === 'BUTTON' })),
-    above: !!grid && r.bottom <= grid.getBoundingClientRect().top + 1, first: grid?.firstElementChild?.className ?? '', h: Math.round(r.height), w: Math.round(r.width), gw: Math.round(grid?.getBoundingClientRect().width ?? 0) }; });
+    above: !!grid && r.bottom <= grid.getBoundingClientRect().top + 1, first: [...(grid?.children ?? [])].find(c => !c.hidden)?.className ?? '' /* the arranging grid's hidden anchor is not a card */, h: Math.round(r.height), w: Math.round(r.width), gw: Math.round(grid?.getBoundingClientRect().width ?? 0) }; });
 /** the contrast of a text against the pixels drawn under it: the element is shot with its text made transparent, the darkest / lightest pixel is compared */
 async function textContrast(page, sel) {
   const el = page.locator(sel).first(); if (!(await el.count())) return null;
@@ -58,20 +62,23 @@ for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
   const tag = `${dev}/${theme}`, { ctx, page, errors } = await open(P(theme, '#home'), w, h);
   const s = await strip(page);
   check(`${tag}: the strip stands above Home's cards, the cards begin with the clock as today`, !!s && s.above && /ah-clock|clock/.test(s.first), s);
-  check(`${tag}: «Нужно внимание: 2» with a chip per problem (the boiler, the chandelier), each a button`, s?.title === 'Нужно внимание: 2' && s.tone === 'warn' && s.chips.length === 2 && s.chips.every(c => c.button && c.tone === 'warn') && s.chips.some(c => c.kind === 'pressure') && s.chips.some(c => c.kind === 'nolink'), s);
+  check(`${tag}: «Нужно внимание: 2» with a chip per problem (the boiler, a device without link), each a button`, s?.title === 'Нужно внимание: 2' && s.tone === 'warn' && s.chips.length === 2 && s.chips.every(c => c.button && c.tone === 'warn') && s.chips.some(c => c.kind === 'pressure') && s.chips.some(c => c.kind === 'nolink'), s);
   check(`${tag}: the strip is as wide as Home's grid`, !!s && Math.abs(s.w - s.gw) <= 1, s);
   for (const sel of ['.ah-status-title', '.ah-status-chip-text']) { const c = await textContrast(page, `.ah-status ${sel}`); check(`${tag}: ${sel} holds 4.5:1 on what is under it`, c !== null && c >= 4.5, c); }
   await shot(page, `strip-warn-${dev}-${theme}`);
   // the chips open their places: the boiler's pressure → «Климат»; one device without link → its own sheet
   await page.locator('.ah-status-chip[data-kind="pressure"]').click(); await page.waitForTimeout(400);
-  // the eBUS boiler's card stands on «Климат» (its placement in the classic look), and that is where the chip leads (model/house-status.ts)
-  { const at = await page.evaluate(() => ({ hash: location.hash, boiler: !!document.querySelector('.hm-page .at-boiler') })); check(`${tag}: the pressure chip opens «Климат» with the boiler's card`, at.hash.startsWith('#climate') && at.boiler, at); }
+  // «Климат» is where the boiler's pressure is said: the eBUS boiler's card, or — a house with the heating model, as the 21.11 one — the heating
+  // panel's own line «Давление в котле … — подпитайте» (model/house-status.ts)
+  { const at = await page.evaluate(() => ({ hash: location.hash, boiler: !!document.querySelector('.hm-page .at-boiler'), said: /Давление в котле/.test(document.querySelector('.hm-page')?.innerText ?? '') })); check(`${tag}: the pressure chip opens «Климат» where the boiler's pressure is said`, at.hash.startsWith('#climate') && (at.boiler || at.said), at); }
   check(`${tag}: no strip outside Home`, await page.locator('.ah-status').count() === 0);
   await page.goBack(); await page.waitForTimeout(400); await page.locator('.ah-status-chip[data-kind="nolink"]').click(); await page.waitForTimeout(450);
-  check(`${tag}: the chandelier's chip opens its sheet`, await page.evaluate(() => /device=/.test(location.hash) && !!document.querySelector('.hm-sheet')), await page.evaluate(() => location.hash));
+  const silentKey = await page.evaluate(() => decodeURIComponent(location.hash.match(/device=([^&]+)/)?.[1] ?? '')); // the device that does not answer (the 21.11 house: the humidifier)
+  check(`${tag}: the chip of the device without link opens its sheet`, await page.evaluate(() => /device=/.test(location.hash) && !!document.querySelector('.hm-sheet')), await page.evaluate(() => location.hash));
   await page.evaluate(() => { location.hash = '#home'; }); await page.waitForTimeout(400);
-  // calm: the pressure back in its norm, the chandelier answers
-  await page.evaluate(() => { const st = window.atomPreview.host.states(), p = Object.keys(st).find(k => /ebusd.*pressure|pressure.*ebusd|boiler.*pressure/i.test(k)), l = Object.keys(st).find(k => /^light\..*/.test(k) && st[k].state === 'unavailable'); window.atomPreview.setStates({ ...(p ? { [p]: '1.4' } : {}), ...(l ? { [l]: 'off' } : {}) }); }); await page.waitForTimeout(500);
+  // calm: the pressure back in its norm (the house's threshold helper follows it), the silent device answers
+  await page.evaluate(key => { const st = window.atomPreview.host.states(), p = Object.keys(st).find(k => /^sensor\..*(ebusd.*pressure|pressure.*ebusd|boiler.*pressure)/i.test(k)), low = Object.keys(st).filter(k => /^binary_sensor\..*boiler.*pressure_low/.test(k)), l = key.startsWith('e:') ? key.slice(2) : null;
+    window.atomPreview.setStates({ ...(p ? { [p]: '1.4' } : {}), ...Object.fromEntries(low.map(k => [k, 'off'])), ...(l && st[l] ? { [l]: 'off' } : {}) }); }, silentKey); await page.waitForTimeout(500);
   const calm = await strip(page);
   check(`${tag}: a calm house: «Всё в порядке», no chip`, calm?.title === 'Всё в порядке' && calm.tone === 'ok' && calm.chips.length === 0, calm);
   check(`${tag}: calm, the strip is one short line (≤ 76 px)`, !!calm && calm.h <= 76, calm?.h);
@@ -158,6 +165,7 @@ for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
   await page.evaluate(() => window.atomPreview.setStates({ 'event.entrance_doorbell_ring': new Date(Date.now() + 1000).toISOString() })); await page.waitForTimeout(900);
   const f = await page.evaluate(async () => { const fr = document.querySelector('.ah-take.is-ring .ah-take-frame'); if (!fr) return null; const imgs = [...fr.querySelectorAll('img')]; await Promise.all(imgs.map(i => i.decode().catch(() => undefined)));
     return { live: !!fr.querySelector('video, img[src*="/frames/"]'), still: imgs.some(i => /camera_proxy/.test(i.getAttribute('src') ?? '')), shown: [...fr.querySelectorAll('img, video')].some(e => { const r = e.getBoundingClientRect(), fb = fr.getBoundingClientRect(); return (e.tagName === 'VIDEO' || (e.naturalWidth > 0 && /\/frames\//.test(e.getAttribute('src') ?? ''))) && r.width >= fb.width - 2 && r.height >= fb.height - 2; }) }; }); // drawn across the whole frame, not a 0×0 picture
+  if (!framesHere) { skips++; console.log(`SKIP ${tag}: a ring over a lamp's sheet shows the door's live frame, not a still: fixture missing: private/camera-frames`); } else
   check(`${tag}: a ring over a lamp's sheet shows the door's live frame, not a still`, !!f && f.live && !f.still && f.shown, f);
   if (theme === 'dark' && dev === 'phone') await shot(page, `ring-over-lamp-${dev}-${theme}`);
   check(`errors ring over a lamp ${tag}`, !errors.length, errors); await ctx.close();
@@ -166,4 +174,4 @@ for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
   await page.evaluate(() => window.atomPreview.setStates({ 'event.entrance_doorbell_ring': new Date(Date.now() + 1000).toISOString() })); await page.waitForTimeout(900);
   const f = await page.evaluate(() => { const fr = document.querySelector('.ah-take.is-ring .ah-take-frame'); return fr ? { still: [...fr.querySelectorAll('img')].some(i => /camera_proxy/.test(i.getAttribute('src') ?? '')), live: !!fr.querySelector('video, img[src*="/frames/"]') } : null; });
   check('a ring over another camera\'s sheet (one stream at a time) shows Home Assistant\'s still of the doorbell', !!f && f.still && !f.live, f); await ctx.close(); }
-await stop(fails.length ? 1 : 0);
+await stop(fails.length ? 1 : skips ? SKIPPED : 0);
