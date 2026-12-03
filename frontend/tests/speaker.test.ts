@@ -159,5 +159,8 @@ test('a calendar\'s zone-less time is the house\'s wall time', () => {
 
 test('names: the installer\'s doubled name is said once', () => {
   assert.equal(tidyName('Яндекс Станция Мини 2 Кухня · Яндекс Станция Мини 2'), 'Яндекс Станция Мини 2');
+  // DM-08 of the audit of 02.12.2026: four tiles «Яндекс Станция…» on a phone; the card is called without the make, the model stays
+  if (have) { for (const [p, want] of [[STATION_MAX, 'Станция Макс'], [STATION_MINI2, 'Станция Мини 2']] as const) { const d = devicesFor(live, p)[0]; assert.equal(instanceView(live, 'n', inst(p.id, d.id, suggestBindings(live, p, d.id)))!.device.name, want); }
+    const d = devicesFor(live, STATION_MAX)[0], named = { ...inst(STATION_MAX.id, d.id, suggestBindings(live, STATION_MAX, d.id)), name: 'Яндекс у дивана' }; assert.equal(instanceView(live, 'n', named)!.device.name, 'Яндекс у дивана'); /* the installer's own name stays whole */ }
   assert.equal(tidyName('Яндекс Станция Макс'), 'Яндекс Станция Макс'); assert.equal(tidyName('Мини Мини'), 'Мини');
 });

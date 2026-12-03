@@ -34,6 +34,7 @@ const station = (id: string, model: string, titleKey: string, terms: string[]): 
   id, version: '1.0.0', category: 'speakers', brand: 'Yandex', titleKey, descKey: `${titleKey}.desc`, models: [model],
   integration: { platform: 'yandex_station', name: 'Yandex.Station (HACS)' }, terms: ['яндекс', 'yandex', 'станция', 'stație', 'station', 'алиса', 'alice', 'колонка', 'boxă', 'speaker', ...terms],
   renderer: 'appliance', card: 'speaker', kind: 'media', icon: 'speaker', kindKey: 'cat.kind.speaker', anchor: 'player', places: ['home', 'room'], roles: stationRoles(),
+  dropMake: /^(Яндекс|Yandex)\s+(?=\S)/i, // «Яндекс Станция Макс» is «Станция Макс»: the kind («Умная колонка») already says whose
 });
 export const STATION_MAX = station('yandex.station_max', 'Станция Макс (2020)', 'cat.p.spMax', ['макс', 'max', 'yandexstation_2']);
 export const STATION_LITE = station('yandex.station_lite', 'Станция Лайт (2021)', 'cat.p.spLite', ['лайт', 'lite', 'yandexmicro']);
