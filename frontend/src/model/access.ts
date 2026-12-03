@@ -303,8 +303,10 @@ export function accessUsers(raw: unknown): AccessUser[] {
  * loses the panel at once; the existing entries stay. */
 export function starterAccess(access: AccessConfig | undefined, users: readonly AccessUser[]): AccessConfig {
   const base = access ? structuredClone(access) : defaultAccess();
-  if (!base.roles.staff) base.roles.staff = structuredClone(DEFAULT_ROLES.staff) as AccessRole;
-  for (const u of users) if (!u.admin && !base.members[u.id]) base.members[u.id] = { all: true, role: 'staff' };
+  // «Сотрудник» comes back only into a house with no roles at all: a role the owner deleted stays deleted after «Выключить» → «Включить», and
+  // nobody is given another role in its place (that could open more) — the switch-on question names who is left without access
+  if (!base.roles.staff && !Object.keys(base.roles).length) base.roles.staff = structuredClone(DEFAULT_ROLES.staff) as AccessRole;
+  if (base.roles.staff) for (const u of users) if (!u.admin && !base.members[u.id]) base.members[u.id] = { all: true, role: 'staff' };
   return { ...base, enabled: true };
 }
 /** What a person gets when nobody has written anything for them: with the split off — the starting point of «Включить» («Сотрудник» in every
@@ -325,6 +327,14 @@ export function putRole(m: AccessMember, floor: string, role: string | undefined
   if (role) b[floor] = role; else delete b[floor];
   if (Object.keys(b).length) m.buildings = b; else delete m.buildings;
   return m;
+}
+/** Whether a role's name is taken by another role (two «Сотрудник» in one list could not be told apart); `nameOf` gives a role's shown name. */
+export function roleNameTaken(roles: Record<string, AccessRole>, id: string | null, name: string, nameOf: (id: string) => string): boolean {
+  const n = name.trim().toLocaleLowerCase(); return Object.keys(roles).some(r => r !== id && nameOf(r).trim().toLocaleLowerCase() === n);
+}
+/** A free name from `base`: «Сотрудник (копия)», then «Сотрудник (копия) 2», 3… */
+export function freeRoleName(roles: Record<string, AccessRole>, base: string, nameOf: (id: string) => string): string {
+  let name = base, n = 2; while (roleNameTaken(roles, null, name, nameOf)) name = `${base} ${n++}`; return name;
 }
 /** A copy of a role under a new id («Копировать»). */
 export function copyRole(roles: Record<string, AccessRole>, id: string, name: string): { id: string; roles: Record<string, AccessRole> } {
