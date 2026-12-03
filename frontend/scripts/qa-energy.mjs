@@ -32,6 +32,17 @@ const report = () => { console.log(`${passed} passed, ${fails.length} failed`); 
 const stop = code => { report(); server.kill(); freshServer?.kill(); process.exit(code); };
 process.on('uncaughtException', e => { fails.push('script stopped: ' + e.message.slice(0, 300)); stop(1); }); process.on('unhandledRejection', e => { fails.push('script stopped: ' + String(e?.message ?? e).slice(0, 300)); stop(1); });
 const DEVICES = [[360, 792, '13R'], [792, 360, '13R-land'], [402, 874, 'phone'], [874, 402, 'phone-land'], [764, 1070, 'pad-port'], [1070, 764, 'pad'], [768, 1024, 'open'], [1024, 768, 'open-land'], [1440, 900, 'mac'], [1920, 1080, 'hd'], [1280, 720, 'tv'], [320, 640, 'small']];
+/** Every Cyrillic word of the names the house itself carries (the energy card's snapshot as the preview serves it): the owner's, never the panel's. */
+let owned = null;
+async function ownerWords() {
+  if (owned) return owned; const d = await (await fetch(`${origin}/__state?card=energy&scenario=now`)).json(), snap = d.snapshot ?? d, set = new Set();
+  const add = n => { for (const w of String(n ?? '').match(/[а-яё]+/gi) ?? []) set.add(w.toLowerCase()); };
+  // rooms, devices, and the names of the power and energy sensors (the channels: «Квартира 9», «Зарядка авто») — not every entity's friendly name,
+  // which carries HA's own words («Энергия», «Мощность») that must not hide a word the panel left untranslated
+  for (const a of snap.areas ?? []) add(a.name); for (const x of snap.devices ?? []) { add(x.name); add(x.name_by_user); } for (const e of snap.entities ?? []) add(e.name); // `name`: the one the owner typed in HA («Розетка очистителя воздуха»)
+  for (const [id, st] of Object.entries(snap.states ?? {})) if (/^sensor\./.test(id) && ['power', 'energy'].includes(st?.attributes?.device_class)) { const e = (snap.entities ?? []).find(x => x.entity_id === id); add(e?.name); add(e?.original_name); }
+  return owned = set;
+}
 async function open({ w = 1070, h = 764, theme = 'light', lang = 'ru', scenario = 'now', hash = '#energy', reduced = false, clock, admin } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: w < 1100, timezoneId: 'Europe/Chisinau', reducedMotion: reduced ? 'reduce' : 'no-preference' }), page = await ctx.newPage(), errors = [];
   if (clock) await page.clock.install({ time: clock }); else await page.addInitScript(pageClock, nowOf(scenario));
@@ -98,7 +109,10 @@ for (const lang of ['en', 'ro']) for (const [w, h, dev] of [[1070, 764, 'pad'], 
   if (period !== 'day') { await page.click('.at-ep-periods button:nth-child(4)'); await page.waitForSelector('.at-ep[data-period="half"] .at-ep-hero'); await page.waitForTimeout(900); }
   await scrollAll(page); const l = await layout(page, '.at-ep'); check(`layout ${tag}`, !l.length, l);
   const x = await extra(page); check(`chart and cards ${tag}`, !x.length, x);
-  const text = await page.locator('.at-ep').innerText(); check(`no Russian left ${tag}`, !/[а-яё]{4,}/i.test(text.replace(/Квартира \d|Зарядка авто|кв\. \d|зарядка|Бойлер|Холодильник|Чайник|Аэрогриль|Очиститель воздуха|Телевизор|Увлажнитель|Яндекс Станция( Макс)?|Пылесос|ИБП \(NAS, роутеры, камеры\)|Компьютер и хаб|Монитор|Кухня|Гостиная|Прихожая|Компьютерная|Детская|Ванная/g, '')), text.match(/[а-яё]{4,}/gi)?.slice(0, 5));
+  // the words the owner gave (device, room, entity and channel names of this house, and the panel's short forms of them: «кв. 9», «зарядка») stay as
+  // they are in every language; any other Russian word is the panel's own and untranslated
+  const words = await ownerWords(), text = await page.locator('.at-ep').innerText(), left = (text.match(/[а-яё]{4,}/gi) ?? []).filter(w => !words.has(w.toLowerCase()));
+  check(`no Russian left ${tag}`, left.length === 0, left.slice(0, 8));
   check(`errors ${tag}`, !errors.length, errors); await page.screenshot({ path: `${out}/${dev}-${lang}-${period}.png`, fullPage: true }); await ctx.close();
 }
 // 2. the states of the panel
