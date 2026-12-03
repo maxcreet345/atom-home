@@ -9,7 +9,8 @@ import { useGasUse } from '../ui/gas-card.tsx';
 import { Icon } from '../ui/primitives.tsx';
 import type { Host } from '../runtime/host.ts';
 import type { Key, T } from '../i18n/index.ts';
-import { num, type Lang } from '../ui/format.ts';
+import { locales, num, type Lang } from '../ui/format.ts';
+import { dateFormat, houseDay, zoneOption } from '../runtime/zone.ts';
 import type { Registry } from '../model/registry.ts';
 
 const gk = (t: T, k: string, p?: Record<string, string | number>) => t(`gasmeter.${k}` as Key, p);
@@ -24,10 +25,15 @@ function Still({ g, registry, host, t }: { g: GasMeterRead; registry: Registry; 
       : <span className="at-gm-still-none"><Icon name="camera" size={30} /><span>{g.cameraOnline ? gk(t, 'noStill') : gk(t, 'cameraOff')}</span></span>}
   </figure>;
 }
+/** «с 09:45» today, «со вчера, 21:10» yesterday, «с 1 дек., 09:45» before — never «с сегодня, 09:45». */
+function sinceText(at: number, t: T, lang: Lang, now = Date.now()): string {
+  const time = dateFormat(locales[lang], { hour: '2-digit', minute: '2-digit', ...zoneOption() }).format(at), d = houseDay(at);
+  return d === houseDay(now) ? gk(t, 'staleToday', { time }) : d === houseDay(now - 86_400_000) ? gk(t, 'staleYesterday', { time }) : gk(t, 'staleSince', { when: whenText(at, t, lang, now) });
+}
 function Problem({ g, t, lang }: { g: GasMeterRead; t: T; lang: Lang }) {
   if (!g.problem) return null;
   const said = g.answer ? g.answer.replace(/^\?\s*/, '') : '';
-  const head = g.problem === 'stale' ? (g.lastRead !== null ? gk(t, 'staleSince', { when: whenText(g.lastRead, t, lang) }) : gk(t, 'stale'))
+  const head = g.problem === 'stale' ? (g.lastRead !== null ? sinceText(g.lastRead, t, lang) : gk(t, 'stale'))
     : g.problem === 'rejected' ? gk(t, 'rejected', { v: m3(g.answerValue, lang, t) }) : gk(t, 'unread');
   const why = g.unread && said ? gk(t, 'aiSaid', { s: said }) : g.problem === 'rejected' ? gk(t, 'rejectedWhy') : null;
   return <div className={`at-gm-problem is-${g.problem}`} role={g.problem === 'stale' ? 'alert' : 'status'} data-problem={g.problem}>
@@ -40,13 +46,13 @@ export function GasMeterSheet({ view, registry, host, t, lang, onClose, room, wi
   const offline = host.online === false;
   const reading = <section className={`at-gm-hero ${g.available ? '' : 'is-off'}`} aria-label={t('gas.reading' as Key)}>
     <small>{t('gas.reading' as Key)}</small>
-    <p className="at-gm-big"><b>{g.value === null ? '—' : num(g.value, lang, 3)}</b><i>{t('gas.m3' as Key)}</i></p>
+    <p className="at-gm-big"><b>{g.value === null ? '—' : num(g.value, lang, 3)}</b>{g.value !== null && <i>{t('gas.m3' as Key)}</i>}</p>
     <p className="at-gm-sub">{!g.available ? t('gas.offline' as Key) : g.lastRead !== null ? gk(t, 'readAt', { when: whenText(g.lastRead, t, lang) }) : gk(t, 'readUnknown')}</p>
     <Problem g={g} t={t} lang={lang} />
   </section>;
   const figs = <section className="at-kt-card at-gm-card" data-part="use"><h3>{gk(t, 'use')}</h3><div className="at-gm-figs">
-    <div className="at-gm-fig"><small>{t('gas.today' as Key)}</small><b>{amount(use?.day)}<i>{t('gas.m3' as Key)}</i></b></div>
-    <div className="at-gm-fig"><small>{t('gas.month' as Key)}</small><b>{amount(use?.month)}<i>{t('gas.m3' as Key)}</i></b></div></div>
+    <div className="at-gm-fig"><small>{t('gas.today' as Key)}</small><b>{(v => <>{v}{/^[—…]$/.test(v) ? null /* a dash without a value has no unit: «—», not «—м³» */ : <i>{t('gas.m3' as Key)}</i>}</>)(amount(use?.day))}</b></div>
+    <div className="at-gm-fig"><small>{t('gas.month' as Key)}</small><b>{(v => <>{v}{/^[—…]$/.test(v) ? null /* a dash without a value has no unit: «—», not «—м³» */ : <i>{t('gas.m3' as Key)}</i>}</>)(amount(use?.month))}</b></div></div>
     <p className="at-gm-note">{gk(t, b.camera ? 'how' : 'howNoCamera')}</p></section>;
   return <div className={`at-kt-sheet at-gm-sheet ${wide ? 'is-wide' : ''}`} data-appliance="gasmeter">
     <div className="hm-sheet-head at-kt-head"><span className="at-kt-face at-gm-face" aria-hidden="true"><Icon name="flame" size={24} /></span>
