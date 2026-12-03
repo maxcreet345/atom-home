@@ -176,3 +176,12 @@ test('what brings «Сон» and «Нет дома» by themselves is read from 
   assert.deepEqual(readHeating(house({ 'automation.heating_presence': ['off'], 'automation.heating_security': ['off'] }), NOW)!.auto!.away, 'none');
   assert.deepEqual(readHeating(house({ 'automation.heating_presence': ['on'] }), NOW)!.auto!.away, 'presence');
 });
+
+// CL-09 (audit 02.12.2026): the thermostat's room comes from its area in HA, not from words written into the texts
+test('the thermostat names its room by its area', () => {
+  const r = house(), ent = r.entities.find(e => e.entity_id === 'climate.living_thermostat');
+  const dev = ent?.device_id ? r.devices.find(d => d.id === ent.device_id) : undefined;
+  const area = ent?.area_id ?? dev?.area_id ?? null;
+  assert.equal(readHeating(r, NOW)!.thermostatRoom, area ? r.areas.find(a => a.area_id === area)?.name ?? null : null);
+  if (ent) { ent.area_id = 'spalnia'; assert.equal(readHeating(r, NOW)!.thermostatRoom, 'Спальня'); ent.area_id = null; if (dev) dev.area_id = null; assert.equal(readHeating(r, NOW)!.thermostatRoom, null, 'no area: no room said'); }
+});

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { readOnlyClass } from '../runtime/actions.ts';
 import { ClimateSensorsBlock } from './climate-sensors.tsx';
+import { declinable, inRoomRu } from '../model/air.ts';
 import type { ClimateSensors } from '../model/climate-sensors.ts';
 import type { Host } from '../runtime/host.ts';
 import type { Key, T } from '../i18n/index.ts';
@@ -93,10 +94,12 @@ function roomWord(r: HeatRoom, t: T, now: number) {
   if (r.action === 'off') return tk(t, 'r.off');
   return r.action === 'heating' ? tk(t, 'r.heating') : tk(t, 'r.idle');
 }
+/** « в Гостиной» / « din Гостиная» / « in Гостиная»: where the house's thermostat hangs, from its area in HA; nothing when it has none */
+const thermoWhere = (h: Heating, t: T, lang: Lang) => { const n = h.thermostatRoom?.trim(); return !n ? '' : ' ' + (lang === 'ru' ? (declinable(n) ? inRoomRu(n) : `(${n})`) : tk(t, 'thermoIn', { room: n })); };
 function sentence(h: Heating, t: T, lang: Lang): string {
   if (!h.systemKnown) return tk(t, 'noState');
   if (!h.system) return tk(t, 'offSentence');
-  if (!h.thermostatOnline) return tk(t, 'screenOff');
+  if (!h.thermostatOnline) return tk(t, 'screenOff', { where: thermoWhere(h, t, lang) });
   // a boiler whose bus is silent, or whose relay does not answer, is said on the tile too, after a lost head and beside the rooms' state
   const off = h.rooms.filter(r => r.action === 'offline'), tail = !partsOf(h).boiler ? '' : !h.boiler.online ? tk(t, 'boilerSilent') : h.boiler.relay === null ? tk(t, 'relaySilent') : '';
   if (off.length) return [tk(t, 'noLink', { rooms: off.map(r => r.name).join(', ') }), tail].filter(Boolean).join(' · ');
@@ -105,8 +108,8 @@ function sentence(h: Heating, t: T, lang: Lang): string {
   const main = n ? tk(t, 'heatN', { n, total: h.rooms.length }) : tk(t, 'warmAll');
   return [main, win.length ? tk(t, 'winPaused', { n: win.length }) : '', tail].filter(Boolean).join(' · ');
 }
-function caption(h: Heating, t: T): string {
-  if (!h.system) return tk(t, 'offHint');
+function caption(h: Heating, t: T, lang: Lang): string {
+  if (!h.system) return tk(t, 'offHint', { where: thermoWhere(h, t, lang) });
   if (!h.scenarioKnown) return tk(t, 'noScenario');
   if (h.mode === 'manual') return h.scenario === 'vacation' ? tk(t, 'capVacation') : tk(t, 'capManual');
   const sc = tk(t, `sc.${h.scenario}`);
@@ -185,7 +188,7 @@ export function HeatingTile({ h, host, t, lang, onOpen, now }: { h: Heating; hos
     <div className="at-heat-tile-mid">
       {h.system || !h.systemKnown ? <>{partsOf(h).mode && <ModeSwitch h={h} t={t} busy={ui.pending('mode')} stale={offline} onStale={() => ui.refuse('mode')} onMode={m => ui.run('mode', () => act.mode(m))} />}
         <Stepper value={st.shown} text={text} onStep={st.step} t={t} label={tk(t, 'houseTemp')} wait={offline} onWait={() => ui.refuse('house')} atMin={st.atMin} atMax={st.atMax} pending={st.pending} />
-        <small className="at-heat-cap">{caption(h, t)}</small></> :
+        <small className="at-heat-cap">{caption(h, t, lang)}</small></> :
         <><b className="at-heat-offword">{tk(t, 'offWord')}</b>{h.systemKnown && <Power on={false} busy={ui.pending('power')} stale={offline} onStale={() => ui.refuse('power')} offline={!h.thermostatOnline} t={t} onPower={v => ui.run('power', () => act.power(v))} />}</>}
     </div>
     <ul className="at-heat-chips">{h.rooms.map(r => <Chip r={r} t={t} lang={lang} now={now} />)}</ul>
@@ -296,10 +299,10 @@ export function HeatingPanel({ h, host, t, lang, now, sensors }: { h: Heating; h
       <div className="at-heat-hero-text"><h2>{tk(t, 'title')}</h2>{out && <small>{out}</small>}<p className="at-heat-hero-say">{sentence(h, t, lang)}</p>{offline && <p className="at-heat-stale">{tk(t, 'stale')}</p>}<Err text={ui.err('house', 'mode', 'power')} /></div>
       <span className="at-heat-hero-buddy"><Radiator tone={tone} /></span>
       <div className="at-heat-hero-ctl">
-        {h.system || !h.systemKnown ? <div className="at-heat-hero-temp"><Stepper value={st.shown} text={text} onStep={st.step} t={t} label={tk(t, 'houseTemp')} wait={offline} onWait={() => ui.refuse('house')} atMin={st.atMin} atMax={st.atMax} pending={st.pending} /><small className="at-heat-cap">{caption(h, t)}</small></div> : <div className="at-heat-hero-temp"><b className="at-heat-offword">{tk(t, 'offWord')}</b><small className="at-heat-cap">{tk(t, 'offHint')}</small></div>}
+        {h.system || !h.systemKnown ? <div className="at-heat-hero-temp"><Stepper value={st.shown} text={text} onStep={st.step} t={t} label={tk(t, 'houseTemp')} wait={offline} onWait={() => ui.refuse('house')} atMin={st.atMin} atMax={st.atMax} pending={st.pending} /><small className="at-heat-cap">{caption(h, t, lang)}</small></div> : <div className="at-heat-hero-temp"><b className="at-heat-offword">{tk(t, 'offWord')}</b><small className="at-heat-cap">{tk(t, 'offHint', { where: thermoWhere(h, t, lang) })}</small></div>}
         <ul className="at-heat-hero-facts">
         {partsOf(h).boiler && <li className={(m => m ? `is-${m}` : '')(boilerMark(h.boiler))}><Icon name={!h.boiler.online || h.boiler.relay === null ? 'warning' : 'flame'} size={15} />{!h.boiler.online ? tk(t, 'f.boilerOff') : h.boiler.relay === null ? tk(t, 'b.relayLost') : h.boiler.flame ? tk(t, 'f.burning', { v: setT(h.boiler.flow === null ? null : Math.round(h.boiler.flow), lang) }) : h.boiler.flame === null ? tk(t, 'b.flameUnknown') : tk(t, 'f.rest')}</li>}
-        <li><Icon name="thermo" size={15} />{h.thermostatOnline ? tk(t, 'f.screen') : tk(t, 'f.screenOff')}</li>
+        <li><Icon name="thermo" size={15} />{tk(t, h.thermostatOnline ? 'f.screen' : 'f.screenOff', { where: thermoWhere(h, t, lang) })}</li>
         <li className={openN || deafN ? 'is-warn' : ''}><Glyph d={WIN} />{[openN ? tk(t, 'f.winOpen', { n: openN }) : '', deafN ? tk(t, 'f.winSilent', { n: deafN }) : ''].filter(Boolean).join(' · ') || tk(t, 'f.winClosed')}</li>
       </ul>
         <div className="at-heat-hero-side">{(h.system || !h.systemKnown) && partsOf(h).mode && <ModeSwitch h={h} t={t} busy={ui.pending('mode')} stale={offline} onStale={() => ui.refuse('mode')} onMode={m => ui.run('mode', () => act.mode(m))} />}{partsOf(h).mode && <small className="at-heat-modehint">{h.mode === 'manual' ? tk(t, 'manualHint') : tk(t, 'autoHint')}</small>}
