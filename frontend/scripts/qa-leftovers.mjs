@@ -33,7 +33,8 @@ async function open(url, { w, h, locale = 'ru-RU', font = '100%' }) {
 for (const [w, h, theme] of [[1070, 764, 'light'], [764, 1070, 'dark'], [402, 874, 'light'], [1920, 1080, 'dark']]) {
   const tag = `${w}x${h} en-US ${theme}`, { ctx, page, errors } = await open(`${cards}/?card=vacuum&scenario=docked&theme=${theme}&lang=en#cleaning?filter=settings`, { w, h, locale: 'en-US' });
   await page.evaluate(() => document.querySelector('.at-vac-times')?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(200);
-  // since the times became hour : minute lists (.at-alarm-hm, the alarm's picker) there is no <input type=time> to measure: each list must show
+  // since the times became 24-hour hour : minute lists in every language (.at-alarm-hm, the alarm's picker; ff6b0ed, 20.11: «24-hour robot times»)
+  // there is no <input type=time> and no «10:00 PM» to measure: each list must show
   // its whole value, stand ≥ 44 px tall and stay inside its card
   const m = await page.evaluate(() => [...document.querySelectorAll('.at-vac-times select')].map(sel => { const r = sel.getBoundingClientRect(), card = sel.closest('.at-vac-card').getBoundingClientRect();
     return { has: sel.clientWidth, need: sel.scrollWidth, inside: r.left >= card.left - 1 && r.right <= card.right + 1, tall: r.height >= 44 }; }));

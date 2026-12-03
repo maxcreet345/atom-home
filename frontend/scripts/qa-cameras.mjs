@@ -267,7 +267,7 @@ try {
     const hd = await page.evaluate(() => { const l = document.querySelector('.hm-sheet .at-cam-layer[data-quality="high"]'); return { pending: l?.classList.contains('is-pending'), inert: l?.hasAttribute('inert'), hidden: l?.getAttribute('aria-hidden'), retry: !!l?.querySelector('.at-cam-retry'), low: !!document.querySelector('.hm-sheet .at-cam-layer:not([data-quality])') }; });
     const walked = []; for (let i = 0; i < 40; i++) { await page.keyboard.press('Tab'); walked.push(await page.evaluate(() => { const a = document.activeElement; return a?.closest('.at-cam-layer[data-quality="high"]') ? 'HD:' + (a.textContent || a.getAttribute('aria-label')) : a?.closest('.hm-sheet') ? 'sheet' : 'out'; })); }
     const tree = await page.locator('.hm-sheet .at-cam-stage').ariaSnapshot().catch(e => 'error: ' + e.message);
-    live('CODEX-016: the unseen full-quality layer is inert and aria-hidden while the light one plays', hd.pending && hd.inert && hd.hidden === 'true' && hd.retry && hd.low, hd);
+    check('CODEX-016: the unseen full-quality layer is inert and aria-hidden while the light one plays', hd.pending && hd.inert && hd.hidden === 'true' && hd.retry && hd.low, hd);
     check('CODEX-016: Tab never lands on its «Повторить»', !walked.some(x => x.startsWith('HD:')), walked.filter(x => x.startsWith('HD:')));
     live('CODEX-016: a screen reader hears neither its «Нет связи с камерой» nor its «Повторить»', !/Повторить|Нет связи/.test(tree), tree);
     await page.screenshot({ path: `${out}/codex016-hd-pending.png` }); await ctx.close(); }
