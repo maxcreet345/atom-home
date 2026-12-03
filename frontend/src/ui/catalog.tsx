@@ -1,7 +1,7 @@
 /* «＋ Добавить карточку» (book/06-dashboards/platform-2026/PROMPT-CARD-CATALOG.md): the installer finds a card by its name or by «category → make»,
  * picks the house's own device and the entities of the card's fields, sees the tile and the sheet on the house's data, names it, puts it in a room,
  * on Home or both, and adds it. Opening, the preview and saving send no command: the preview is drawn inert, on a host that refuses every call. */
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { Icon } from './primitives.tsx';
 import type { Registry } from '../model/registry.ts';
@@ -33,18 +33,23 @@ export interface CatalogProps { registry: Registry; config: HouseConfig; rooms: 
   /** opened from «Главная»: the card goes there when it can stand there */ fromHome?: boolean;
   /** an instance to edit (replace a binding, move, remove) */ editId?: string | null;
   /** saves the edit on the settings as they are at that moment; answers whether the house has it */ save: (fn: (c: HouseConfig) => void) => Promise<boolean>;
-  onClose: () => void; profiles?: Profile[] }
+  onClose: () => void; profiles?: Profile[];
+  /** the shell's toast for good news: the sheet closes after a save, so «Карточка добавлена» / «Карточка убрана · Вернуть» is said there */ tell?: (text: string, undo?: { label: string; run: () => void }) => void }
 type Tab = 'found' | 'all';
 /** A host the preview draws on: it reads the house, and refuses every command (the form is never a remote control). */
 const previewHostOf = (host: Host): Host => ({ ...host, call: () => Promise.reject(new Error('preview')), airStart: undefined, airStop: undefined, admin: false } as Host);
 const noRunner: Runner = { run: async () => false, busy: new Set() };
 const ck = (t: T, k: string, p?: Record<string, string | number>) => t(`cat.${k}` as Key, p);
 
+/** A new card's form as it was left, by profile, until the page is reloaded: «×», Escape, «Назад» of the browser, the arrow back and a tap
+ * beside the sheet all close the form, and what was chosen and typed waits for the next time the same card is opened. */
+type CardDraft = { deviceId?: string; bindings: Record<string, string>; rooms: InstanceRoom[]; name: string; room: string; placed: Place[] | null; roomTouched: boolean; opts: Record<string, string> };
+const drafts = new Map<string, CardDraft>();
 export function CardCatalog(props: CatalogProps) {
   const { config, editId } = props, list = props.profiles ?? PROFILES;
   const editing = editId ? config.profileInstances?.[editId] : undefined;
-  const [picked, setPicked] = useState<Profile | null>(() => editing ? profileById(editing.profileId, list) : null);
-  if (picked) return <CardForm {...props} profile={picked} instanceId={editing ? editId! : null} onBack={editing ? props.onClose : () => setPicked(null)} />;
+  const [picked, setPicked] = useState<Profile | null>(() => editing ? profileById(editing.profileId, list) : null), [round, setRound] = useState(0);
+  if (picked) return <CardForm key={`${picked.id}:${round}`} {...props} profile={picked} instanceId={editing ? editId! : null} onBack={editing ? props.onClose : () => setPicked(null)} onRestart={() => { drafts.delete(picked.id); setRound(r => r + 1); }} />;
   return <CatalogList {...props} list={list} onPick={setPicked} />;
 }
 function CatalogList({ registry, rooms, t, roomId, onClose, list, onPick }: CatalogProps & { list: Profile[]; onPick: (p: Profile) => void }) {
@@ -72,24 +77,26 @@ function CatalogList({ registry, rooms, t, roomId, onClose, list, onPick }: Cata
   </div>;
 }
 // ---- the form of one card ----
-function CardForm({ registry, config, rooms, t, lang, host, roomId, page, fromHome, save, onClose, onBack, profile, instanceId, profiles }: CatalogProps & { profile: Profile; instanceId: string | null; onBack: () => void }) {
+function CardForm({ registry, config, rooms, t, lang, host, roomId, page, fromHome, save, onClose, onBack, profile, instanceId, profiles, tell, onRestart }: CatalogProps & { profile: Profile; instanceId: string | null; onBack: () => void; /** forget the kept draft and start the form again */ onRestart?: () => void }) {
   const list = profiles ?? PROFILES, editing = instanceId ? config.profileInstances?.[instanceId] : undefined;
+  // a new card left half-done before: the form starts from it (an edit always starts from the saved card)
+  const [kept] = useState<CardDraft | undefined>(() => editing ? undefined : drafts.get(profile.id));
   const devices = useMemo(() => devicesFor(registry, profile), [registry, profile]);
   // a device that already has a card is not offered first: one appliance, one card
   const takenBy = (id: string) => Object.entries(config.profileInstances ?? {}).some(([k, i]) => k !== instanceId && i.deviceId === id);
   const free = devices.filter(d => !takenBy(d.id));
   const modDev = useMemo(() => moduleDevice(registry, profile), [registry, profile]);
   const firstDevice = editing?.deviceId ?? (modDev && !takenBy(modDev) ? modDev : undefined) ?? (free.length === 1 && devices.length === 1 ? free[0].id : free.find(d => roomId && d.areaId === roomId)?.id ?? (free.length === 1 ? free[0].id : undefined));
-  const [deviceId, setDeviceId] = useState<string | undefined>(firstDevice);
+  const [deviceId, setDeviceId] = useState<string | undefined>(kept ? kept.deviceId : firstDevice);
   // what the house already told the module (its settings): the card starts from it, and an edit sees a change made there since (never undoes it)
   const told = (dev?: string): Record<string, string> => { const ents = profile.module ? config.modules[profile.module]?.entities ?? {} : {}; return Object.fromEntries(profile.roles.map(r => [r.id, ents[r.id]]).filter((x): x is [string, string] => !!x[1] && !!registry.states[x[1]] && ofDevice(registry, profile, x[1], dev))); };
-  const [bindings, setBindings] = useState<Record<string, string>>(() => editing ? { ...editing.bindings, ...told(editing.deviceId) } : { ...suggestBindings(registry, profile, firstDevice), ...told(firstDevice) });
-  const [roomsDraft, setRooms] = useState<InstanceRoom[]>(() => editing?.rooms ? editing.rooms.map(r => ({ ...r, bindings: { ...r.bindings } })) : []);
+  const [bindings, setBindings] = useState<Record<string, string>>(() => kept ? { ...kept.bindings } : editing ? { ...editing.bindings, ...told(editing.deviceId) } : { ...suggestBindings(registry, profile, firstDevice), ...told(firstDevice) });
+  const [roomsDraft, setRooms] = useState<InstanceRoom[]>(() => kept ? kept.rooms.map(r => ({ ...r, bindings: { ...r.bindings } })) : editing?.rooms ? editing.rooms.map(r => ({ ...r, bindings: { ...r.bindings } })) : []);
   const dev = deviceId ? registry.devices.find(d => d.id === deviceId) : undefined;
-  const [name, setName] = useState(editing?.name ?? ''), [roomPicked, setRoom] = useState<string>(editing?.roomId === NO_ROOM ? '' : editing?.roomId ?? roomId ?? dev?.area_id ?? '');
+  const [name, setName] = useState(kept?.name ?? editing?.name ?? ''), [roomPicked, setRoom] = useState<string>(kept ? kept.room : editing?.roomId === NO_ROOM ? '' : editing?.roomId ?? roomId ?? dev?.area_id ?? '');
   // where it goes follows the card's room — the chosen device's, the room page it was opened from — until the installer presses a place himself;
   // the room follows the chosen device until he picks one himself. An edit starts from what was saved
-  const [placed, setPlaced] = useState<Place[] | null>(editing ? editing.placement : null), [roomTouched, setRoomTouched] = useState(editing?.roomId === NO_ROOM);
+  const [placed, setPlaced] = useState<Place[] | null>(kept ? kept.placed : editing ? editing.placement : null), [roomTouched, setRoomTouched] = useState(kept ? kept.roomTouched : editing?.roomId === NO_ROOM);
   // a card with no device to choose (the gas meter, the dashcam) stands where its main field's entity does, until the room is picked by hand
   const room = roomPicked || (!editing && !roomId && !roomTouched && !deviceId ? anchorRoom(registry, profile, bindings) ?? '' : '');
   // every card may also stand on a page of the panel; opened from a page, that page is where it goes
@@ -107,8 +114,12 @@ function CardForm({ registry, config, rooms, t, lang, host, roomId, page, fromHo
   // a module's own settings (a camera's go2rtc add-on and streams, the feeder's grams per portion): asked here, kept in the module's settings
   const optionFields = profile.module ? MODULES.find(m => m.id === profile.module)?.options ?? [] : [];
   const found = useMemo(() => moduleMatch(registry, profile), [registry, profile]);
-  const [opts, setOpts] = useState<Record<string, string>>(() => { const o: Record<string, unknown> = { ...(found?.options ?? {}), ...(profile.module ? config.modules[profile.module]?.options ?? {} : {}) }; return Object.fromEntries(Object.entries(o).filter((x): x is [string, string] => typeof x[1] === 'string' && !!x[1])); });
+  const [opts, setOpts] = useState<Record<string, string>>(() => { if (kept) return { ...kept.opts }; const o: Record<string, unknown> = { ...(found?.options ?? {}), ...(profile.module ? config.modules[profile.module]?.options ?? {} : {}) }; return Object.fromEntries(Object.entries(o).filter((x): x is [string, string] => typeof x[1] === 'string' && !!x[1])); });
   const optsMissing = optionFields.filter(f => f.required && !opts[f.key]?.trim());
+  // what the form holds now, kept when it closes by any way if it differs from how it opened; an added card or «Начать заново» leaves nothing
+  const now: CardDraft = { deviceId, bindings, rooms: roomsDraft, name, room: roomPicked, placed, roomTouched, opts };
+  const opened = useRef(JSON.stringify(now)), latest = useRef(now), finished = useRef(false); latest.current = now;
+  useEffect(() => () => { if (editing || finished.current) return; const d = latest.current; if (JSON.stringify(d) !== opened.current) drafts.set(profile.id, d); }, []);
   // what the house's settings can keep (letters, digits, _ . -): anything else would vanish on saving
   const optOk = (v: string | undefined) => !v?.trim() || /^[\w.\-]{1,64}$/.test(v.trim()), optsBad = optionFields.filter(f => !optOk(opts[f.key]));
   // the module drives the appliance it found: a card for another one of the same model is refused in words
@@ -135,15 +146,26 @@ function CardForm({ registry, config, rooms, t, lang, host, roomId, page, fromHo
         all[id] = { ...kept, ...draft, ...(legacy ? { legacyKey: legacy } : {}), ...(carried && !draft.name ? { name: carried } : {}), ...(undo ? { moduleUndo: undo } : {}) } as ProfileInstance;
         c.profileInstances = all;
       });
-      if (ok) { setNote(ck(t, editing ? 'savedEdit' : 'saved')); onClose(); }
+      if (ok) { finished.current = true; drafts.delete(profile.id); if (tell) tell(ck(t, editing ? 'savedEdit' : 'saved')); else setNote(ck(t, editing ? 'savedEdit' : 'saved')); onClose(); }
     } finally { setBusy(false); }
   };
-  const remove = () => ask({ text: ck(t, 'removeAsk', { name: view?.device.name ?? t(profile.titleKey as Key) }), yes: ck(t, 'remove'), run: () => void save(c => { const all = { ...(c.profileInstances ?? {}) }; delete all[instanceId!]; c.profileInstances = all; if (!Object.keys(all).length) delete c.profileInstances; if (profile.module && editing) untellModule(c, profile.module, editing as ProfileInstance & { moduleUndo?: ModuleUndo }); }).then(ok => { if (ok) onClose(); }) });
+  // «Убрать» says it was done and offers «Вернуть» for a while: the card comes back under its own id on the settings as they are then, and the
+  // module's settings its removal gave back return to what the card had told it — only while nobody has changed them since
+  const remove = () => ask({ text: ck(t, 'removeAsk', { name: view?.device.name ?? t(profile.titleKey as Key) }), yes: ck(t, 'remove'), run: () => {
+    const id = instanceId!; let gone: ProfileInstance | undefined, modBefore: string | undefined, modAfter: string | undefined;
+    const mod = profile.module, snap = (c: HouseConfig) => mod ? JSON.stringify(c.modules[mod] ?? null) : undefined;
+    void save(c => { const all = { ...(c.profileInstances ?? {}) }; gone = all[id]; modBefore = snap(c); delete all[id]; c.profileInstances = all; if (!Object.keys(all).length) delete c.profileInstances; if (mod && editing) untellModule(c, mod, editing as ProfileInstance & { moduleUndo?: ModuleUndo }); modAfter = snap(c); }).then(ok => {
+      if (!ok) return; onClose();
+      const back = gone; if (!back || !tell) return;
+      tell(ck(t, 'removed'), { label: ck(t, 'undo'), run: () => void save(c => { if (c.profileInstances?.[id]) return; c.profileInstances = { ...(c.profileInstances ?? {}), [id]: back }; if (mod && modBefore !== undefined && snap(c) === modAfter) { const was = JSON.parse(modBefore); if (was === null) delete c.modules[mod]; else c.modules[mod] = was; } }).then(ok2 => { if (ok2) tell(ck(t, 'restored')); }) });
+    });
+  } });
   const setRole = (role: string, v: string) => setBindings(b => { const n = { ...b }; if (v) n[role] = v; else delete n[role]; return n; });
   const roomList = [...rooms.filter(r => r.id !== NO_ROOM)];
   return <div className="hm-sheet-body at-cards" data-step="form" data-profile={profile.id}>
     <div className="hm-sheet-head"><button type="button" className="hm-icon-btn at-cards-back" aria-label={ck(t, 'back')} onClick={onBack}><Icon name="back" size={20} /></button><div><small>{[ck(t, `cat.${profile.category}`), profile.brand].filter(Boolean).join(' · ')}</small><h2>{t(profile.titleKey as Key)}</h2></div><button type="button" className="hm-icon-btn" aria-label={t('ui.closeSheet')} onClick={onClose}>×</button></div>
     <p className="hm-muted at-cards-desc">{t(profile.descKey as Key)}</p>
+    {kept && onRestart && <div className="hm-card at-setup-cardhint at-cards-draft" role="status"><p>{ck(t, 'draft')}</p><button type="button" className="hm-pill" data-action="restart-card" onClick={() => { finished.current = true; onRestart(); }}>{ck(t, 'draftReset')}</button></div>}
     {needDevice && <section className="at-cards-sec" data-part="device"><h3>{ck(t, 'step.device')}</h3>
       {devices.length === 0 ? <p className="at-cards-miss" role="status">{profile.integration ? ck(t, 'needIntegration', { name: profile.integration.name }) : ck(t, 'notFound')}</p>
         : <div className="hm-rows" role="radiogroup" aria-label={ck(t, 'step.device')}>{devices.map(d => { const taken = Object.entries(config.profileInstances ?? {}).find(([k, i]) => k !== instanceId && i.deviceId === d.id);

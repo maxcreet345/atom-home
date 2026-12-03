@@ -35,11 +35,13 @@ export interface SetupProps { registry: Registry; config: HouseConfig; onChange:
   /** the house's settings have not been read yet (the shell's `configPending`): nothing typed here could be saved, so nothing can be typed */ pending?: boolean;
   /** the price of a kWh in Home Assistant's own Energy settings, when the house has one there (`prefTariff`): what the panel counts by until the first own tariff */ haPrice?: number | null;
   /** the sections this house has (the shell's `present`); not given: every section is offered in «Разделы» */ sections?: readonly string[];
-  /** «Доступ»: Home Assistant's users and the named screens are read through it; «Посмотреть глазами» hands the user to the shell */ host?: Host; onViewAs?: (u: AccessUser) => void }
+  /** «Доступ»: Home Assistant's users and the named screens are read through it; «Посмотреть глазами» hands the user to the shell */ host?: Host; onViewAs?: (u: AccessUser) => void;
+  /** the shell's own toast for good news («Сохранено»): said where every refusal is said, in sight whatever the page is scrolled to */ tell?: (text: string, undo?: { label: string; run: () => void }) => void }
 /** A question before something is deleted or replaced: what exactly, a cancel, and the answer's own word on the button. */
 export type Question = { text: string; yes: string; run: () => void };
 type AskFn = (q: Question) => void;
-type Patch = (fn: (c: HouseConfig) => void) => void;
+/** the same as `Save`; a field that hands its answer back (`DraftInput`) keeps what was typed when the house refused it */
+type Patch = (fn: (c: HouseConfig) => void) => Promise<boolean>;
 /** The same edit, answering whether the house has it (release classic, step 4 — studio ST-03, CODEX-004): a form that sent something keeps it
  * until then, and a photo's file is asked to go only after. */
 type Save = (fn: (c: HouseConfig) => void) => Promise<boolean>;
@@ -47,32 +49,32 @@ type Save = (fn: (c: HouseConfig) => void) => Promise<boolean>;
  * host element and never a control of the panel (audit 2026-11-09, round 2). */
 const activeIn = (node: Node | null | undefined): HTMLElement | null => ((node?.getRootNode() ?? document) as Document | ShadowRoot).activeElement as HTMLElement | null;
 /** In-panel configurator: every control edits a copy of HouseConfig and hands it back; the caller saves and re-discovers. */
-export function Setup({ registry, config, onChange, admin, t, lang, warnings, photos, tab: placed, onTab, pending, haPrice, sections, host, onViewAs }: SetupProps) {
+export function Setup({ registry, config, onChange, admin, t, lang, warnings, photos, tab: placed, onTab, pending, haPrice, sections, host, onViewAs, tell }: SetupProps) {
   const [own, setOwn] = useState<Tab>('devices');
   // the tabs in the owner's order (23.11.2026); the address without a tab opens the first of them, an address that names a tab opens that one
   const order = setupTabOrder(config.setupTabs), first = order[0];
   const [ownPicked, setOwnPicked] = useState(false);
   const tab: Tab = onTab ? ((TABS as readonly string[]).includes(placed ?? '') ? placed as Tab : first) : ownPicked ? own : first;
   const setTab = (id: Tab) => { if (onTab) onTab(id === first ? null : id); else { setOwn(id); setOwnPicked(true); } };
-  const [note, setNote] = useState(''), [question, ask] = useState<Question | null>(null);
+  const [question, ask] = useState<Question | null>(null);
   const home = useMemo(() => discover(registry, config, claimedEntities(registry, config)), [registry, config]);
-  /** «Saved» appears only after the store confirms; a refused save is reported by the panel and clears the note. */
+  /** «Сохранено» is said only after the store confirms, by the shell's toast; a refused save is said by the shell the same way. */
   // Every edit is made on the settings as they are NOW, not on the copy of the render that drew the control: a question may stay open for
   // minutes while another screen saves something, and «Удалить» then wrote that old copy over it. `given` is the last config the shell
   // handed in, `live` the same plus what has just been sent (two edits in one tick build on each other); a refused save returns to `given`.
   const given = useRef(config), live = useRef(config); if (given.current !== config) { given.current = config; live.current = config; }
   // A save answers whether the house has it (ST-03): «Добавить кнопку» and «Импорт» keep what they sent until then and after a refusal; a photo's
   // file is asked to go only after (CODEX-004). The shell has already said why a save was refused; nothing more here.
-  const commit = async (next: HouseConfig, done: string): Promise<boolean> => { live.current = next; setNote(t('setup.saving')); try { await onChange(next); setNote(done); return true; } catch { live.current = given.current; setNote(''); return false; } };
+  const commit = async (next: HouseConfig, done: string): Promise<boolean> => { live.current = next; try { await onChange(next); tell?.(done); return true; } catch { live.current = given.current; return false; } };
   const save: Save = fn => { const next = structuredClone(live.current); fn(next); return commit(normaliseConfig(next).config, t('setup.saved')); };
-  const patch: Patch = fn => { void save(fn); };
+  const patch: Patch = fn => save(fn);
   // a question belongs to the tab it was asked on: «Назад» or a tap on another tab takes it away with the page under it
   useEffect(() => { ask(null); }, [tab]);
   const friendly = (id: string) => { const n = registry.states[id]?.attributes?.friendly_name; return typeof n === 'string' && n.trim() && !ENTITY_ID.test(n) ? n.trim() : undefined; };
   const lock = pending || undefined;
   if (!admin) return <div className="hm-card at-placeholder"><Icon name="lock" size={40} /><p className="hm-muted">{t('setup.adminOnly')}</p></div>;
   const tabs: Array<[Tab, Key]> = order.map(id => [id, `setup.${id}` as Key]);
-  return <div className="at-setup" data-tab={tab} data-told={[pending !== undefined && 'pending', haPrice !== undefined && 'price', sections && 'sections'].filter(Boolean).join(' ') || undefined} onInput={() => { if (note) setNote(''); /* a stale «Сохранено» goes as soon as something new is typed; on the way UP, after the field has kept its text (in the capture phase this redraw reset the field and ate the first keystroke) */ }}>
+  return <div className="at-setup" data-tab={tab} data-told={[pending !== undefined && 'pending', haPrice !== undefined && 'price', sections && 'sections'].filter(Boolean).join(' ') || undefined}>
     <div className="hm-range-tabs at-setup-tabs" role="group" aria-label={t('setup.title')} ref={el => { const on = el?.querySelector<HTMLElement>('.is-active'); if (el && on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - 8; /* a phone: the open tab is never beyond the edge of the bar */ }}>{tabs.map(([id, key]) => <button type="button" key={id} aria-pressed={tab === id} className={tab === id ? 'is-active' : ''} onClick={() => setTab(id)}>{t(key)}</button>)}</div>
     {warnings.length > 0 && <details className="hm-fold"><summary><span>{t('setup.warnings')} ({warnings.length})</span><Icon name="next" size={18} /></summary><div className="hm-fold-body">{warnings.map(w => <p className="hm-muted">{w}</p>)}</div></details>}
     {tab === 'devices' && <DevicesTab onModules={() => setTab('modules')} home={home} config={config} patch={patch} save={save} ask={ask} t={t} lang={lang} photos={photos} friendly={friendly} lock={lock} />}
@@ -85,7 +87,6 @@ export function Setup({ registry, config, onChange, admin, t, lang, warnings, ph
     {tab === 'access' && <AccessTab registry={registry} config={config} save={save} ask={ask} t={t} host={host} onViewAs={onViewAs} lock={lock} />}
     {tab === 'buttons' && <ButtonsTab config={config} patch={patch} save={save} ask={ask} t={t} registry={registry} lock={lock} />}
     {tab === 'home' && <HomeTab onReorder={() => { if (onTab) onTab('home'); else { setOwn('home'); setOwnPicked(true); } }} config={config} fresh={() => live.current} patch={patch} ask={ask} onImport={cfg => commit(cfg, t('setup.imported'))} t={t} lock={lock} />}
-    {note && <div className="hm-badge tone-calm at-note" role="status">{note}</div>}
     {question && <Ask q={question} t={t} onClose={() => ask(null)} />}
   </div>;
 }
@@ -109,12 +110,19 @@ type InputRest = { type: 'text' | 'number' | 'date' | 'url'; placeholder?: strin
  * field bound straight to the configuration was reset under the fingers: here the text is a local draft while the field has focus and
  * reaches the configuration on blur or Enter (Escape gives the stored value back). `onCommit` may answer with an error text: nothing is
  * saved then, the stored value returns and the text is shown under the field. */
-function DraftInput({ value, onCommit, label, seen, ...rest }: { value: string; onCommit: (v: string) => string | void; /** the accessible name when the caption beside the field does not say whose it is («Название: Кухня») */ label?: string; /** what the error was said about (the row as stored): once that changes, the error is about the past and goes */ seen?: string } & InputRest) {
+function DraftInput({ value, onCommit, label, seen, ...rest }: { value: string; /** an error text (nothing saved), or the save's answer: refused (a conflict with another screen, the house away), the typed text stays in the field to send again */ onCommit: (v: string) => string | void | Promise<boolean>; /** the accessible name when the caption beside the field does not say whose it is («Название: Кухня») */ label?: string; /** what the error was said about (the row as stored): once that changes, the error is about the past and goes */ seen?: string } & InputRest) {
   const [draft, setDraft] = useState<string | null>(null), [err, setErr] = useState(''), errId = useId();
   const seenAt = useRef(seen); if (seenAt.current !== seen) { seenAt.current = seen; if (err) setErr(''); }
-  const live = useRef<{ draft: string | null; value: string; onCommit: (v: string) => string | void }>({ draft, value, onCommit }); live.current = { draft, value, onCommit };
+  const live = useRef<{ draft: string | null; value: string; onCommit: (v: string) => string | void | Promise<boolean> }>({ draft, value, onCommit }); live.current = { draft, value, onCommit };
   const field = useRef<HTMLInputElement>(null);
-  const commit = () => { const now = live.current; if (now.draft === null) return; live.current = { ...now, draft: null }; setDraft(null); const bad = now.draft !== now.value ? now.onCommit(now.draft) || '' : ''; setErr(bad); if (bad && field.current) field.current.value = now.value; /* a refused text never stays in the field as if it were stored */ };
+  const commit = () => {
+    const now = live.current; if (now.draft === null) return; live.current = { ...now, draft: null }; setDraft(null);
+    const r = now.draft !== now.value ? now.onCommit(now.draft) : undefined;
+    // a save the house refused (another screen saved first: the panel now shows the fresh settings): what was typed comes back into the field,
+    // so Enter or leaving the field sends it again on the fresh settings — unless something new has been typed meanwhile
+    if (r instanceof Promise) { const sent = now.draft; setErr(''); void r.then(ok => { if (ok || live.current.draft !== null) return; live.current = { ...live.current, draft: sent }; setDraft(sent); }); return; }
+    const bad = r || ''; setErr(bad); if (bad && field.current) field.current.value = now.value; /* a refused text never stays in the field as if it were stored */
+  };
   // a field taken off the screen with a draft in it (another tab, the row folded) is a field that was left: what was typed is not thrown away
   useEffect(() => () => { const now = live.current; if (now.draft !== null && now.draft !== now.value) now.onCommit(now.draft); }, []);
   return <><input ref={field} {...(rest as Record<string, unknown>)} value={draft ?? value} aria-label={label} aria-invalid={err ? true : undefined} aria-describedby={err ? errId : undefined} onInput={e => { const v = (e.target as HTMLInputElement).value; live.current = { ...live.current, draft: v }; setDraft(v); if (err) setErr(''); }} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); live.current = { ...live.current, draft: null }; setDraft(null); if (field.current) field.current.value = value; } }} />{err && <small className="at-field-err" role="alert" id={errId}>{err}</small>}</>;

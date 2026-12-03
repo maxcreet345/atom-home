@@ -93,7 +93,7 @@ test('CODEX-003 (panel): switching an alarm off and changing the theme meanwhile
   const handlers = app.slice(app.indexOf('  const applyConfig = async'), app.indexOf('  const lang = config.home.language'));
   const make = new Function('config', 'store', 'SaveError', 'rebaseAlarms', `
     let visible = config; const confirmed = { current: config }, unsaved = { current: new WeakSet() }, saveSeq = { current: 0 }, failedSeq = { current: 0 }, configPending = false;
-    const setConfig = next => { visible = next; }, onConfigChange = () => {}, notify = () => {}, translator = () => s => s;
+    const setConfig = next => { visible = next; }, onConfigChange = () => {}, notify = () => {}, translator = () => s => s, toastSticky = { current: false }, dropToast = () => {};
     ${stripTypeScriptTypes(handlers)}
     return { applyConfig, applyAlarms, get visible() { return visible; } };`);
   const { box, store } = slowHouse(), loaded = await store.load(), ui = make(loaded.config, store, SaveError, rebaseAlarms);
