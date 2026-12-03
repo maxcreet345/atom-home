@@ -4,9 +4,15 @@ import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { fixturePath } from './fixtures.mjs';
+import { withoutHeatingAutomation, unavailable, roomLights, ownerButtons } from './stand-overlays.mjs';
 const root = resolve(import.meta.dirname, '..'), dist = resolve(root, 'dist-preview'), out = resolve(root, process.argv[2] ?? 'evidence/audit-behaviour'); await mkdir(out, { recursive: true });
 const fixture = await readFile(fixturePath('criuleni-registry.json'), 'utf8');
-const server = createServer(async (req, res) => { try { const u = new URL(req.url, 'http://l'); if (u.pathname === '/') { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}#root{height:100%}</style><div id="root"></div><script type="module">import "/atom-preview.js";window.ready=true</script>'); return; } if (u.pathname === '/fixture.json') { res.setHeader('content-type', 'application/json'); res.end(fixture); return; } const p = resolve(dist, '.' + decodeURIComponent(u.pathname)); res.setHeader('content-type', ({ '.js': 'application/javascript', '.css': 'text/css' })[extname(p)] ?? 'application/octet-stream'); res.end(await readFile(p)); } catch { res.statusCode = 404; res.end(); } });
+// The behaviour part needs what the 21.11 house no longer has (stand-overlays.mjs): the house thermostat as Home's tile (a house without the
+// heating automation; Criuleni's heating card is qa-heating's), one lamp off the network, and an owner's «Свет выкл.» button of Home.
+const plainFx = withoutHeatingAutomation(JSON.parse(fixture)), offLamp = roomLights(plainFx).filter(id => !/_ambient$/.test(id)).at(-1); /* an ambient channel is drawn inside its chandelier's tile */ unavailable(plainFx, offLamp);
+const plain = JSON.stringify(plainFx);
+const STILL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+const server = createServer(async (req, res) => { try { const u = new URL(req.url, 'http://l'); if (u.pathname === '/') { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}#root{height:100%}</style><div id="root"></div><script type="module">import "/atom-preview.js";window.ready=true</script>'); return; } if (/^\/api\/(camera|image)_proxy\//.test(u.pathname)) { res.setHeader('content-type', 'image/png'); res.end(STILL); return; } /* a camera's still or an image entity (the robot's map) that HA serves: a blank frame here instead of a 404 in the console */ if (u.pathname === '/fixture.json' || u.pathname === '/fixture-plain.json') { res.setHeader('content-type', 'application/json'); res.end(u.pathname === '/fixture.json' ? fixture : plain); return; } const p = resolve(dist, '.' + decodeURIComponent(u.pathname)); res.setHeader('content-type', ({ '.js': 'application/javascript', '.css': 'text/css' })[extname(p)] ?? 'application/octet-stream'); res.end(await readFile(p)); } catch { res.statusCode = 404; res.end(); } });
 await new Promise(r => server.listen(0, '127.0.0.1', r)); const origin = 'http://127.0.0.1:' + server.address().port;
 const has = (page, sel) => page.evaluate(sel => !!document.querySelector(sel), sel);
 const browser = await chromium.launch(); const checks = []; const check = (n, p, d = {}) => checks.push({ n, p, ...d }); const errors = [];
@@ -14,9 +20,9 @@ const browser = await chromium.launch(); const checks = []; const check = (n, p,
 const ownerConfig = await readFile(fixturePath('atom-home-config-20261028.json'), 'utf8');
 try {
   for (const [w, h] of [[1070, 764], [402, 874]]) {
-    const page = await browser.newPage({ viewport: { width: w, height: h } }); const consoleErrors = []; page.on('pageerror', e => errors.push(`${w}x${h}: ${e.message}`)); page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 160)); });
+    const page = await browser.newPage({ viewport: { width: w, height: h } }); const consoleErrors = []; page.on('pageerror', e => errors.push(`${w}x${h}: ${e.message}`)); page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 160)); }); const missing = []; page.on('response', r => { if (r.status() >= 400) missing.push(`${r.status()} ${new URL(r.url()).pathname}`); });
     await page.goto(origin); await page.waitForFunction(() => window.ready);
-    await page.evaluate(async cfg => { localStorage.clear(); const fx = await (await fetch('/fixture.json')).json(); await window.mountPreview(document.getElementById('root'), fx, JSON.parse(cfg)); }, ownerConfig);
+    await page.evaluate(async cfg => { localStorage.clear(); const fx = await (await fetch('/fixture-plain.json')).json(); await window.mountPreview(document.getElementById('root'), fx, JSON.parse(cfg)); }, JSON.stringify(ownerButtons(JSON.parse(ownerConfig), plainFx)));
     await page.waitForSelector('.at-shell'); await page.waitForTimeout(800);
     const tag = `${w}x${h}`, shot = name => page.screenshot({ path: resolve(out, `${tag}-${name}.png`) });
     const go = async id => { await page.evaluate(id => { location.hash = '#' + id; }, id); await page.waitForTimeout(400); };
@@ -36,20 +42,20 @@ try {
     // audit C1: a switched-off thermostat asks before heating starts; the confirmed call carries hvac_mode heat
     const thermoOff = await page.evaluate(() => /Выкл|Off|Oprit/i.test(document.querySelector('.ah-thermo .ah-thermo-value small')?.innerText ?? ''));
     const confirmIfAsked = async () => { const dlg = await page.$('.hm-confirm'); if (dlg) { await page.click('.hm-confirm .is-primary'); await page.waitForTimeout(300); return true; } return false; };
-    await page.evaluate(() => document.querySelector('.ah-thermo .ah-chev.is-up').click()); await page.waitForTimeout(400); const askedUp = await confirmIfAsked(); c = await last();
+    await page.evaluate(() => document.querySelector('.ah-thermo .ah-chev.is-up').click()); await page.waitForTimeout(1400); /* quick taps add up: one command after a pause of 700 ms (targetDraft) */ const askedUp = await confirmIfAsked(); c = await last();
     check(`${tag}/thermostat-up-sets-target-plus-step`, c.domain === 'climate' && c.service === 'set_temperature' && (Math.abs(c.data.temperature - (target + 0.5)) < 1e-6 || Math.abs(c.data.temperature - (target + 1)) < 1e-6) && (!thermoOff || (askedUp && c.data.hvac_mode === 'heat')), { c, target, thermoOff, askedUp });
     await page.evaluate(() => document.querySelector('.ah-thermo .ah-chev.is-down').click()); await page.waitForTimeout(400); const askedDown = !!(await page.$('.hm-confirm')); await page.waitForTimeout(1600); c = await last(); /* UX-07 of 17.11: «−» of a switched-off thermostat only lowers the target — no question, no hvac_mode; the step is sent after a short pause */
     check(`${tag}/thermostat-down-sets-target-minus-step`, c.domain === 'climate' && (Math.abs(c.data.temperature - (target - 0.5)) < 1e-6 || Math.abs(c.data.temperature - (target - 1)) < 1e-6) && !askedDown && c.data.hvac_mode === undefined, { c, askedDown });
-    // 3. scene button «Свет выкл.» (homeassistant.turn_off, 9 lights): «switch everything off» asks first whatever the button's own flag says
+    // 3. scene button «Свет выкл.» (homeassistant.turn_off, every room lamp): «switch everything off» asks first whatever the button's own flag says
     //    (audit 2026-11-09); nothing leaves before the answer, the answer sends the nine targets
     const sceneN0 = (await log()).filter(x => x.domain !== 'ws').length;
     await page.evaluate(() => [...document.querySelectorAll('.ah-scene strong')].find(s => /Свет выкл/.test(s.innerText)).closest('button').click()); await page.waitForTimeout(400);
     const sceneAsked = await has('.hm-confirm'), sceneEarly = (await log()).filter(x => x.domain !== 'ws').length - sceneN0;
     if (sceneAsked) { await page.click('.hm-confirm .is-primary'); await page.waitForTimeout(400); } c = await last();
-    check(`${tag}/scene-all-off-asks-then-calls-service-with-targets`, sceneAsked && sceneEarly === 0 && c.domain === 'homeassistant' && c.service === 'turn_off' && Array.isArray(c.data.entity_id) && c.data.entity_id.length === 9 && !(await has('.hm-confirm')), { c, sceneAsked, sceneEarly });
+    check(`${tag}/scene-all-off-asks-then-calls-service-with-targets`, sceneAsked && sceneEarly === 0 && c.domain === 'homeassistant' && c.service === 'turn_off' && Array.isArray(c.data.entity_id) && JSON.stringify(c.data.entity_id) === JSON.stringify(roomLights(plainFx)) && !(await has('.hm-confirm')), { c, sceneAsked, sceneEarly });
     // 4. thermostat tile opens the sheet; Escape closes it; scrim click closes it
     await page.evaluate(() => document.querySelector('.ah-thermo .ah-tile-hit').click()); await page.waitForTimeout(400);
-    check(`${tag}/thermostat-sheet-opens`, /Отопление дома/.test(await text('.hm-sheet h2')));
+    const thermoName = await text('.ah-thermo .ah-tile-text strong'); check(`${tag}/thermostat-sheet-opens`, !!thermoName && (await text('.hm-sheet h2')).includes(thermoName), { thermoName, h2: await text('.hm-sheet h2') });
     await page.keyboard.press('Escape'); await page.waitForTimeout(300); const escClosed = !(await has('.hm-sheet'));
     await page.evaluate(() => document.querySelector('.ah-thermo .ah-tile-hit').click()); await page.waitForTimeout(400);
     await page.mouse.click(w - 4, 4); await page.waitForTimeout(300); const scrimClosed = !(await has('.hm-sheet'));
@@ -63,7 +69,7 @@ try {
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     await go('lights');
     // 6. unavailable device: toggle disabled, tile faded
-    const offKey = await page.evaluate(() => document.querySelector('.ah-tile.is-off')?.dataset.deviceKey);
+    const offKey = await page.evaluate(id => document.querySelector(`.ah-tile.is-off[data-device-key="e:${id}"]`)?.dataset.deviceKey, offLamp);
     check(`${tag}/unavailable-tile-cannot-toggle`, !!offKey && await page.evaluate(k => document.querySelector(`.ah-tile[data-device-key="${k}"] .ah-tile-hit`).disabled, offKey), { offKey });
     // 7. navigation: every section renders, back from room returns to rooms, history back works
     const sections = ['rooms', 'lights', 'climate', 'cleaning', 'energy', 'systems', 'setup', 'home'];
@@ -77,7 +83,9 @@ try {
     // 8. segments hide a section hidden in the config
     await go('systems'); const segs = await page.evaluate(() => [...document.querySelectorAll('.ah-segments button')].map(b => b.innerText));
     await page.evaluate(() => { const cfg = window.atomPreview.config; cfg.sections = { ...cfg.sections, cleaning: { hidden: true } }; window.atomPreview.redraw?.(); }); await page.waitForTimeout(300);
-    check(`${tag}/segments-list-sections`, JSON.stringify(segs) === JSON.stringify(['Все', 'Климат', 'Уборка']), { segs }); // «Свет» is its own nav entry since 1.10.0; «Энергия» and «Безопасность» since 1.27.0 (this house has one camera: no «Камеры» tab)
+    const segsHidden = await page.evaluate(() => [...document.querySelectorAll('.ah-segments button')].map(b => b.innerText));
+    // «Свет» is its own nav entry since 1.10.0; «Энергия» and «Безопасность» since 1.27.0; the 21.11 house has several cameras: «Камеры» is a tab
+    check(`${tag}/segments-list-sections`, JSON.stringify(segs) === JSON.stringify(['Все', 'Климат', 'Уборка', 'Камеры']) && JSON.stringify(segsHidden) === JSON.stringify(['Все', 'Климат', 'Камеры']), { segs, segsHidden });
     // 9. languages: switch to ro and en, no raw keys anywhere on home/systems/setup
     const langResults = {};
     for (const lang of ['ro', 'en', 'ru']) {
@@ -99,7 +107,7 @@ try {
     const n0 = (await log()).length; await page.evaluate(() => [...document.querySelectorAll('.ah-scene strong')].find(s => s.innerText === 'QA confirm')?.closest('button').click()); await page.waitForTimeout(300);
     const confirmShown = await has('.hm-confirm'); await page.evaluate(() => document.querySelector('.hm-confirm .is-primary')?.click()); await page.waitForTimeout(300);
     check(`${tag}/confirm-button-asks-then-calls`, confirmShown && (await log()).length === n0 + 1 && (await last()).domain === 'script', { confirmShown, n: (await log()).length - n0 });
-    check(`${tag}/no-console-errors`, consoleErrors.length === 0, { consoleErrors: consoleErrors.slice(0, 5) });
+    check(`${tag}/no-console-errors`, consoleErrors.length === 0, { consoleErrors: consoleErrors.slice(0, 5), missing: [...new Set(missing)].slice(0, 5) });
     await page.close();
   }
   // ===== The shell (audit 2026-11-09, round 1 fixes): navigation, history, focus, the one command runner, announcements, sheets =====
@@ -113,7 +121,7 @@ try {
     const to = async id => { await page.evaluate(id => { location.hash = '#' + id; }, id); await page.waitForTimeout(350); };
     const sent = () => page.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws'));
     const active = () => page.evaluate(() => { const a = document.activeElement; return a ? { tag: a.tagName, cls: String(a.className).slice(0, 60), text: (a.getAttribute('aria-label') ?? a.textContent ?? '').trim().slice(0, 50) } : null; });
-    const toast = () => page.evaluate(() => document.querySelector('.hm-toast')?.innerText.trim() ?? null);
+    const toast = () => page.evaluate(() => document.querySelector('.hm-toast > span')?.innerText.trim() ?? null); // the message: a refusal also carries «Повторить» (.hm-toast-again)
     const nav = async label => { await page.evaluate(label => [...document.querySelectorAll('.hm-sidebar nav button, .hm-tabbar button')].find(b => b.innerText.trim() === label)?.click(), label); await page.waitForTimeout(350); };
     // --- a new section opens at its top; Back restores the place it left
     await to('home'); await page.evaluate(() => { document.querySelector('.hm-main').scrollTop = 500; }); const left = await top();
@@ -135,7 +143,8 @@ try {
     const fall = {}; for (const [bad, good] of [['weather', '#home'], ['rooms?room=nope', '#rooms'], ['home?device=ghost', '#home'], ['nonsense', '#home']]) { await to(bad); fall[bad] = await hash() === good && await has(page, '.hm-page > *'); }
     check(`${tag}/stale-addresses-fall-back-to-a-real-page`, Object.values(fall).every(Boolean), fall);
     // --- the confirmation closes on Back and on navigation and never fires over another page
-    const valve = 'valve.vannaia_kran_vody_vannoi', openValve = async () => { await to('systems?device=e%3A' + valve); await page.waitForSelector('.hm-sheet'); await page.evaluate(() => [...document.querySelectorAll('.hm-sheet .at-actions .hm-pill')].find(b => /Открыть/.test(b.innerText)).click()); await page.waitForSelector('.hm-confirm'); };
+    // a water valve, closed: «Открыть» asks first (closing it is one touch, the owner's decision); the 21.11 house has two, both open
+    const valve = await page.evaluate(() => Object.keys(window.atomPreview.host.states()).filter(id => id.startsWith('valve.')).sort().at(0)), openValve = async () => { await page.evaluate(id => window.atomPreview.setStates({ [id]: 'closed' }), valve); await to('systems?device=e%3A' + valve); await page.waitForSelector('.hm-sheet'); await page.evaluate(() => [...document.querySelectorAll('.hm-sheet .at-actions .hm-pill')].find(b => /Открыть/.test(b.innerText)).click()); await page.waitForSelector('.hm-confirm'); };
     await openValve(); const n0 = (await sent()).length;
     const trap = await page.evaluate(() => ({ sheetInert: document.querySelector('.hm-scrim:not(.is-top)')?.hasAttribute('inert'), skipInert: document.querySelector('.at-skip')?.hasAttribute('inert'), mainInert: document.querySelector('.hm-main')?.hasAttribute('inert'), describedBy: !!document.getElementById(document.querySelector('.hm-confirm')?.getAttribute('aria-describedby'))?.textContent, labelledBy: !!document.getElementById(document.querySelector('.hm-confirm')?.getAttribute('aria-labelledby'))?.textContent }));
     const stops = []; for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); stops.push(await page.evaluate(() => !!document.activeElement?.closest('.hm-confirm') || document.activeElement === document.body)); } // past the last button the focus leaves the page for the browser's own controls, never for what lies under the question
@@ -157,10 +166,10 @@ try {
     await page.evaluate(() => document.querySelector('.hm-confirm .is-primary').click()); await page.waitForTimeout(500);
     check(`${tag}/offline-confirmed-action-says-no-connection-and-sends-nothing`, !(await has(page, '.hm-confirm')) && await toast() === 'Нет связи с домом' && (await sent()).length === n0, { toast: await toast(), sent: (await sent()).length - n0 });
     // --- announcements: one calm and one urgent region; the loss is in the urgent one once, the return in the calm one
-    const live = await page.evaluate(() => ({ polite: document.querySelectorAll('.at-shell > [aria-live="polite"]').length, assertive: document.querySelectorAll('.at-shell > [aria-live="assertive"]').length, lost: [...document.querySelectorAll('.at-shell [aria-live="assertive"] .at-vh')].filter(x => x.textContent === 'Нет связи с домом').length, alerts: [...document.querySelectorAll('.at-shell > [role="alert"], .at-shell > .hm-main [role="alert"]')].filter(x => /Нет связи с домом/.test(x.textContent)).length, badge: document.querySelectorAll('.hm-head .hm-badge.tone-danger').length, railIsButton: document.querySelector('.hm-conn')?.tagName === 'BUTTON' }));
+    const live = await page.evaluate(() => ({ polite: document.querySelectorAll('.at-shell > [role="status"][aria-live="polite"]').length, politeLoss: [...document.querySelectorAll('.at-shell [aria-live="polite"]')].filter(x => /Нет связи с домом/.test(x.textContent)).length, assertive: document.querySelectorAll('.at-shell > [aria-live="assertive"]').length, lost: [...document.querySelectorAll('.at-shell [aria-live="assertive"] .at-vh')].filter(x => x.textContent === 'Нет связи с домом').length, alerts: [...document.querySelectorAll('.at-shell > [role="alert"], .at-shell > .hm-main [role="alert"]')].filter(x => /Нет связи с домом/.test(x.textContent)).length, badge: document.querySelectorAll('.hm-head .hm-badge.tone-danger').length, railIsButton: document.querySelector('.hm-conn')?.tagName === 'BUTTON' }));
     await page.evaluate(() => window.atomPreview.setOnline(true)); await page.waitForTimeout(250);
-    const calm = await page.evaluate(() => ({ said: document.querySelector('.at-shell > [aria-live="polite"]')?.textContent, lost: document.querySelectorAll('.at-shell [aria-live="assertive"] .at-vh').length, badge: document.querySelectorAll('.hm-head .hm-badge.tone-danger').length }));
-    check(`${tag}/connection-lost-and-back-are-each-announced-once`, live.polite === 1 && live.assertive === 1 && live.lost === 1 && live.alerts === 0 && live.badge === 1 && !live.railIsButton && calm.said === 'Связь с домом восстановлена' && calm.lost === 0 && calm.badge === 0, { live, calm });
+    const calm = await page.evaluate(() => ({ said: document.querySelector('.at-shell > [role="status"][aria-live="polite"]')?.textContent, lost: document.querySelectorAll('.at-shell [aria-live="assertive"] .at-vh').length, badge: document.querySelectorAll('.hm-head .hm-badge.tone-danger').length }));
+    check(`${tag}/connection-lost-and-back-are-each-announced-once`, live.polite === 1 && live.politeLoss === 0 && live.assertive === 1 && live.lost === 1 && live.alerts === 0 && live.badge === 1 && !live.railIsButton && calm.said === 'Связь с домом восстановлена' && calm.lost === 0 && calm.badge === 0, { live, calm });
     await page.keyboard.press('Escape'); await to('home');
     // --- a refusal the way Home Assistant sends it ({ code, message }) is a sentence; two in a row: the second stays
     await to('lights'); await page.evaluate(() => window.atomPreview.setRefusal({ code: 'service_validation_error', message: 'Устройство занято' }));
@@ -169,7 +178,7 @@ try {
     await page.evaluate(() => window.atomPreview.setRefusal({ code: 'invalid_format', message: "expected float for dictionary value @ data['x']" })); await page.waitForTimeout(3300);
     await hits[1].evaluate(b => b.click()); await page.waitForTimeout(1600); const second = await toast();
     check(`${tag}/refusal-is-a-sentence-and-the-second-toast-stays`, first === 'Дом отклонил команду: Устройство занято' && second === 'Команда не выполнена. Проверьте связь и повторите', { first, second });
-    const twoSent = (await sent()).slice(-2); check(`${tag}/a-switch-is-told-on-or-off-never-toggle`, twoSent.length === 2 && twoSent.every(c => /^turn_(on|off)$/.test(c.service)), twoSent);
+    const offersAgain = await page.evaluate(() => !!document.querySelector('.hm-toast .hm-toast-again')); check(`${tag}/a-refusal-offers-to-repeat-the-command`, offersAgain); const twoSent = (await sent()).slice(-2); check(`${tag}/a-switch-is-told-on-or-off-never-toggle`, twoSent.length === 2 && twoSent.every(c => /^turn_(on|off)$/.test(c.service)), twoSent);
     await page.evaluate(() => { window.atomPreview.setRefusal(null); document.querySelector('.hm-toast')?.click(); });
     // --- accepted, state not here yet: the tile stays pending, a second tap sends nothing; the state arrives: free again
     await page.evaluate(() => window.atomPreview.setAccept(true)); const key = await hits[2].evaluate(b => b.closest('[data-device-key]').dataset.deviceKey), eid = key.slice(2), was = await page.evaluate(id => window.fxState?.(id) ?? null, eid);
@@ -202,13 +211,15 @@ try {
     // a plug is no device of «Устройства» since 1.27.0: the search finds it, as it finds any sensor
     const settingsOf = async () => { await to('systems'); await page.fill('.at-search', 'розетк'); await page.waitForTimeout(250); const key = await page.evaluate(() => [...document.querySelectorAll('.hm-systems [data-device-key]')].map(x => x.dataset.deviceKey).find(k => /^e:switch\./.test(k))); await page.fill('.at-search', ''); await to('systems?device=' + encodeURIComponent(key)); await page.waitForSelector('.hm-sheet'); return page.evaluate(() => { const f = [...document.querySelectorAll('.hm-sheet details')].find(d => d.querySelector('.hm-setting .hm-switch, .hm-setting select, .hm-setting input')); if (f) f.open = true; return { fold: !!f, controls: document.querySelectorAll('.hm-sheet details .hm-setting .hm-switch, .hm-sheet details .hm-setting select, .hm-sheet details .hm-setting input[type=range]').length, close: document.querySelector('.hm-sheet-head .hm-icon-btn')?.getAttribute('aria-label') }; }); };
     const asAdmin = await settingsOf(); let asks = null;
-    if (asAdmin.controls) { const s0 = (await sent()).length; await page.evaluate(() => document.querySelector('.hm-sheet details .hm-setting .hm-switch')?.click()); await page.waitForTimeout(300); asks = { asked: await has(page, '.hm-confirm'), sent: (await sent()).length - s0 }; await page.keyboard.press('Escape'); }
+    if (asAdmin.controls && await has(page, '.hm-sheet details .hm-setting .hm-switch')) { /* this plug may hold only sliders: then nothing to tap */ const s0 = (await sent()).length; await page.evaluate(() => document.querySelector('.hm-sheet details .hm-setting .hm-switch')?.click()); await page.waitForTimeout(300); asks = { asked: await has(page, '.hm-confirm'), sent: (await sent()).length - s0, name: await page.evaluate(() => document.querySelector('.hm-sheet details .hm-setting .hm-switch')?.closest('.hm-setting')?.innerText.trim()) }; await page.keyboard.press('Escape'); }
     await page.keyboard.press('Escape'); await page.evaluate(() => window.atomPreview.setAdmin(false)); const asGuest = await settingsOf(); await page.evaluate(() => window.atomPreview.setAdmin(true)); await page.keyboard.press('Escape');
-    check(`${tag}/device-settings-are-for-the-administrator-and-ask-first`, asAdmin.controls > 0 && (!asks || (asks.asked && asks.sent === 0)) && asGuest.controls === 0 && asAdmin.close === 'Закрыть окно', { asAdmin, asks, asGuest, socket });
+    // 1.48.0 (DM-01): only the house's machinery (permit_join, the gas sensor's silence and siren, the router boxes) asks first; an ordinary
+    // setting of a plug (its turbo mode, its power-on behaviour) goes out at once — the question for those is qa-integration's / the unit tests'
+    check(`${tag}/device-settings-are-for-the-administrator-and-an-ordinary-one-goes-at-once`, asAdmin.controls > 0 && (!asks || (!asks.asked && asks.sent === 1)) && asGuest.controls === 0 && asAdmin.close === 'Закрыть окно', { asAdmin, asks, asGuest, socket });
     // --- a speaker's sources: names, never entity ids
-    await to('systems?device=e%3Amedia_player.yandex_station_l00a9j000dxvjr'); await page.waitForTimeout(300);
+    const speaker = await page.evaluate(() => { const S = window.atomPreview.host.states(); return Object.keys(S).find(id => /^media_player\..*yandex/.test(id) && (S[id].attributes?.source_list ?? []).length >= 2); }); /* a Yandex station that lists its sources */ await to('systems?device=e%3A' + speaker); await page.waitForTimeout(300);
     const sources = await page.evaluate(() => [...document.querySelectorAll('.hm-sheet .ah-mode-label')].map(x => x.innerText.trim()));
-    check(`${tag}/speaker-sources-carry-names-not-entity-ids`, sources.length >= 2 && sources.every(s => !/^[a-z_]+\.[a-z0-9_]+$/.test(s)), { sources }); await page.keyboard.press('Escape');
+    check(`${tag}/speaker-sources-carry-names-not-entity-ids`, sources.length >= 2 && sources.every(s => !/^[a-z_]+\.[a-z0-9_]+$/.test(s)), { speaker, sources }); await page.keyboard.press('Escape');
     // --- the search of «Системы» finds a device of another section and opens its sheet
     await to('systems'); await page.fill('.at-search', 'пылесос'); await page.waitForTimeout(250); const found = await page.evaluate(() => [...document.querySelectorAll('.hm-systems [data-device-key]')].map(x => x.dataset.deviceKey));
     check(`${tag}/the-search-finds-devices-of-every-section`, found.some(k => /vacuum\./.test(k)), { found: found.slice(0, 5) }); await page.fill('.at-search', '');
