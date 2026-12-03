@@ -1,6 +1,6 @@
 /* What the Security tile and panel say (docs/SECURITY.md): pure, so it is tested under Node. */
 import type { Key, T } from '../i18n/index.ts';
-import { allShut, openOnes, silentOnes, countdown, valveLabel, type Guarded, type Hazard, type Security, type Valve } from './security.ts';
+import { allShut, lostValves, openOnes, silentOnes, countdown, valveLabel, type DevInfo, type Guarded, type Hazard, type Security, type Valve } from './security.ts';
 export const sk = (t: T, k: string, p?: Record<string, string | number>) => t(`sec.${k}` as Key, p);
 const isHazard = (x: Guarded | Hazard): x is Hazard => 'what' in x;
 /** Sentences one after another for a screen reader: a full stop between them, but none after a part that already ends with its own mark
@@ -51,9 +51,24 @@ function calmSentence(s: Security, t: T, home: number, guests: boolean): string 
   if (s.alarm.state === 'pending') return sk(t, 'say.pending');
   if (s.alarm.state === 'arming') return open.length ? sk(t, 'say.armingOpen', { what: where(open[0], t) }) : sk(t, 'say.arming');
   if (open.length) return open.length === 1 ? sk(t, 'say.open1', { what: where(open[0], t) }) : sk(t, 'say.openN', { n: open.length });
+  // a water valve that does not answer would not shut a leak: said before the sensors that went quiet (SC-11)
+  const lost = lostValves(s);
+  if (lost.length) return lost.length === 1 ? sk(t, 'say.silent1', { what: valveWhere(lost[0], t) }) : sk(t, 'say.valvesLost', { n: lost.length });
   if (silent.length) return silent.length === 1 ? sk(t, 'say.silent1', { what: where(silent[0], t) }) : sk(t, 'say.silentN', { n: silent.length });
   if (guests && !home) return sk(t, 'say.guests');
   return sk(t, 'say.closed');
+}
+/** «кран воды · Ванная», «кран горячей воды · Кухня»: a valve as the sentence names it */
+const valveWhere = (v: Valve, t: T): string => { const n = valveLabel(v, sk(t, 'valveName')); return `${n.charAt(0).toLowerCase()}${n.slice(1)}${v.room ? ` · ${v.room}` : ''}`; };
+/** What is wrong with a sensor that still answers, in words beside its state («закрыто · слабый сигнал»; SC-17): the case opened, the battery, the radio. */
+export const faultWords = (info: Pick<DevInfo, 'low' | 'signal'>, tamper: boolean | null, t: T): string[] =>
+  [tamper ? sk(t, 'tamper') : '', info.low ? sk(t, 'fault.battery') : '', info.signal === 'weak' ? sk(t, 'fault.weak') : ''].filter(Boolean);
+/** A group's summary: «Всё закрыто · 10»; with something open, alarmed or silent «Внимание: 2 из 10»; when everything is closed (or calm) and only
+ *  a battery, a radio or a case needs a look, it says so beside «всё закрыто» instead of an «Внимание» that contradicts it (SC-17). */
+export function groupSummary(t: T, doors: boolean, x: { n: number; bad: number; faults: number }): string {
+  if (x.bad) return sk(t, 'sum.bad', { k: x.bad, n: x.n });
+  if (x.faults) return sk(t, doors ? 'sum.closedFaults' : 'sum.okFaults', { n: x.n, k: x.faults });
+  return doors ? sk(t, 'sum.closed', { n: x.n }) : sk(t, 'sum.ok', { n: x.n });
 }
 /** The devices' heading: an alarm, what is open and what does not answer; «всё закрыто» only when every sensor answers and is closed. */
 export function devicesWord(s: Security, t: T): string {
@@ -90,5 +105,8 @@ export const tileLabel = (s: Security, t: T, home: number, guests: boolean): str
 export function shellAlarm(s: Security, t: T, home: number, guests: boolean): { id: string; text: string; sub: string; /** the entry delay is running: the banner shows its seconds */ counting: boolean } | null {
   const wet = s.hazards.filter(h => h.alarm), st = s.alarm.state;
   if (!wet.length && st !== 'triggered' && st !== 'pending') return null;
-  return { id: wet.length ? `hazard:${wet.map(h => h.id).join(',')}${st === 'triggered' || st === 'pending' ? `+${st}` : ''}` : st, text: stateWord(s, t), sub: sentence(s, t, home, guests), counting: !wet.length && st === 'pending' && s.alarm.delayEnds !== null };
+  // SC-03: gas, smoke or CO leads; a leak at the same time is said too — the card offers to shut the water as well
+  const hz = hazardNow(s), leakToo = hz && hz.what !== 'leak' ? s.hazards.find(h => h.alarm && h.kind === 'leak') : undefined;
+  const sub = leakToo ? joined(sentence(s, t, home, guests), sk(t, 'st.leak'), hazardSentence(s, t, leakToo)) : sentence(s, t, home, guests);
+  return { id: wet.length ? `hazard:${wet.map(h => h.id).join(',')}${st === 'triggered' || st === 'pending' ? `+${st}` : ''}` : st, text: stateWord(s, t), sub, counting: !wet.length && st === 'pending' && s.alarm.delayEnds !== null };
 }

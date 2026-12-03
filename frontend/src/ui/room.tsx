@@ -64,8 +64,9 @@ function cells(m: RoomModel, t: T, lang: Lang, now: number): Cell[] {
 }
 function verdict(m: RoomModel, t: T): { text: string; tone: 'ok' | 'warn' | 'bad' | 'muted' } {
   const r = m.readings, quiet = silence(r), part = quiet === 'part' ? ` · ${rk(t, 'say.part')}` : '';
-  if (r.leak?.on.length) return { text: rk(t, 'say.leak'), tone: 'bad' };
+  // gas, smoke or carbon monoxide before water, as the security card says it (SC-12: a kitchen with both said «Протечка!» only)
   if (r.gas?.on.length) return { text: rk(t, 'say.gas'), tone: 'bad' };
+  if (r.leak?.on.length) return { text: rk(t, 'say.leak'), tone: 'bad' };
   const w = worst(r); if (w) return { text: (w.metric === 'humidity' && w.value < 40 ? rk(t, 'say.dry') : rk(t, `say.${w.metric}.${w.tone}`)) + part, tone: w.tone as 'warn' | 'bad' };
   if (r.windows?.on.length) return { text: rk(t, 'say.window') + part, tone: 'warn' };
   // «Всё в порядке» needs readings: with every sensor silent the room says so, with some silent it adds it (as the Air card does)

@@ -14,7 +14,7 @@ import type { View } from '../runtime/route.ts';
 
 export type StatusTone = 'danger' | 'warn';
 /** Every kind the strip knows, in the order it lists them: danger first, then what only needs a look. */
-export const KIND_ORDER = ['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline', 'armedOpen', 'window', 'pressure', 'heating', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
+export const KIND_ORDER = ['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'window', 'pressure', 'heating', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
 export type StatusKind = typeof KIND_ORDER[number];
 const DANGER: ReadonlySet<StatusKind> = new Set<StatusKind>(['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline']);
 /** One thing that needs a person: a chip on the strip. `place` is what a tap opens (null: nothing to open — the house is offline). */
@@ -41,7 +41,7 @@ const BATTERY_KINDS: ReadonlySet<string> = new Set(['leak', 'opening', 'motion',
 export const BATTERY_LOW = 15;
 const w = (t: T, k: string, p?: Record<string, string | number>) => t(`status.${k}` as Key, p);
 const lower = (s: string) => s ? s[0].toLocaleLowerCase() + s.slice(1) : s;
-const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', offline: 'offline', armedOpen: 'door', window: 'door', pressure: 'flame', heating: 'heating', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
+const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', offline: 'offline', armedOpen: 'door', alarmLost: 'shield', tamper: 'warning', window: 'door', pressure: 'flame', heating: 'heating', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
 
 /** The battery of a device, in percent or as «low» (a binary battery sensor), from its own entities; null when it has none or says nothing. */
 export function batteryOf(d: Pick<HomeDevice, 'primary' | 'metrics' | 'diagnostics' | 'parameters'>): { low: boolean; level: number | null } | null {
@@ -76,6 +76,9 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
   if (!x.online) add('offline', 'house', w(t, 'offline'), null);
   // ---- warnings: open while guarded, a window open while the heating works, the boiler, the heating's own links
   if (security && ['away', 'guard', 'vacation'].includes(security.alarm.state)) { const open = openOnes(security).filter(g => !g.bypassed); if (open.length) add('armedOpen', open.map(g => g.id).join(','), open.length === 1 ? w(t, 'armedOpen', { room: open[0].room || open[0].name }) : w(t, 'armedOpenN', { n: open.length }), sec, open.length); }
+  // SC-24 (audit 02.12.2026): the tile was amber and said it, the strip did not — the alarm panel that does not answer, a sensor's case opened
+  if (security?.alarm.state === 'unknown') add('alarmLost', security.alarm.id, w(t, 'alarmLost'), sec);
+  if (security) { const opened = security.guarded.filter(g => g.tamper); if (opened.length) add('tamper', opened.map(g => g.id).join(','), opened.length === 1 ? w(t, 'tamperAt', { room: opened[0].room || opened[0].name }) : w(t, 'tamperN', { n: opened.length }), sec, opened.length); }
   const heat = x.heating, climate: Partial<View> = has('climate') ? { section: 'climate' } : attention;
   if (heat && heat.system) { const rooms = heat.rooms.filter(r => r.windows.some(win => win.known && win.open)); if (rooms.length) add('window', rooms.map(r => r.key).join(','), rooms.length === 1 ? w(t, 'windowAt', { room: rooms[0].name }) : w(t, 'windowN', { n: rooms.length }), climate, rooms.length); }
   const pressure = heat ? (heat.boiler.pressureLow ? heat.boiler.pressure ?? 0 : null) : x.boiler?.pressure !== undefined && x.boiler?.pressure !== null && x.boiler.pressure < 1 ? x.boiler.pressure : null;
@@ -84,7 +87,8 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
   if (heat) { heatIds.add(heat.thermostat); for (const r of heat.rooms) heatIds.add(r.trv);
     const trouble = heatTrouble(heat); if (trouble.length) { const room = trouble.length === 1 && trouble[0].kind === 'room' ? trouble[0].room.name : null; add('heating', trouble.map(tr => tr.kind === 'room' ? tr.room.key : tr.kind).join(','), room ? w(t, 'heatingAt', { room }) : w(t, 'heating'), climate, trouble.length); } }
   // ---- devices a person relies on that do not answer, as one item; the heating's own are told above
-  const silent = x.devices.filter(d => !d.primary.available && CARE_KINDS.has(d.kind) && !heatIds.has(d.primary.id) && !x.resting?.(d));
+  // the alarm panel itself is told above («Нет связи с охраной»), not twice
+  const silent = x.devices.filter(d => !d.primary.available && CARE_KINDS.has(d.kind) && !heatIds.has(d.primary.id) && d.primary.id !== security?.alarm.id && !x.resting?.(d));
   if (silent.length) add('nolink', silent.map(d => d.key).join(','), silent.length === 1 ? w(t, 'nolink1', { name: x.nameOf(silent[0]) }) : w(t, 'nolinkN', { n: silent.length }), silent.length === 1 ? { section: 'systems', device: silent[0].key } : attention, silent.length);
   // ---- batteries: the devices', the guarded sensors' «low» flag, the radiator heads'
   const low = new Map<string, string>();
