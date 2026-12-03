@@ -6,6 +6,8 @@ import type { ModuleDef, ModuleEntities } from './types.ts';
 import { clockSpec } from './catalog.ts';
 import { sunInfo, timerInfo, nearestTimer, fmtRemaining, toDuration, parseLabels, withLabel, withLabelStation, labelStation, aliceTimerCommand, ALICE_CANCEL_TIMER, labelText, weekNumber, PRESETS, NAMED_PRESETS, iconForLabel, dialMinutes, WEEKDAYS, WORKDAYS, WEEKEND, daysText, parseRinging, newAlarmId, readClockSettings, writeClockSettings, fmtDuration, hoursMinutes, nextFire, isTomorrow, finishedTimer, stopAlarm, snoozeAlarm, type ClockSettings, type TimerInfo } from './clock-state.ts';
 import { people as peopleOf } from '../model/people.ts';
+import { street } from '../model/street.ts';
+import { deg } from '../ui/weather-sheet.tsx';
 import { Icon } from '../ui/primitives.tsx';
 import { Switch } from '../ui/cards.tsx';
 import type { Runner } from '../ui/sheet.tsx';
@@ -163,7 +165,8 @@ export function ClockSheet({ registry, entities, host, t, lang, runner, onClose,
   const timers = timerIds.map(id => timerInfo(id, S[id], nowMs));
   const labels = parseLabels(S[entities.labels ?? '']?.state);
   const weather = entities.weather ? S[entities.weather] : undefined;
-  const wTemp = typeof weather?.attributes.temperature === 'number' ? weather.attributes.temperature : null;
+  // the street's temperature as the «Погода» tile says it (model/street.ts): the shade sensor first, the forecast only when no street sensor answers
+  const outside = street(registry), wTemp = outside.source === 'sensor' ? outside.temp : typeof weather?.attributes.temperature === 'number' ? weather.attributes.temperature : outside.temp;
   const wCond = weather && CONDITIONS.includes(weather.state) ? tx(`clock.weather.${weather.state}`) : null;
   // People with the picture from their HA profile (the person entity's entity_picture); initials until a picture is set.
   // The same list as the header's «кто дома» (model/people.ts): people hidden in the settings are not shown, and a person HA knows nothing about is «нет данных», not «не дома».
@@ -219,7 +222,7 @@ export function ClockSheet({ registry, entities, host, t, lang, runner, onClose,
   const face = <>
     {wide && <div className="at-clock-face-wrap"><ClockFace now={now} sun={entities.sun ? S[entities.sun] : undefined} settings={{ ...settings, seconds: true }} /></div>}
     <LiveTime lang={lang} />
-    <div className="at-clock-date"><b>{dtf(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now)}</b> · {tx('clock.week', { n: weekNumber(houseDate(nowMs)) })}{wTemp !== null ? ` · ${num(wTemp, lang, 1)}°${wCond ? ' ' + wCond : ''}` : ''}</div>
+    <div className="at-clock-date"><b>{dtf(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now)}</b> · {tx('clock.week', { n: weekNumber(houseDate(nowMs)) })}{wTemp !== null ? ` · ${deg(wTemp, lang, 0)}°${wCond ? ' ' + wCond : ''}` : ''}</div>
     {sun.rise !== null && sun.set !== null && <div className="at-clock-sun">
       <div className="at-clock-sun-row"><span>{tx('clock.sunrise')} <b>{clockTime(sun.rise, lang)}</b></span><span>{tx('clock.day')} <b>{hm(sun.dayMs ?? 0)}</b></span><span>{tx('clock.sunset')} <b>{clockTime(sun.set, lang)}</b></span></div>
       <svg viewBox="0 0 300 64" className="at-clock-arc" aria-hidden="true"><path d="M20 58 Q150 -40 280 58" className="bg" />{sun.frac !== null && <><path d="M20 58 Q150 -40 280 58" className="fg" stroke-dasharray="330" stroke-dashoffset={(330 * (1 - sun.frac)).toFixed(1)} /><circle cx={(20 + 260 * sun.frac).toFixed(1)} cy={(58 - 196 * sun.frac * (1 - sun.frac)).toFixed(1)} r="7" className="dot" /></>}<line x1="20" y1="58" x2="280" y2="58" className="base" /></svg>
@@ -251,7 +254,7 @@ export function ClockSheet({ registry, entities, host, t, lang, runner, onClose,
         <button type="button" className={`at-clock-tile is-named is-dial ${dial !== null ? 'is-on' : ''}`} aria-expanded={dial !== null} disabled={starting !== null} onClick={() => setDial(dial === null ? 600 : null)}><span className="at-clock-tile-icon"><Icon name="hourglass" size={22} /></span><strong>{tx('clock.custom')}</strong><small>{tx('clock.dialHint')}</small></button></div>}
       {!mustPick && dial !== null && (() => { const mins = Math.floor(dial / 60), frac = (dial / 60) / 60, C = 2 * Math.PI * 80, ang = frac * 360, kx = 100 + 80 * Math.sin(ang * Math.PI / 180), ky = 100 - 80 * Math.cos(ang * Math.PI / 180);
         return <div className="at-clock-dial-wrap">
-          <svg ref={dialRef} viewBox="0 0 200 200" className="at-clock-dial" role="slider" tabIndex={0} aria-label={tx('clock.custom')} aria-valuemin={15} aria-valuemax={5400} aria-valuenow={dial} aria-valuetext={`${mins} ${tx('clock.min')} ${dial % 60} ${tx('clock.s')}`} onKeyDown={e => { const step = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 15 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -15 : e.key === 'PageUp' ? 60 : e.key === 'PageDown' ? -60 : e.key === 'Home' ? -5400 : e.key === 'End' ? 5400 : 0; if (!step) return; e.preventDefault(); setDial(Math.min(5400, Math.max(15, dial + step))); }} onPointerDown={dialDown} onPointerMove={dialMove} onPointerUp={dialUp} onPointerCancel={dialUp}>
+          <svg ref={dialRef} viewBox="0 0 200 200" className="at-clock-dial" role="slider" tabindex={0} /* lower-case: Preact writes an SVG attribute as it is named, and «tabIndex» is no attribute */ aria-label={tx('clock.custom')} aria-valuemin={15} aria-valuemax={5400} aria-valuenow={dial} aria-valuetext={`${mins} ${tx('clock.min')} ${dial % 60} ${tx('clock.s')}`} onKeyDown={e => { const step = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 15 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -15 : e.key === 'PageUp' ? 60 : e.key === 'PageDown' ? -60 : e.key === 'Home' ? -5400 : e.key === 'End' ? 5400 : 0; if (!step) return; e.preventDefault(); setDial(Math.min(5400, Math.max(15, dial + step))); }} onPointerDown={dialDown} onPointerMove={dialMove} onPointerUp={dialUp} onPointerCancel={dialUp}>
             <rect x="0" y="0" width="200" height="200" fill="transparent" />
             <circle cx="100" cy="100" r="80" className="track" />
             {Array.from({ length: 12 }, (_, i) => { const a = i * 30 * Math.PI / 180; return <line x1={100 + 70 * Math.sin(a)} y1={100 - 70 * Math.cos(a)} x2={100 + 74 * Math.sin(a)} y2={100 - 74 * Math.cos(a)} className="tick" />; })}
@@ -265,7 +268,7 @@ export function ClockSheet({ registry, entities, host, t, lang, runner, onClose,
         </div>; })()}
       {!mustPick && <input className="at-clock-label-input" type="text" maxLength={20} aria-label={tx('clock.labelField')} autocomplete="off" enterkeyhint="done" placeholder={tx('clock.label')} value={label} onInput={e => setLabel((e.target as HTMLInputElement).value)} />}
   </>;
-  const people = persons.length > 0 && <div className="at-clock-card at-clock-people">{persons.map(p => <div className={`at-clock-person ${p.state === 'home' ? 'is-home' : ''} ${p.state === 'unknown' ? 'is-unknown' : ''}`} key={p.id}><b>{p.picture ? <img src={p.picture} alt="" onError={e => { (e.target as HTMLImageElement).remove(); }} /> : null}{p.initials}</b><strong>{p.first}</strong><small>{p.state === 'home' ? tx('clock.home') : p.state === 'unknown' ? t('people.unknown') : p.zone ? `${tx('clock.away')} · ${p.zone}` : tx('clock.away')}</small></div>)}</div>;
+  const people = persons.length > 0 && <div className="at-clock-card at-clock-people">{persons.map(p => <div className={`at-clock-person ${p.state === 'home' ? 'is-home' : ''} ${p.state === 'unknown' ? 'is-unknown' : ''}`} key={p.id}><b>{p.picture ? <img src={p.picture} alt="" onError={e => { (e.target as HTMLImageElement).remove(); }} /> : null}{p.initials}</b><strong>{p.first}</strong><small>{p.state === 'home' ? tx('clock.home') : p.state === 'unknown' ? t('people.unknown') : p.zone ? p.zone /* the zone's name alone, as the header says it */ : tx('clock.away')}</small></div>)}</div>;
   const alarmBlock = stationAlarms.length > 0 && <div className="ah-rows at-clock-card is-rows">{stationAlarms.slice(0, 2).map(a => <div className="ah-row"><span className="ah-row-icon" style="--tile:var(--ah-accent)"><Icon name="bell" size={18} /></span><span className="ah-row-text"><strong>{a.name.replace(/\s*·\s*будильники и таймеры$/i, '')}</strong><small>{a.message}</small></span><small className="at-door-when">{when(a.start!)}</small></div>)}</div>;
   // ---- room alarms (stored in the integration, rung by it) ----
   const dayNames = tx('alarm.dayNames').split(','), dayFull = WEEKDAYS.map(d => dtf(lang, { weekday: 'long' }, false).format(new Date(2024, 0, d))); // 1 January 2024 was a Monday
