@@ -734,6 +734,8 @@
 .hm-shell.is-narrow .ah-banners .ah-take.has-frame{grid-template-columns:minmax(0,1fr)}
 .hm-shell.is-narrow .ah-take-frame{width:100%}
 .hm-shell.is-narrow .ah-banners .ah-take.is-notice .hm-pill{flex:1 1 auto}
+/* a low screen (a phone on its side, under 461 px): the cards over the page keep their words and 44 px buttons, in less height (SC-13) */
+.hm-shell:not(.ph-461) .ah-banners .ah-take{padding-block:8px}.hm-shell:not(.ph-461) .ah-take-glyph{width:44px;height:44px}.hm-shell:not(.ph-461) .ah-banners .ah-take .ah-take-main{min-height:48px}.hm-shell:not(.ph-461) .ah-take-title{font-size:1.1875rem}
 @keyframes ah-take-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 @keyframes ah-take-pulse{0%,100%{box-shadow:0 0 0 0 #ffffffb3}50%{box-shadow:0 0 0 8px #ffffff00}}
 @media (prefers-reduced-motion:reduce){.hm-shell .ah-banners .ah-take{animation:none}.hm-shell .ah-take.tone-danger .ah-take-glyph{animation:none}}
