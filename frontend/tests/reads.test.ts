@@ -59,3 +59,13 @@ test('the registry without a car\'s states: its ids are neither read nor listed,
   r = reg({ ...r.states, 'binary_sensor.car_door': row('off') }); once(r, [car], open); assert.equal(runs, 1, 'the car\'s door is not the house\'s');
   r = reg({ ...r.states, 'binary_sensor.door': row('on') }); assert.deepEqual(once(r, [car], open), ['binary_sensor.door']); assert.equal(runs, 2);
 });
+
+test('a frozen states object (as a host may hand it) is filtered by a copy, never by a proxy that would throw', async () => {
+  const { withoutStates } = await import('../src/model/reads.ts');
+  const states = Object.freeze({ 'binary_sensor.door': row('off'), 'binary_sensor.car_door': row('on') });
+  const r = reg(states), car = new Set(['binary_sensor.car_door']);
+  assert.deepEqual(Object.keys(withoutStates(r, car).states), ['binary_sensor.door']);
+  assert.equal('binary_sensor.car_door' in withoutStates(r, car).states, false);
+  const once = rememberReads<string[]>();
+  assert.deepEqual(once(r, [car], x => Object.keys(withoutStates(x, car).states)), ['binary_sensor.door']);
+});

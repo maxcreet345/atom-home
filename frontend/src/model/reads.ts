@@ -47,6 +47,8 @@ function sameReads(read: Map<string, StateRow | undefined>, listed: string[] | n
  *  is still watched by `rememberReads`, and nothing is copied on a state change. */
 export function withoutStates(reg: Registry, ids: ReadonlySet<string>): Registry {
   if (!ids.size) return reg;
+  // a frozen states object (a host may hand one) cannot be hidden from by a proxy: a copy without them, read whole
+  if (!Object.isExtensible(reg.states)) return { ...reg, states: Object.fromEntries(Object.keys(reg.states).filter(k => !ids.has(k)).map(k => [k, reg.states[k]])) };
   const hidden = (k: string | symbol) => typeof k === 'string' && ids.has(k);
   const states = new Proxy(reg.states, {
     get: (t, k) => hidden(k) ? undefined : Reflect.get(t, k),
