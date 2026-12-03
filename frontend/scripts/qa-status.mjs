@@ -14,7 +14,11 @@ import { freePort } from './free-port.mjs';
 import { spawn } from 'node:child_process';
 import { mkdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { needCards, needPreviewServer } from './fixtures.mjs';
+import { needCards, needPreviewServer, SKIPPED } from './fixtures.mjs';
+import { existsSync } from 'node:fs';
+import { FRAMES } from './camera-fixture.mjs';
+// the doorbell's «live» frame in the preview is a recorded one (private/camera-frames): without it the takeover rightly shows HA's still
+const framesHere = existsSync(FRAMES); let skips = 0;
 needPreviewServer(); needCards('rooms', 'security', 'kettle', 'airfryer'); // the private fixtures the preview needs: a clear skip (exit 77) before anything is started, not a server that dies
 const root = resolve(import.meta.dirname, '..'), out = resolve(root, process.argv[2] ?? 'evidence/status'); await rm(out, { recursive: true, force: true }); await mkdir(out, { recursive: true });
 const fails = []; let passed = 0, browser = null; const servers = [];
@@ -36,7 +40,7 @@ const shot = (page, name) => page.screenshot({ path: resolve(out, `${name}.png`)
 const sent = page => page.evaluate(() => window.atomPreview.host.log.filter(x => x.domain !== 'ws').map(x => `${x.domain}.${x.service}`));
 const strip = page => page.evaluate(() => { const s = document.querySelector('.hm-page .ah-status'); if (!s) return null; const grid = document.querySelector('.hm-page .hm-home'), r = s.getBoundingClientRect();
   return { tone: s.dataset.tone, title: s.querySelector('.ah-status-title')?.textContent ?? '', chips: [...s.querySelectorAll('.ah-status-chip')].map(c => ({ text: c.textContent.trim(), tone: c.className.match(/tone-(\w+)/)?.[1], kind: c.dataset.kind, button: c.tagName === 'BUTTON' })),
-    above: !!grid && r.bottom <= grid.getBoundingClientRect().top + 1, first: grid?.firstElementChild?.className ?? '', h: Math.round(r.height), w: Math.round(r.width), gw: Math.round(grid?.getBoundingClientRect().width ?? 0) }; });
+    above: !!grid && r.bottom <= grid.getBoundingClientRect().top + 1, first: [...(grid?.children ?? [])].find(c => !c.hidden)?.className ?? '' /* the arranging grid's hidden anchor is not a card */, h: Math.round(r.height), w: Math.round(r.width), gw: Math.round(grid?.getBoundingClientRect().width ?? 0) }; });
 /** the contrast of a text against the pixels drawn under it: the element is shot with its text made transparent, the darkest / lightest pixel is compared */
 async function textContrast(page, sel) {
   const el = page.locator(sel).first(); if (!(await el.count())) return null;
@@ -161,6 +165,7 @@ for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
   await page.evaluate(() => window.atomPreview.setStates({ 'event.entrance_doorbell_ring': new Date(Date.now() + 1000).toISOString() })); await page.waitForTimeout(900);
   const f = await page.evaluate(async () => { const fr = document.querySelector('.ah-take.is-ring .ah-take-frame'); if (!fr) return null; const imgs = [...fr.querySelectorAll('img')]; await Promise.all(imgs.map(i => i.decode().catch(() => undefined)));
     return { live: !!fr.querySelector('video, img[src*="/frames/"]'), still: imgs.some(i => /camera_proxy/.test(i.getAttribute('src') ?? '')), shown: [...fr.querySelectorAll('img, video')].some(e => { const r = e.getBoundingClientRect(), fb = fr.getBoundingClientRect(); return (e.tagName === 'VIDEO' || (e.naturalWidth > 0 && /\/frames\//.test(e.getAttribute('src') ?? ''))) && r.width >= fb.width - 2 && r.height >= fb.height - 2; }) }; }); // drawn across the whole frame, not a 0×0 picture
+  if (!framesHere) { skips++; console.log(`SKIP ${tag}: a ring over a lamp's sheet shows the door's live frame, not a still: fixture missing: private/camera-frames`); } else
   check(`${tag}: a ring over a lamp's sheet shows the door's live frame, not a still`, !!f && f.live && !f.still && f.shown, f);
   if (theme === 'dark' && dev === 'phone') await shot(page, `ring-over-lamp-${dev}-${theme}`);
   check(`errors ring over a lamp ${tag}`, !errors.length, errors); await ctx.close();
@@ -169,4 +174,4 @@ for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
   await page.evaluate(() => window.atomPreview.setStates({ 'event.entrance_doorbell_ring': new Date(Date.now() + 1000).toISOString() })); await page.waitForTimeout(900);
   const f = await page.evaluate(() => { const fr = document.querySelector('.ah-take.is-ring .ah-take-frame'); return fr ? { still: [...fr.querySelectorAll('img')].some(i => /camera_proxy/.test(i.getAttribute('src') ?? '')), live: !!fr.querySelector('video, img[src*="/frames/"]') } : null; });
   check('a ring over another camera\'s sheet (one stream at a time) shows Home Assistant\'s still of the doorbell', !!f && f.still && !f.live, f); await ctx.close(); }
-await stop(fails.length ? 1 : 0);
+await stop(fails.length ? 1 : skips ? SKIPPED : 0);
