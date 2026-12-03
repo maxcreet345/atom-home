@@ -1140,7 +1140,7 @@
 .hm-shell .at-access-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;order:-1;flex:1 1 100%;min-width:0}
 .hm-shell.is-wide .at-access-bar{order:0;flex:0 1 auto}
 .hm-shell .at-access-as{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 4px 4px 14px;border-radius:999px;background:var(--ah-tint);color:var(--ah-tint-ink);font-size:.875rem;font-weight:600;max-width:100%}
-.hm-shell .at-access-as>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-shell .at-access-as>span{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25;overflow-wrap:anywhere} /* two lines: «… · команды не отправляются» is read whole on a phone */
 .hm-shell .at-access-as .hm-pill,.at-access-calm .at-access-as .hm-pill{min-height:36px;padding:0 14px;background:#ffffffcc;color:var(--ah-tint-ink);flex:none}
 .hm-shell .at-access-switch{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 6px 0 12px;border-radius:999px;background:var(--ah-tile);color:var(--ah-ink);max-width:100%}
 .hm-shell .at-access-switch select{appearance:none;-webkit-appearance:none;border:0;background:transparent;color:inherit;font:inherit;font-size:.9375rem;font-weight:600;min-height:44px;padding:0 22px 0 0;max-width:260px;text-overflow:ellipsis;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 10px) 52%,calc(100% - 5px) 52%;background-size:5px 5px;background-repeat:no-repeat}

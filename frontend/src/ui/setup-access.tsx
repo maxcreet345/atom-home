@@ -73,6 +73,7 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
     return () => { document.removeEventListener('pointerdown', down, true); };
   }, [menu]);
   const edit = (fn: (a: AccessConfig) => AccessConfig | void) => save(c => { const a = c.access ? c.access : defaultAccess(); const r = fn(a); c.access = r ?? a; });
+  const starterRole = !!access.roles.staff || !Object.keys(access.roles).length;
   const roles = Object.entries(access.roles), rn = (id: string) => roleName(id, access.roles[id], t);
   const floorName = (id: string) => id === ALL_BUILDINGS ? t('access.allBuildings' as Key) : id === NO_BUILDING ? t('access.noBuilding' as Key) : floors.find(f => f.floor_id === id)?.name ?? id;
   const roomsOf = (ids: string[]) => ids.map(id => config.rooms[id]?.name ?? registry.areas.find(a => a.area_id === id)?.name ?? id).join(' · ');
@@ -97,7 +98,8 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
   const turn = () => {
     if (access.enabled) { ask({ text: t('access.disable.ask' as Key), yes: t('access.disable.yes' as Key), run: () => { void edit(a => ({ ...a, enabled: false })); } }); return; }
     if (!users) return;
-    const fresh = people.filter(u => !access.members[u.id]).length;
+    // «Сотрудник» is given on switching on only while the house has that role (or no role at all): a deleted one is not promised
+    const fresh = starterRole ? people.filter(u => !access.members[u.id]).length : 0;
     ask({ text: `${fresh ? t('access.wizard.text' as Key, { n: fresh }) : t('access.wizard.ready' as Key)}${nobody.length ? ' ' + t('access.nobody.after' as Key, { names: nobody.map(who).join(', ') }) : ''}`, yes: t('access.wizard.yes' as Key), run: () => { void edit(a => starterAccess(config.access ? a : undefined, users)); } });
   };
   // Escape closes an open list (and only it: the settings stay) and gives the focus back to its chip
@@ -142,7 +144,7 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
         <div className="at-access-tr at-access-thead" role="row"><span role="columnheader">{t('access.person' as Key)}</span>
           {floors.map(f => <span role="columnheader" className="at-access-th" data-floor={f.floor_id}>{chipHead(f.floor_id, f.name)}</span>)}<span role="columnheader"><span className="at-vh">{t('access.viewAs' as Key)}</span></span></div>
         {people.map(u => { const own = Object.hasOwn(access.members, u.id), m: AccessMember = effectiveMember(access, u.id), expired = !!m.until && today > m.until, open = more === u.id;
-          const sub = [!own && t(!access.enabled ? 'access.byDefault.off' as Key : access.newUsers === 'default' ? 'access.byDefault.on' as Key : 'access.byDefault.none' as Key), u.login && (sameName(u) || u.login.toLowerCase() !== u.name.toLowerCase()) && u.login, m.until && (expired ? t('access.expiredOn' as Key, { date: shortDate(m.until) }) : t('access.untilOn' as Key, { date: shortDate(m.until) })), u.localOnly && t('access.localOnly' as Key), !u.active && t('access.inactive' as Key)].filter(Boolean).join(' · ');
+          const sub = [!own && t(!access.enabled ? (starterRole ? 'access.byDefault.off' as Key : 'access.byDefault.none' as Key) : access.newUsers === 'default' ? 'access.byDefault.on' as Key : 'access.byDefault.none' as Key), u.login && (sameName(u) || u.login.toLowerCase() !== u.name.toLowerCase()) && u.login, m.until && (expired ? t('access.expiredOn' as Key, { date: shortDate(m.until) }) : t('access.untilOn' as Key, { date: shortDate(m.until) })), u.localOnly && t('access.localOnly' as Key), !u.active && t('access.inactive' as Key)].filter(Boolean).join(' · ');
           return <div className={`at-access-person ${own ? '' : 'is-default'} ${expired ? 'is-expired' : ''} ${open ? 'is-more' : ''}`} data-user={u.id} role="rowgroup">
             <div className="at-access-tr" role="row">
               <span role="rowheader" className="at-access-name"><button type="button" className="at-access-name-hit" data-action="person-more" aria-expanded={open} onClick={() => setMore(open ? null : u.id)}><strong>{u.name}</strong>{sub && <small>{sub}</small>}</button></span>

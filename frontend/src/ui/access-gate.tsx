@@ -83,8 +83,8 @@ export function AccessGate({ Panel, ...p }: AppProps & { Panel: ComponentType<Ap
     // only where a role may press anything); reads (history, statistics, logbook, streams) and the alarm's «Стоп» / «Отложить» go through
     const ws = target.ws && (async <T,>(msg: Record<string, unknown>): Promise<T> => {
       const m = mayNow.current, sc = scopeNow.current, type = String(msg.type ?? '');
-      // while viewing as someone, every write is held — the alarm's «Стоп» / «Отложить» and the panel's own commands too
-      if (viewNow.current && (WRITES.test(type) || /^atom_home\/(alarm|alarms|config|photo|layouts|helpers)\//.test(type))) throw viewing();
+      // while viewing as someone, the writes are held; a ringing alarm's «Стоп» / «Отложить» still go (the alarm rings in the house for real)
+      if (viewNow.current && (WRITES.test(type) || /^atom_home\/(alarms\/set|config\/set|photo\/(set|delete)|layouts\/(set|delete)|helpers\/claim)$/.test(type))) throw viewing();
       if (m && sc && WRITES.test(type)) { const id = typeof msg.entity_id === 'string' ? msg.entity_id : null; if (id ? !m(id) : !modeAllows(scopeMode(sc), null)) throw denied(); }
       return target.ws!<T>(msg);
     });
@@ -99,6 +99,7 @@ export function AccessGate({ Panel, ...p }: AppProps & { Panel: ComponentType<Ap
       if (prop === 'ws') return ws;
       if (prop === 'airStart') return airStart;
       if (prop === 'airStop') return airStop;
+      if (prop === 'layouts' && v && t.layouts) return { ...t.layouts, set: () => Promise.reject(viewing()), remove: () => Promise.reject(viewing()) }; // a named screen's arrangement is not changed as someone else
       return Reflect.get(t, prop, t);
     } }) as Host;
   }, [bare]);
