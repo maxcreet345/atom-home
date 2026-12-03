@@ -123,3 +123,15 @@ test('a room whose sensors are all silent is not «in order»; one silent sensor
   assert.equal(silence(part.readings), 'part');
   assert.equal(silence(readRoom(house({ 'sensor.living_co2': '600' }), 'gostinaia', 'Гостиная', null, null).readings), null);
 });
+
+// RL-06 (audit 02.12.2026): a socket named «Розетка (реле ZBMINIR2)» keeps the name «Розетка»: a tail all in brackets is its model, not what it powers
+test('a socket whose name ends in its model in brackets is a socket, not «(реле …)»', () => {
+  const reg = {
+    areas: [{ area_id: 'koridor', name: 'Коридор у ванной', temperature_entity_id: null, humidity_entity_id: null }],
+    devices: [{ id: 'sock', name: 'Коридор у ванной · Розетка (реле ZBMINIR2)', model: 'ZBMINIR2', manufacturer: null, area_id: 'koridor' }],
+    entities: [{ entity_id: 'switch.corr_bath_socket', device_id: 'sock', area_id: null, name: null, original_name: null, platform: 'x', entity_category: null, disabled_by: null, hidden_by: null }],
+    states: { 'switch.corr_bath_socket': { state: 'on', attributes: {}, last_changed: '2026-12-02T09:00:00Z', last_updated: '' } },
+  } as unknown as Registry;
+  const names = [...readRoom(reg, 'koridor', 'Коридор у ванной', null, null).things].map(x => x.name);
+  assert.deepEqual(names, ['Розетка']);
+});

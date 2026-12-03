@@ -25,7 +25,7 @@ const label = (a: Action, t: T) => t(a.label as Key) === a.label ? a.label : t(a
 export const heatOn = (temp: Action, v: number, t: T, lang: Lang = 'ru'): Action => ({ ...temp, label: t('climate.heatTo', { t: num(v, lang) }), question: t('climate.heatAsk', { t: num(v, lang) }), yes: t('climate.heatYes'), confirm: true, data: { ...(temp.data ?? {}), hvac_mode: 'heat' } });
 export { stepTarget };
 /** Secondary entity names without the device's own name in front («Розетка туалет Delayed power on time» → «Delayed power on time»). */
-const short = (name: string, device: HomeDevice) => { const dev = (typeof device.primary.attributes.friendly_name === 'string' ? device.primary.attributes.friendly_name : device.name).trim(); const a = name.split(/\s+/); let best = 0; for (const base of [dev, device.name]) { if (base === name) continue; const b = base.split(/\s+/); let n = 0; while (n < a.length - 1 && n < b.length && a[n].toLowerCase() === b[n].toLowerCase()) n++; if (n === b.length && n > best) best = n; } return best > 0 ? a.slice(best).join(' ').replace(/^[—·:-]+\s*/, '') : name; };
+const short = (name: string, device: HomeDevice) => { const dev = (typeof device.primary.attributes.friendly_name === 'string' ? device.primary.attributes.friendly_name : device.name).trim(); const a = name.split(/\s+/); let best = 0; for (const base of [dev, device.name]) { if (base === name) continue; const b = base.split(/\s+/); let n = 0; while (n < a.length - 1 && n < b.length && a[n].toLowerCase() === b[n].toLowerCase()) n++; if (n === b.length && n > best) best = n; } return best > 0 ? a.slice(best).join(' ').replace(/^[—·:-]+\s*/, '').replace(/^\([^)]*\)\s*/, '') /* «(реле в выключателе) External trigger mode»: the device's model or part, said by the sheet already */ : name; };
 /** Words every name in a group starts with (at least two, e.g. «Главный блок распределения Sonoff SPM») — dropped from all of them. */
 const commonPrefix = (names: string[]) => { if (names.length < 2) return 0; const w = names.map(n => n.split(/\s+/)); let k = 0; while (w.every(x => x.length > k + 1) && w.every(x => x[k].toLowerCase() === w[0][k].toLowerCase())) k++; return k >= 2 ? k : 0; };
 /** Secondary buttons that only repeat the primary actions (vacuum start/stop/charge/locate, info) are not shown twice. */
@@ -100,7 +100,7 @@ export function Fold({ title, children, open }: { title: string; children: Compo
 }
 /** Settings rows for the device's secondary entities: switches, numbers, selects and buttons become controls; button entities are grouped as chips. */
 function Settings({ device, runner, t, lang, host, offline }: Common & { host?: Host }) {
-  const params = device.parameters.filter(p => !(p.domain === 'button' && DUP_BUTTON.test(p.id)));
+  const params = device.parameters.filter(p => !(p.domain === 'button' && (DUP_BUTTON.test(p.id) || (/_toggle$/.test(p.id) && ['light', 'switch', 'socket', 'fan'].includes(device.kind)) /* «Переключить» repeats the sheet's own power switch */)));
   // The device's own settings («Detach relay mode», «Power-on behavior», a restart button) change how the device works, not what it does now:
   // an administrator's, and never by one stray tap (owner's rule, audit 2026-11-09). A robot's room buttons are everyday actions and stay as they were.
   const admin = host?.admin === true, everyday = device.kind === 'vacuum';

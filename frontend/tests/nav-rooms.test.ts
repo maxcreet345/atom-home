@@ -82,6 +82,8 @@ test('the room pictures: eight kinds and a generic one, a day and an evening ver
   // the evening is lit (the lamps glow), the day is not; the two versions differ
   assert.notEqual(roomArtSvg('living', 'light'), roomArtSvg('living', 'dark')); assert.match(roomArtSvg('living', 'dark'), /fill="url\(#ra-g\)"/); assert.doesNotMatch(roomArtSvg('living', 'light'), /fill="url\(#ra-g\)"/);
   assert.match(roomArtSvg('kids', 'dark', false, 'P0-3'), /id="ra-g-P0-3"/, 'two pictures on a page keep their gradients apart');
+  // every room's evening has a lamp that follows the room's lights (the kids' room and the bathroom had none: their picture never changed)
+  for (const k of SCENES) { assert.match(roomArtSvg(k, 'dark', false, '', true), /fill="url\(#ra-g\)"/, `${k}: a lit lamp glows`); assert.doesNotMatch(roomArtSvg(k, 'dark', false, '', false), /fill="url\(#ra-g\)"/, `${k}: lights off, no glow`); }
   // the photoreal pictures are gone; a room's photo slot falls back to the drawing, and the owner's photo still wins on the tile
   assert.equal(roomType('Гостиная'), 'living'); assert.match(stockRoomArt('Подъезд'), /^data:image\/svg/); assert.match(stockRoomArt('Чердак'), /^data:image\/svg/);
   const cards = src('ui/cards.tsx'); assert.match(cards, /if \(own\) return <button[^\n]*is-photo/); assert.match(cards, /is-art ra-\$\{kind\}/); assert.doesNotMatch(src('styles/atom.css'), /\.ra-pic\{[^}]*opacity:\s*\.[0-7]/, 'no faded drawing');
