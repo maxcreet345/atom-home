@@ -73,7 +73,7 @@ for (const [scenario, label, service, ask] of [['disarmed', 'Перекрыть 
   check('offline: a one-tap tile sends nothing and says why', (await sent(page)).length === 0 && /Нет связи с домом/.test(await toast(page)), [await sent(page), await toast(page)]);
   await page.screenshot({ path: `${out}/room-offline.png` }); check('errors device buttons', !errors.length, errors); await ctx.close(); }
 // 2a. round 2 (l50, l101, l110): a one-tap tile says and does what the device's card below does
-{ const { page, ctx, errors } = await open({ room: 'gostinaia', accept: true }); const tv = page.locator('.rm-q', { hasText: 'Телевизор' }), card = page.locator('.rm-tile', { hasText: 'Телевизор' }).first();
+{ const { page, ctx, errors } = await open({ room: 'gostinaia', accept: true, scenario: 'standby' }); const tv = page.locator('.rm-q', { hasText: 'Телевизор' }), card = page.locator('.rm-tile', { hasText: 'Телевизор' }).first();
   const word = async () => (await tv.locator('small').innerText()), status = async () => (await card.locator('.rm-tile-name small').innerText());
   check('TV in standby: the quick tile says what the card says («Спит (ожидание)»), not «Выкл.»', await word() === 'Спит (ожидание)' && await status() === await word(), [await word(), await status()]);
   check('…its name tells the action, and it is not a toggle that reads «off»', /Выключить/.test(await tv.getAttribute('aria-label') ?? '') && (await tv.getAttribute('aria-pressed')) === null, await tv.getAttribute('aria-label'));
@@ -163,7 +163,8 @@ const centre = async loc => { const r = await loc.boundingBox(); return [r.x + r
 { const { page, ctx, errors } = await open({ scenario: 'evening', room: 'detskaia', w: 360, h: 792, accept: true });
   check('ST-01: the children\'s room has its lamp in the one-tap row, lit', (await qState(page)).word === 'Вкл.' && (await qState(page)).pressed === 'true', await qState(page));
   await setBoth(page, { 'light.kids_chandelier': 'unavailable' }); await page.waitForTimeout(250); await clear(page);
-  const silent = await qState(page), live = await page.evaluate(() => ['light.kids_chandelier_ambient', 'binary_sensor.kids_chandelier_nightlight'].map(id => window.atomPreview.host.states()[id]?.state));
+  const silent = await qState(page), live = await page.evaluate(() => ['light.kids_chandelier_ambient'].map(id => window.atomPreview.host.states()[id]?.state));
+  // (the night-light flag binary_sensor.kids_chandelier_nightlight is gone from the device since 21.11: the backlight is the part that answers)
   check('ST-01: the bulb silent while its backlight answers — «Нет связи», disabled, no aria-pressed (never «Выкл.»)', silent.word === 'Нет связи' && silent.disabled && silent.pressed === null && live.every(s => s && s !== 'unavailable'), { silent, live });
   const [x, y] = await centre(lampQ(page)); await page.mouse.click(x, y); await page.waitForTimeout(300);
   check('ST-01: …a press on it sends nothing', (await sent(page)).length === 0, await sent(page));
