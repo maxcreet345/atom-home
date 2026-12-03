@@ -37,6 +37,7 @@ test('the tile line: a fresh alarm first, else the place and the volts; home / a
   ev.happen_time = Date.now() - 3600_000; ev.event_type = 'collision';
   assert.match(family.tileLine!(reg, inst(b), t, 'ru')!, /^Удар по машине · /);
   ev.happen_time = Date.now() - 3 * 86_400_000;
+  reg.states[b.tracker].attributes.last_update_time = Date.now() - 3600_000; // the camera reported an hour ago
   assert.equal(family.tileLine!(reg, inst(b), t, 'ru'), `${live.states[b.tracker].state} · 12,1 В`);
   reg.states[b.tracker].state = 'home'; assert.equal(family.tileLine!(reg, inst(b), t, 'ru'), 'Дома · 12,1 В');
   reg.states[b.tracker].state = 'not_home'; assert.equal(family.tileLine!(reg, inst(b), translator('ro'), 'ro'), 'Nu e acasă · 12,1 V');
@@ -47,5 +48,28 @@ test('the tile line: a fresh alarm first, else the place and the volts; home / a
 test('only the required field bound: no battery, no alarm, no link rows — and nothing breaks', () => {
   const b = { tracker: pick(live).tracker }, d = readDashcam(live, b);
   assert.equal(d.volts, null); assert.equal(d.alarm, null); assert.equal(d.network, null); assert.equal(d.firmware, null);
-  assert.equal(family.tileLine!(live, inst(b), t, 'ru'), live.states[b.tracker].state);
+  const fresh: Registry = structuredClone(live); fresh.states[b.tracker].attributes.last_update_time = Date.now() - 60_000;
+  assert.equal(family.tileLine!(fresh, inst(b), t, 'ru'), live.states[b.tracker].state);
+});
+test('DM-07/DM-11 of the audit of 02.12.2026: a camera silent for over a day, an unknown alarm code, a level below zero', () => {
+  const b = pick(live), reg: Registry = structuredClone(live), at = Date.parse('2026-11-24T12:41:00Z'), tr = reg.states[b.tracker].attributes;
+  tr.last_update_time = at;
+  // a day and more without a word: since when, never the last place as the car's place now
+  assert.equal(readDashcam(reg, b, at + 25 * 3600_000).quietSince, at);
+  assert.equal(readDashcam(reg, b, at + 23 * 3600_000).quietSince, null);
+  // a fresh last report keeps it on the link even when the place itself is old (a parked car does not move)
+  if (b.lastReport) { reg.states[b.lastReport] = { ...reg.states[b.lastReport], state: new Date(at + 24 * 3600_000).toISOString() }; assert.equal(readDashcam(reg, b, at + 25 * 3600_000).quietSince, null); }
+  else { const lr = 'sensor.test_last_report'; reg.states[lr] = { entity_id: lr, state: new Date(at + 24 * 3600_000).toISOString(), attributes: {} } as Registry['states'][string]; assert.equal(readDashcam(reg, { ...b, lastReport: lr }, at + 25 * 3600_000).quietSince, null); }
+  const old: Registry = structuredClone(live); old.states[b.tracker].attributes.last_update_time = Date.now() - 8 * 86_400_000; old.states[b.alarm].attributes.happen_time = Date.now() - 9 * 86_400_000;
+  assert.match(family.tileLine!(old, inst(b), t, 'ru')!, /^Нет связи с /);
+  assert.match(family.tileLine!(old, inst(b), translator('ro'), 'ro')!, /^Fără legătură din /);
+  // unavailable stays unavailable
+  old.states[b.tracker].state = 'unavailable'; assert.equal(readDashcam(old, b).quietSince, null);
+  // an alarm code the card has no word for is said in the house's language
+  const odd: Registry = structuredClone(live); odd.states[b.alarm].attributes.event_type = 'abnormal_vibration_detected'; odd.states[b.alarm].attributes.happen_time = Date.now() - 3600_000; odd.states[b.tracker].attributes.last_update_time = Date.now();
+  assert.match(family.tileLine!(odd, inst(b), t, 'ru')!, /^Тревога регистратора · /);
+  assert.match(family.tileLine!(odd, inst(b), translator('en'), 'en')!, /^Dash cam alarm · /);
+  // the integration's «-1» is no reading
+  odd.states[b.network] = { ...odd.states[b.network], state: '-1' }; assert.equal(readDashcam(odd, b).network, null);
+  odd.states[b.network] = { ...odd.states[b.network], state: '3' }; assert.equal(readDashcam(odd, b).network, 3);
 });

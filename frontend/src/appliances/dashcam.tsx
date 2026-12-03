@@ -19,12 +19,14 @@ const Row = ({ label, value, hint, k }: { label: string; value: string; hint?: s
 /** Where the car is. Its exact coordinates are the owner's: a resident or a guest of the shared panel reads the place by its name only. */
 function Where({ d, t, lang, exact }: { d: DashcamRead; t: T; lang: Lang; exact: boolean }) {
   const p = d.place;
-  return <section className="at-dc-hero" aria-label={dk(t, 'where')}>
-    <small>{dk(t, 'where')}</small>
+  const where = dk(t, d.quietSince !== null ? 'whereLast' : 'where'); // silent for over a day: the place is the last one known, the car may have left it
+  return <section className="at-dc-hero" aria-label={where}>
+    <small>{where}</small>
     {p ? <>
       <p className="at-dc-place"><Icon name={p.kind === 'home' ? 'home' : 'car'} size={22} /><b>{placeText(p, t)}</b></p>
       {exact && p.lat !== null && p.lon !== null && <p className="at-dc-coords">{coord(p.lat)}, {coord(p.lon)}{p.accuracy ? ` · ${dk(t, 'accuracy', { m: num(p.accuracy, lang, 0) })}` : ''}</p>}
-      {p.at !== null && <p className="at-dc-sub">{dk(t, 'seen', { when: whenText(p.at, t, lang) })}</p>}
+      {d.quietSince !== null ? <p className="at-dc-sub" data-quiet>{dk(t, 'quietLong', { when: whenText(d.quietSince, t, lang) })}</p>
+        : p.at !== null && <p className="at-dc-sub">{dk(t, 'seen', { when: whenText(p.at, t, lang) })}</p>}
     </> : <p className="at-dc-place"><b>{d.available ? t('state.unknown') : dk(t, 'noLink')}</b></p>}
   </section>;
 }
