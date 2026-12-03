@@ -313,9 +313,9 @@
 .hm-shell .ah-chev.is-down{--chev-rot:rotate(-90deg)}.hm-shell .ah-chev.is-up{--chev-rot:rotate(90deg)}
 /* navigation indicators slide */
 .hm-shell .hm-sidebar nav button,.hm-shell .hm-tabbar button,.hm-shell .ah-segments button,.hm-shell .hm-range-tabs button{transition:background-color .2s ease,color .2s ease,box-shadow .2s ease}
-.hm-shell .hm-sidebar nav{position:relative}.hm-shell .hm-sidebar nav .hm-nav-ind{display:block;position:absolute;left:var(--hm-ind-x,0);top:var(--hm-ind-y,0);width:var(--hm-ind-w,0);height:var(--hm-ind-h,0);border-radius:14px;background:var(--ah-tile);opacity:var(--hm-ind-on,0);transition:top .26s var(--ah-ease),left .26s var(--ah-ease),height .2s ease,width .2s ease;pointer-events:none}
+.hm-shell .hm-sidebar nav{position:relative}.hm-shell .hm-sidebar nav .hm-nav-ind{display:block;position:absolute;left:0;top:0;transform:translate(var(--hm-ind-x,0),var(--hm-ind-y,0));width:var(--hm-ind-w,0);height:var(--hm-ind-h,0);border-radius:14px;background:var(--ah-tile);opacity:var(--hm-ind-on,0);transition:transform .26s var(--ah-ease);pointer-events:none}
 .hm-shell .hm-sidebar nav button.is-active{background:none;position:relative}
-.hm-shell .hm-tabbar{position:absolute}.hm-shell .hm-tabbar .hm-nav-ind{display:block;position:absolute;left:var(--hm-ind-x,0);top:calc(var(--hm-ind-y,0) + 2px);width:var(--hm-ind-w,0);height:4px;border-radius:2px;background:var(--ah-accent);opacity:var(--hm-ind-on,0);transition:left .26s var(--ah-ease),width .2s ease;pointer-events:none}
+.hm-shell .hm-tabbar{position:absolute}.hm-shell .hm-tabbar .hm-nav-ind{display:block;position:absolute;left:0;top:calc(var(--hm-ind-y,0) + 2px);transform:translateX(var(--hm-ind-x,0));width:var(--hm-ind-w,0);height:4px;border-radius:2px;background:var(--ah-accent);opacity:var(--hm-ind-on,0);transition:transform .26s var(--ah-ease),width .2s ease;pointer-events:none}
 /* live things stay alive */
 /* the «LIVE» dot pulses on a pseudo-element with transform and opacity only: no style or layout work per frame while a camera is on air */
 .hm-shell .hm-live.is-live i{position:relative;box-shadow:none}.hm-shell .hm-live.is-live i::after{content:'';position:absolute;inset:-3px;border-radius:50%;background:#ff3b3040;animation:ah-pulse 1.4s ease-in-out infinite;will-change:transform,opacity}
