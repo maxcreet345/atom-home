@@ -24,3 +24,5 @@ export function ownerButtons(cfg, fx) {
 }
 /** A device that has dropped off the network (HA reports `unavailable`). */
 export function unavailable(fx, id) { const s = fx.states[id]; if (s) s.state = 'unavailable'; return fx; }
+/** A device that answers again (the snapshot caught it off the network). */
+export function online(fx, id, state = 'idle') { const s = fx.states[id]; if (s) s.state = state; return fx; }

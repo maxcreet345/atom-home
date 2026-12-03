@@ -4,8 +4,11 @@ import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { fixturePath } from './fixtures.mjs';
+import { online } from './stand-overlays.mjs';
 const root = resolve(import.meta.dirname, '..'), dist = process.env.QA_DIST ? resolve(process.env.QA_DIST) : resolve(root, 'dist-preview'), /* QA_DIST: another build of the preview */ out = resolve(root, process.argv[2] ?? 'evidence/stage2-setup'); await mkdir(out, { recursive: true });
-const fixture = await readFile(fixturePath('criuleni-registry.json'), 'utf8');
+// the C700 (the go2rtc camera of 6b) was off the network when the 21.11 snapshot was taken: here it answers (stand-overlays.mjs)
+// (and its lens open: a closed lens is a still «Объектив закрыт», no player)
+const fixture = JSON.stringify(online(online(JSON.parse(await readFile(fixturePath('criuleni-registry.json'), 'utf8')), 'camera.entrance_camera'), 'switch.entrance_camera_power', 'on'));
 const server = createServer(async (req, res) => { try { const u = new URL(req.url, 'http://l'); if (u.pathname === '/') { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}#root{height:100%}</style><div id="root"></div><script type="module">import "/atom-preview.js";window.ready=true</script>'); return; } if (u.pathname === '/fixture.json') { res.setHeader('content-type', 'application/json'); res.end(fixture); return; } const p = resolve(dist, '.' + decodeURIComponent(u.pathname)); res.setHeader('content-type', ({ '.js': 'application/javascript', '.css': 'text/css' })[extname(p)] ?? 'application/octet-stream'); res.end(await readFile(p)); } catch { res.statusCode = 404; res.end(); } });
 await new Promise(r => server.listen(0, '127.0.0.1', r)); const origin = 'http://127.0.0.1:' + server.address().port;
 const browser = await chromium.launch(); const checks = []; const check = (n, p, d = {}) => checks.push({ n, p, ...d }); const errors = [];
@@ -77,39 +80,50 @@ try {
   // with its own photo shows no drawing
   check('stock-art-on-other-rooms', await page.evaluate(() => { const k = document.querySelector('.at-room[data-room-id="kukhnia"]'), v = document.querySelector('.at-room[data-room-id="vannaia"]'), svg = k?.querySelector('.ra-pic > svg'); return k?.dataset.art === 'kitchen' && k.classList.contains('ra-kitchen') && !!svg && svg.querySelectorAll('path,rect,circle,ellipse').length > 5 && svg.getBoundingClientRect().width > 20 && !k.querySelector('img.hm-photo') && !v?.querySelector('.ra-pic'); }));
   await shot('rooms-with-photo');
-  // 6. modules tab lists the boiler as detected; disabling removes its card from Climate
-  await page.evaluate(() => (location.hash = '#climate')); await page.waitForTimeout(500);
-  check('boiler-module-card-on-climate', await $('.at-boiler')); await shot('climate-with-boiler');
+  // 6. modules tab lists a module as detected; disabling removes its card. The 21.11 house has no eBus boiler (its module says «Не обнаружен»):
+  //    the air module stands in — its card is on Home
+  const boilerFound = await (async () => { await page.evaluate(() => (location.hash = '#setup')); await page.waitForTimeout(400); await page.evaluate(() => [...document.querySelectorAll('.at-setup-tabs button')].find(b => b.innerText.trim() === 'Модули')?.click()); await page.waitForTimeout(300); return page.evaluate(() => document.querySelector('[data-module-id="boiler_ebus"]')?.innerText ?? ''); })();
+  check('boiler-module-without-its-sensors-says-not-found', /Не обнаружен/.test(boilerFound), { boilerFound: boilerFound.slice(0, 60) });
+  await page.evaluate(() => (location.hash = '#home')); await page.waitForTimeout(500);
+  check('air-module-card-on-home', await $('.at-air-tile')); await shot('home-with-air');
   await page.evaluate(() => (location.hash = '#setup')); await page.waitForTimeout(400);
   await page.evaluate(() => [...document.querySelectorAll('.at-setup-tabs button')].find(b => b.innerText.trim() === 'Модули')?.click()); await page.waitForTimeout(300); await shot('setup-modules');
-  check('module-detected-in-setup', await page.evaluate(() => /Обнаружен/.test(document.querySelector('[data-module-id="boiler_ebus"]')?.innerText ?? '')));
-  await page.evaluate(() => document.querySelector('[data-module-id="boiler_ebus"] .hm-switch')?.click()); await page.waitForTimeout(400);
-  await page.evaluate(() => (location.hash = '#climate')); await page.waitForTimeout(500);
-  check('module-disabled-removes-card', !(await $('.at-boiler')));
+  check('module-detected-in-setup', await page.evaluate(() => /^Обнаружен/m.test(document.querySelector('[data-module-id="air"]')?.innerText ?? '')));
+  await page.evaluate(() => document.querySelector('[data-module-id="air"] .hm-switch')?.click()); await page.waitForTimeout(400);
+  await page.evaluate(() => (location.hash = '#home')); await page.waitForTimeout(500);
+  check('module-disabled-removes-card', !(await $('.at-air-tile')));
   // 6b. go2rtc camera module: detected in setup with the add-on slug suggested; overview tile carries the player mount (preview host has no WS, so it reports "unavailable" without errors)
   await page.evaluate(() => (location.hash = '#setup')); await page.waitForTimeout(300);
   await page.evaluate(() => [...document.querySelectorAll('.at-setup-tabs button')].find(b => b.innerText.trim() === 'Модули')?.click()); await page.waitForTimeout(300);
-  check('go2rtc-module-detected-in-setup', await page.evaluate(() => /Обнаружен/.test(document.querySelector('[data-module-id="camera_go2rtc"]')?.innerText ?? '') && !!document.querySelector('[data-module-id="camera_go2rtc"] input[placeholder="a889bffc_go2rtc"]')));
+  check('go2rtc-module-detected-in-setup', await page.evaluate(() => /Обнаружен/.test(document.querySelector('[data-module-id="camera_go2rtc"]')?.innerText ?? '') && !!document.querySelector('[data-module-id="camera_go2rtc"] input[placeholder$="_go2rtc"]'))); // the add-on field, with the catalog's example slug
+  // the camera and the add-on's slug are the administrator's to type (the panel suggests no slug of a real house): the C700 and the example slug
+  await page.evaluate(() => { const i = [...document.querySelectorAll('[data-module-id="camera_go2rtc"] .at-field')].find(f => /^Камера \*/.test(f.innerText))?.querySelector('input'); i.focus(); i.value = 'camera.entrance_camera'; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); }); await page.waitForTimeout(300);
+  await page.evaluate(() => { const i = document.querySelector('[data-module-id="camera_go2rtc"] input[placeholder$="_go2rtc"]'); i.focus(); i.value = 'a1b2c3d4_go2rtc'; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); }); await page.waitForTimeout(300);
+  await page.evaluate(() => { const sw = document.querySelector('[data-module-id="camera_go2rtc"] .hm-switch'); if (sw && sw.getAttribute('aria-checked') !== 'true') sw.click(); }); await page.waitForTimeout(300);
   await page.evaluate(() => { const i = document.querySelector('[data-module-id="camera_go2rtc"] input[placeholder="auto"]'); i.focus(); i.value = 'criuleni_c700_h264'; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); }); await page.waitForTimeout(300);
   check('go2rtc-stream-option-persisted', await page.evaluate(() => JSON.parse(localStorage.getItem('atom-home:config')).modules.camera_go2rtc.options.stream === 'criuleni_c700_h264'));
   await page.evaluate(() => (location.hash = '#home')); await page.waitForTimeout(600); await shot('home-go2rtc-tile');
-  check('go2rtc-player-mounted-on-overview', await page.evaluate(() => { const m = document.querySelector('.hm-camera-tile .at-go2rtc'); return !!m && m.dataset.stream === 'criuleni_c700_h264' && m.dataset.playerStatus === 'error'; }));
-  await page.evaluate(() => document.querySelector('.hm-camera-tile .at-cams-hit')?.click()); await page.waitForTimeout(500); await shot('sheet-go2rtc-stage'); // the tile is opened by its own button (it is no longer a div with role=button)
-  check('go2rtc-stage-in-sheet', await page.evaluate(() => !!document.querySelector('.hm-sheet .at-camera-stage .at-go2rtc')), await page.evaluate(() => ({ sheet: !!document.querySelector('.hm-sheet'), stage: !!document.querySelector('.at-camera-stage'), title: document.querySelector('.hm-sheet h2')?.innerText })));
+  // several cameras: Home shows the «Камеры» card, the C700 one of its pictures; its own sheet plays the stream the administrator named
+  check('go2rtc-camera-on-overview', await page.evaluate(() => !!document.querySelector('.hm-camera-tile .at-go2rtc, .at-cams-tile [data-device-key="e:camera.entrance_camera"]')), await page.evaluate(() => ({ thumbs: [...document.querySelectorAll('.at-cams-tile [data-device-key]')].map(x => x.dataset.deviceKey) })));
+  await page.evaluate(() => document.querySelector('.at-cams-tile .at-cams-thumb[data-device-key="e:camera.entrance_camera"] .at-cams-hit')?.click()); await page.waitForTimeout(400); /* a picture of the card makes it the big one; the big one opens its sheet */
+  await page.evaluate(() => [...document.querySelectorAll('.hm-camera-tile .at-cams-hit, .at-cams-tile .at-cams-hit')].find(b => !b.closest('.at-cams-thumb'))?.click()); await page.waitForTimeout(800); await shot('sheet-go2rtc-stage');
+  check('go2rtc-stage-in-sheet', await page.evaluate(() => document.querySelector('.hm-sheet .at-camera-stage .at-go2rtc')?.dataset.stream === 'criuleni_c700_h264'), await page.evaluate(() => ({ sheet: !!document.querySelector('.hm-sheet'), stage: !!document.querySelector('.at-camera-stage'), title: document.querySelector('.hm-sheet h2')?.innerText, streams: [...document.querySelectorAll('.hm-sheet .at-go2rtc')].map(m => m.dataset.stream) })));
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   // 6c. stock device art: light tiles and rows carry an SVG illustration guessed from the kind; the configurator can switch it off per device
   await page.evaluate(() => (location.hash = '#lights')); await page.waitForTimeout(500); await shot('lights-art');
   check('light-tiles-with-glyph', await page.evaluate(() => { const tiles = [...document.querySelectorAll('.ah-tile.kind-light')]; return tiles.length > 0 && tiles.every(x => x.querySelector('.ah-glyph svg')); }));
-  await page.evaluate(() => document.querySelector('.ah-tile[data-device-key="e:light.yeelink_ceila_fed1_light"] .ah-tile-more')?.click()); await page.waitForTimeout(400);
-  check('light-art-in-sheet-head', await page.evaluate(() => /^(light|chandelier)$/.test(document.querySelector('.hm-sheet .hm-sheet-photo svg[data-art]')?.dataset.art ?? '')), await page.evaluate(() => ({ sheet: !!document.querySelector('.hm-sheet'), tile: !!document.querySelector('.at-light[data-device-key="e:light.yeelink_ceila_fed1_light"]'), keys: [...document.querySelectorAll('.at-light')].slice(0, 2).map(x => x.dataset.deviceKey), photo: document.querySelector('.hm-sheet .hm-sheet-photo')?.innerHTML.slice(0, 120) }))); await shot('sheet-art');
+  // a ceiling lamp of the house (the 28.10 snapshot's Yeelink is not in the 21.11 one): the first lamp tile whose own art is a lamp
+  const lampKey = await page.evaluate(() => document.querySelector('.ah-tile.kind-light[data-device-key^="e:light."]')?.dataset.deviceKey ?? null);
+  await page.evaluate(k => document.querySelector(`.ah-tile[data-device-key="${k}"] .ah-tile-more`)?.click(), lampKey); await page.waitForTimeout(400);
+  check('light-art-in-sheet-head', await page.evaluate(() => /^(light|chandelier)$/.test(document.querySelector('.hm-sheet .hm-sheet-photo svg[data-art]')?.dataset.art ?? '')), await page.evaluate(k => ({ sheet: !!document.querySelector('.hm-sheet'), tile: !!document.querySelector(`.at-light[data-device-key="${k}"]`), keys: [...document.querySelectorAll('.at-light')].slice(0, 2).map(x => x.dataset.deviceKey), photo: document.querySelector('.hm-sheet .hm-sheet-photo')?.innerHTML.slice(0, 120) }), lampKey)); await shot('sheet-art');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   await page.evaluate(() => (location.hash = '#systems')); await page.waitForTimeout(500); await shot('systems-art');
   check('systems-tiles-grouped', (await page.evaluate(() => document.querySelectorAll('.hm-systems .ah-tile').length)) >= 10);
   await page.evaluate(() => (location.hash = '#setup')); await page.waitForTimeout(400);
   await page.evaluate(() => [...document.querySelectorAll('.at-setup-tabs button')].find(b => b.innerText.trim() === 'Устройства')?.click()); await page.waitForTimeout(300);
-  await page.evaluate(() => document.querySelector('[data-device-key="e:light.yeelink_ceila_fed1_light"] .hm-row-open')?.click()); await page.waitForTimeout(300);
-  await page.evaluate(() => { const s = document.querySelector('[data-device-key="e:light.yeelink_ceila_fed1_light"] .at-art-field select'); s.value = 'none'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(400);
-  check('art-none-persisted-and-removed', await page.evaluate(() => JSON.parse(localStorage.getItem('atom-home:config')).devices['e:light.yeelink_ceila_fed1_light'].art === 'none' && !document.querySelector('[data-device-key="e:light.yeelink_ceila_fed1_light"] .hm-thumb svg[data-art]')));
+  await page.evaluate(k => document.querySelector(`[data-device-key="${k}"] .hm-row-open`)?.click(), lampKey); await page.waitForTimeout(300);
+  await page.evaluate(k => { const s = document.querySelector(`[data-device-key="${k}"] .at-art-field select`); s.value = 'none'; s.dispatchEvent(new Event('change', { bubbles: true })); }, lampKey); await page.waitForTimeout(400);
+  check('art-none-persisted-and-removed', await page.evaluate(k => JSON.parse(localStorage.getItem('atom-home:config')).devices[k].art === 'none' && !document.querySelector(`[data-device-key="${k}"] .hm-thumb svg[data-art]`), lampKey));
 
   // 8. audit 2026-11-09 ------------------------------------------------------------------------------------------------------------
   const cfg = () => page.evaluate(() => localStorage.getItem('atom-home:config'));
@@ -425,3 +439,4 @@ try {
   await sp.evaluate(() => localStorage.clear()); await sp.close();
 } finally { await browser.close(); server.close(); }
 const report = { pass: checks.every(c => c.p) && !errors.length, checks, errors }; await writeFile(resolve(out, 'report.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 1));
+process.exitCode = report.pass ? 0 : 1;
