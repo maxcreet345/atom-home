@@ -156,7 +156,7 @@ export function FryerSheet(props: Props & { room?: string; onClose: () => void; 
     setChoice({ temp: Math.min(p.maxTemp ?? 220, same && f.temp !== null ? f.temp : p.temp), time: p.time ? (same && f.time !== null ? f.time : p.time) : null, weight: p.weight ? (same && f.weight !== null ? f.weight : p.weight) : null,
       layers: p.layers ? (same && f.layers.value && lay.includes(f.layers.value) ? f.layers.value : lay[0] ?? null) : null, texture: p.texture ? (same && f.texture.value && tex.includes(f.texture.value) ? f.texture.value : tex[0] ?? null) : null, shake: p.shake ? onOffOf(f.st('shake')?.state) : null });
     setProgKey(p.key); setView('program'); };
-  const status = f.phase === 'off' ? kk(t, 'offline') : f.phase === 'standby' ? kk(t, 'standby') : f.broken ? kk(t, 'fault') : f.phase === 'cooking' ? kk(t, 'cooking', { t: temp ?? '—' }) : f.phase === 'paused' ? kk(t, 'paused') : f.phase === 'turn' ? kk(t, 'turn')
+  const status = !host.online ? t('ui.offline') /* the house is not there: not «выключен, включите его» (AP-08) */ : f.phase === 'off' ? kk(t, 'offline') : f.phase === 'standby' ? kk(t, 'standby') : f.broken ? kk(t, 'fault') : f.phase === 'cooking' ? kk(t, 'cooking', { t: temp ?? '—' }) : f.phase === 'paused' ? kk(t, 'paused') : f.phase === 'turn' ? kk(t, 'turn')
     : f.phase === 'delay' ? (f.delay ? kk(t, 'delayIn', { m: minutesText(t, f.delay) }) : kk(t, 'delay')) : f.phase === 'done' ? kk(t, 'done') : f.phase === 'keep' ? kk(t, 'keep') : f.phase === 'keepPaused' ? kk(t, 'keepPaused') : f.phase === 'keepDone' ? kk(t, 'keepDone') : kk(t, 'ready');
   // the big figure is what is left, and only while something runs
   const shown = running || warm ? f.left ?? time : null, big = shown === null ? null : Math.max(0, Math.round(shown));
@@ -175,14 +175,15 @@ export function FryerSheet(props: Props & { room?: string; onClose: () => void; 
     </div>}
     {f.watts !== null && (f.watts > 5 || f.today !== null) && <small className="at-kt-energy">{f.watts > 5 ? kk(t, 'watts', { w: num(f.watts, lang, 0) }) : ''}{f.watts > 5 && f.today !== null ? ' · ' : ''}{f.today !== null ? kk(t, 'today', { kwh: num(f.today, lang, 2) }) : ''}</small>}
   </section>;
-  const stepperOf = (label: string, value: number | null, r: { min: number; max: number; step: number }, unit: string, onSet: (v: number) => void, no: boolean) => <div className="at-kt-stepper" role="group" aria-label={label}>
+  // minutes from two hours on are said in hours («8 ч», «2 ч 30 мин»), not «480 мин» (AP-13)
+  const stepperOf = (label: string, value: number | null, r: { min: number; max: number; step: number }, unit: string, onSet: (v: number) => void, no: boolean, asTime = false) => <div className="at-kt-stepper" role="group" aria-label={label}>
     <button type="button" className="hm-round" aria-label={`${label}: −${r.step}`} disabled={no || value === null || value <= r.min} onClick={() => onSet(Math.max(r.min, value! - r.step))}>−</button>
-    <b>{!f.available || value === null ? '—' : <>{num(value, lang, 0)}<i>{unit}</i></>}</b>
+    <b>{!f.available || value === null ? '—' : asTime && value >= 120 ? <>{Math.floor(value / 60)}<i>{kk(t, 'hUnit')}</i>{value % 60 > 0 && <>{' '}{value % 60}<i>{kk(t, 'mUnit')}</i></>}</> : <>{num(value, lang, 0)}<i>{unit}</i></>}</b>
     <button type="button" className="hm-round" aria-label={`${label}: +${r.step}`} disabled={no || value === null || value >= r.max} onClick={() => onSet(Math.min(r.max, value! + r.step))}>+</button></div>;
   // while it cooks: the temperature and the time may still be changed, as on the fryer itself
   const live = (E.temp || E.time) && <div className="at-kt-card at-af-card"><h3>{kk(t, 'params')}</h3>
     {E.temp && <div className="ah-row hm-setting at-kt-row"><span className="ah-row-text"><strong>{kk(t, 'temp')}</strong></span>{stepperOf(kk(t, 'temp'), temp, f.tempRange, '°', v => steps.step('temp', v), off)}</div>}
-    {E.time && <div className="ah-row hm-setting at-kt-row"><span className="ah-row-text"><strong>{kk(t, 'time')}</strong></span>{stepperOf(kk(t, 'time'), time, { min: 1, max: 1440, step: 1 }, kk(t, 'mUnit'), v => steps.step('time', v), off)}</div>}
+    {E.time && <div className="ah-row hm-setting at-kt-row"><span className="ah-row-text"><strong>{kk(t, 'time')}</strong></span>{stepperOf(kk(t, 'time'), time, { min: 1, max: 1440, step: 1 }, kk(t, 'mUnit'), v => steps.step('time', v), off, true)}</div>}
   </div>;
   // Mi Home's «Режимы устройства»: every program at once (no pages to swipe), a tap opens the program's own screen
   const grid = programs.length > 0 && <div className="at-kt-card at-af-card"><h3>{kk(t, 'programs')}</h3>
@@ -199,7 +200,7 @@ export function FryerSheet(props: Props & { room?: string; onClose: () => void; 
       {toggle('autoKeep', kk(t, 'autoKeep'), kk(t, 'autoKeepHint'))}
       {toggle('shake', kk(t, 'shake'), kk(t, 'shakeHint'))}
       {toggle('keepNow', kk(t, 'keepNow'), kk(t, 'keepNowHint'))}
-    </div>{!f.available && <p className="at-kt-note at-af-pad">{kk(t, 'offlineHint')}</p>}</div>
+    </div>{!f.available && host.online && <p className="at-kt-note at-af-pad">{kk(t, 'offlineHint')}</p>}</div>
   </div>;
   const p = PROGRAMS.find(x => x.key === progKey);
   if (view === 'program' && p && choice) {
@@ -223,7 +224,7 @@ export function FryerSheet(props: Props & { room?: string; onClose: () => void; 
         {p.layers && E.layers && lay.length > 0 && row(kk(t, 'amount'), seg(kk(t, 'amount'), lay, c.layers, 'layers', o => set({ layers: o })), true)}
         {p.texture && E.texture && tex.length > 0 && row(kk(t, 'texture'), seg(kk(t, 'texture'), tex, c.texture, 'texture', o => set({ texture: o })), true)}
         {E.temp && row(kk(t, 'tempRow'), stepperOf(kk(t, 'tempRow'), c.temp, { ...f.tempRange, max: Math.min(f.tempRange.max, p.maxTemp ?? f.tempRange.max) }, '°', v => set({ temp: v }), off))}
-        {p.time && E.time && <div className="ah-row hm-setting at-kt-row is-col"><div className="at-af-line"><span className="ah-row-text"><strong>{kk(t, 'timeRow')}</strong></span>{stepperOf(kk(t, 'timeRow'), c.time, { min: 1, max: 1440, step: p.time >= 120 ? 30 : 1 }, kk(t, 'mUnit'), v => set({ time: v }), off)}</div>
+        {p.time && E.time && <div className="ah-row hm-setting at-kt-row is-col"><div className="at-af-line"><span className="ah-row-text"><strong>{kk(t, 'timeRow')}</strong></span>{stepperOf(kk(t, 'timeRow'), c.time, { min: 1, max: 1440, step: p.time >= 120 ? 30 : 1 }, kk(t, 'mUnit'), v => set({ time: v }), off, true)}</div>
           {p.time < 120 && <div className="at-kt-chips">{TIME_CHIPS.map(v => <button type="button" className={v === c.time ? 'is-on' : ''} aria-pressed={v === c.time} disabled={off} onClick={() => set({ time: v })}>{v}</button>)}</div>}</div>}
       </div></div></div>
     </div>;
@@ -233,7 +234,7 @@ export function FryerSheet(props: Props & { room?: string; onClose: () => void; 
       <button type="button" className="hm-icon-btn at-kt-gear" aria-label={kk(t, 'settings')} onClick={() => setView('settings')}><Icon name="gear" size={20} /></button>
       {close}</div>
     {err}
-    <div className="at-kt-cols"><div className="at-kt-col">{hero}{!f.available && <p className="at-kt-note at-af-pad">{kk(t, 'offlineHint')}</p>}</div><div className="at-kt-col">{locked ? live : grid}</div></div>
+    <div className="at-kt-cols"><div className="at-kt-col">{hero}{!f.available && host.online && <p className="at-kt-note at-af-pad">{kk(t, 'offlineHint')}</p>}</div><div className="at-kt-col">{locked ? live : grid}</div></div>
   </div>;
 }
 export const airfryer: ModuleDef = {

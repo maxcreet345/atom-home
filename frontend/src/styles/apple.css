@@ -1426,7 +1426,8 @@
 .hm-shell .at-af-hero.is-calm{padding-top:22px}.hm-shell .at-af-hero.is-calm .at-kt-status{font-size:1.25rem;font-weight:600}
 .hm-shell .at-af-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px 4px;padding:14px 10px 10px}
 .hm-shell .at-af-prog{display:grid;justify-items:center;align-content:start;gap:8px;min-height:112px;padding:8px 4px;border:0;border-radius:18px;background:none;color:var(--ah-ink);font-size:.875rem;font-weight:500;line-height:1.25;text-align:center;cursor:pointer}
-.hm-shell .at-af-prog:disabled{cursor:default;opacity:.5}.hm-shell .at-af-prog:focus-visible{outline-offset:-3px}
+.hm-shell .at-af-prog:disabled{cursor:default;opacity:.5}.hm-shell .at-af-prog:disabled .at-af-ball{filter:saturate(.2)} /* a fryer that is off: thirteen bright circles read as «ready» */
+.hm-shell .at-af-line,.hm-shell .at-kt-row:not(.is-col):has(>.at-kt-stepper){flex-wrap:wrap}.hm-shell :is(.at-af-line,.at-kt-row:not(.is-col):has(>.at-kt-stepper))>.ah-row-text{flex:1 1 8rem;min-width:min(100%,8rem)} /* a narrow phone: the stepper goes under its label instead of past the sheet */.hm-shell .at-af-prog:focus-visible{outline-offset:-3px}
 .hm-shell .at-af-ball{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;flex:none}.hm-shell .at-af-ball.is-big{width:132px;height:132px}
 .hm-shell .at-af-stage{display:grid;justify-items:center;gap:16px;padding:22px 16px;border-radius:26px;background:var(--ah-group)}
 .hm-shell .at-af-about{font-size:1.5rem;font-weight:700;text-align:center;color:var(--ah-ink)}
