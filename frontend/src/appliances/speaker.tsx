@@ -157,7 +157,7 @@ export function SpeakerSheet({ view, registry, host, t, lang, onClose, room, wid
     {r.mics && <SwitchRow attr="mics" label={w(t, 'mics')} hint={r.hwMute === true ? w(t, 'hwMute') : w(t, 'micsHint')} on={r.mics.on} busy={ui.busy === 'mics'} disabled={off || busy || r.hwMute === true} onSet={v => send('mics', cmd.mics(v))} />}
     {r.ring && <SwitchRow attr="ring" label={w(t, 'ring')} hint={w(t, 'ringHint')} on={r.ring.on} busy={ui.busy === 'ring'} disabled={off || busy} onSet={v => send('ring', cmd.ring(v))} />}</div>;
   const A = r.admin;
-  if (screen === 'settings' && r.satellite && host.admin) return <div className="at-kt-sheet at-sp-sheet is-settings" data-speaker={view.id}>
+  if (screen === 'settings' && r.satellite && host.admin) return <div className={`at-kt-sheet at-sp-sheet is-settings ${wide ? 'is-wide' : ''}`} data-speaker={view.id}>
     {head(w(t, 'settings'), () => setScreen('main'))}{err}
     <div className="at-kt-body"><div className="at-kt-card at-kt-set">
       {A.wakeWord && <SelectRow t={t} attr="wakeWord" label={w(t, 'wakeWord')} value={A.wakeWord.value} options={A.wakeWord.options} word={o => optWord(t, 'wake', o)} disabled={off || busy} onPick={o => send('wakeWord', cmd.wakeWord(o))} />}

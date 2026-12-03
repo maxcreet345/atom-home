@@ -132,7 +132,7 @@ function MediaSheet({ view, registry, host, t, lang, onClose, room, wide }: Appl
     <div>{inner ? <small>{title}</small> : room && <small>{room}</small>}<h2>{inner ? mw(t, 'picture') : title}</h2></div>
     {!inner && hasSettings && <button type="button" className="hm-icon-btn at-md-gear" aria-label={mw(t, 'picture')} onClick={() => setScreen('settings')}><Icon name="gear" size={20} /></button>}
     <button type="button" className="hm-icon-btn" aria-label={t('ui.closeSheet')} onClick={onClose}>×</button></div>;
-  if (screen === 'settings' && hasSettings) return <div className="at-md-sheet is-settings" data-media={profile.id}>{head(true)}{err}
+  if (screen === 'settings' && hasSettings) return <div className={`at-md-sheet is-settings ${wide ? 'is-wide' : ''}`} data-media={profile.id}>{head(true)}{err}
     <div className="at-md-body"><section className="at-md-card">{!live && <p className="at-md-note is-pad">{mw(t, 'settingsOff')}</p>}{settingsRows}</section></div></div>;
   return <div className={`at-md-sheet ${wide ? 'is-wide' : ''}`} data-media={profile.id} data-phase={online ? m.phase : 'offline'}>{head(false)}{err}
     <div className="at-md-cols"><div className="at-md-col">{hero}{volume}</div><div className="at-md-col">{pad}{sources}</div></div>
