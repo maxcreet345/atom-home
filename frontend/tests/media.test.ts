@@ -182,3 +182,17 @@ test('media: what a card can do follows its own media_player — Android TV has 
   const off = readMedia(reg0, HISENSE_LIVING); assert.equal(off.phase, 'off'); assert.equal(off.can.pad, false); assert.equal(off.can.volumeStep, false); assert.equal(off.can.on, true);
   const gone = clone(); set(gone, 'media_player.living_tv', 'unavailable'); const u = readMedia(gone, HISENSE_LIVING); assert.equal(u.phase, 'unavailable'); assert.ok(Object.values(u.can).every(v => !v));
 });
+
+test('media: a TV that only sets its volume counts a queued step from the last level sent (DM-04 of the audit of 02.12.2026)', () => {
+  const reg = clone(), b = suggestBindings(reg, HISENSE_65U8, DEV.living), i = inst(HISENSE_65U8.id, DEV.living, b);
+  // volume_set only (no step feature): «+» goes from the state's level, a second «+» queued behind it from the level the first one sent
+  set(reg, b.tv, 'on', { volume_level: 0.5, supported_features: 4 | 8 });
+  const one = mediaCommands(reg, HISENSE_65U8, i, { k: 'volume', dir: 1 });
+  assert.deepEqual(one, [['media_player', 'volume_set', { entity_id: b.tv, volume_level: 0.52 }]]);
+  const two = mediaCommands(reg, HISENSE_65U8, i, { k: 'volume', dir: 1, from: 0.52 });
+  assert.equal(two[0][2].volume_level, 0.54);
+  assert.equal(mediaCommands(reg, HISENSE_65U8, i, { k: 'volume', dir: -1, from: 0.01 })[0][2].volume_level, 0);
+  // a TV with volume steps sends its steps; `from` changes nothing there
+  set(reg, b.tv, 'on', { volume_level: 0.5, supported_features: 1024 | 8 });
+  assert.deepEqual(mediaCommands(reg, HISENSE_65U8, i, { k: 'volume', dir: 1, from: 0.9 }), [['media_player', 'volume_up', { entity_id: b.tv }]]);
+});

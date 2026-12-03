@@ -37,20 +37,25 @@ function MediaSheet({ view, registry, host, t, lang, onClose, room, wide }: Appl
   const box = profile.kindKey === 'cat.kind.tvbox', online = host.online, live = online && (m.phase === 'on' || m.phase === 'playing' || m.phase === 'paused');
   const [screen, setScreen] = useState<'main' | 'settings'>('main');
   const send = (key: string, act: MediaAction) => ui.run(key, mediaCommands(registry, profile, inst, act));
-  // the pad: taps are queued and sent one after another (an arrow pressed three times moves three times), never more than a few ahead
-  const queue = useRef<PadKey[]>([]), sending = useRef(false), [padErr, setPadErr] = useState(''), alive = useRef(true), ctx = useRef({ registry, profile, inst, host });
+  // the pad and the volume steps: taps are queued and sent one after another (an arrow or «+» pressed three times counts three times), never more
+  // than a few ahead; a TV that only sets its level counts each step from the last one sent, not from a state that has not caught up yet
+  type Item = { key: string; act: MediaAction; at: 'pad' | 'vol' };
+  const queue = useRef<Item[]>([]), sending = useRef(false), [qErr, setQErr] = useState<{ at: Item['at']; text: string } | null>(null), [qKey, setQKey] = useState<string | null>(null), alive = useRef(true), ctx = useRef({ registry, profile, inst, host });
   ctx.current = { registry, profile, inst, host };
   useEffect(() => () => { alive.current = false; queue.current = []; }, []);
   const drain = async () => {
-    sending.current = true;
+    sending.current = true; let level: number | null = null;
     while (queue.current.length && alive.current) {
-      const k = queue.current.shift()!, c = ctx.current;
-      try { for (const [d, s, data] of mediaCommands(c.registry, c.profile, c.inst, { k: 'pad', key: k })) await c.host.call(d, s, data); if (alive.current) setPadErr(''); }
-      catch (e) { queue.current = []; if (alive.current) setPadErr(errorText(e, t)); }
+      const it = queue.current.shift()!, c = ctx.current, act: MediaAction = it.act.k === 'volume' && level !== null ? { ...it.act, from: level } : it.act;
+      if (alive.current) setQKey(it.key);
+      try { for (const [d, s2, data] of mediaCommands(c.registry, c.profile, c.inst, act)) { await c.host.call(d, s2, data); if (s2 === 'volume_set' && typeof data.volume_level === 'number') level = data.volume_level; } if (alive.current) setQErr(null); }
+      catch (e) { queue.current = []; if (alive.current) setQErr({ at: it.at, text: errorText(e, t) }); }
     }
-    sending.current = false;
+    sending.current = false; if (alive.current) setQKey(null);
   };
-  const press = (k: PadKey) => { if (!host.online) { setPadErr(t('ui.offline')); return; } if (queue.current.length >= MAX_QUEUE) return; queue.current.push(k); if (!sending.current) void drain(); };
+  const enqueue = (it: Item) => { if (!host.online) { setQErr({ at: it.at, text: t('ui.offline') }); return; } if (queue.current.length >= MAX_QUEUE) return; queue.current.push(it); if (!sending.current) void drain(); };
+  const press = (k: PadKey) => enqueue({ key: `pad:${k}`, act: { k: 'pad', key: k }, at: 'pad' });
+  const step = (dir: 1 | -1) => enqueue({ key: dir > 0 ? 'vol+' : 'vol-', act: { k: 'volume', dir }, at: 'vol' });
   const keys = padKeysOf(profile), padKeyLabel = (k: PadKey) => k === 'menu' && keys.menu === 'SETTINGS' ? mw(t, 'key.settings') : mw(t, `key.${k}`);
   const busy = ui.busy !== null;
 
@@ -73,9 +78,9 @@ function MediaSheet({ view, registry, host, t, lang, onClose, room, wide }: Appl
       {live && m.can.off && <button type="button" className="at-md-power is-on" aria-label={mw(t, 'powerOff')} aria-busy={ui.busy === 'power'} disabled={busy} onClick={() => void send('power', { k: 'power', on: false })}><Icon name="power" size={22} /></button>}
       {online && m.phase === 'off' && m.can.on && <button type="button" className="hm-pill at-md-on" aria-busy={ui.busy === 'power'} disabled={busy} onClick={() => void send('power', { k: 'power', on: true })}><Icon name="power" size={20} />{mw(t, 'powerOn')}</button>}
       {live && (m.can.prev || m.can.play || m.can.next) && <div className="at-md-trans" role="group" aria-label={stateWord}>
-        {m.can.prev && <button type="button" aria-label={mw(t, 'prev')} disabled={busy} onClick={() => void send('prev', { k: 'prev' })}><Prev /></button>}
+        {m.can.prev && <button type="button" aria-label={mw(t, 'prev')} aria-busy={ui.busy === 'prev' || undefined} disabled={busy} onClick={() => void send('prev', { k: 'prev' })}><Prev /></button>}
         {m.can.play && <button type="button" className="is-main" aria-label={mw(t, m.phase === 'playing' ? 'pause' : 'play')} aria-busy={ui.busy === 'play'} disabled={busy} onClick={() => void send('play', { k: 'playPause' })}><Icon name={m.phase === 'playing' ? 'pause' : 'play'} size={24} /></button>}
-        {m.can.next && <button type="button" aria-label={mw(t, 'next')} disabled={busy} onClick={() => void send('next', { k: 'next' })}><Next /></button>}
+        {m.can.next && <button type="button" aria-label={mw(t, 'next')} aria-busy={ui.busy === 'next' || undefined} disabled={busy} onClick={() => void send('next', { k: 'next' })}><Next /></button>}
       </div>}
     </div>
   </section>;
@@ -84,27 +89,28 @@ function MediaSheet({ view, registry, host, t, lang, onClose, room, wide }: Appl
     <span className="at-md-vol-text"><strong>{mw(t, 'volume')}</strong><small>{m.muted ? mw(t, 'muted') : m.volume !== null ? `${num(m.volume, lang, 0)} %` : ''}</small></span>
     {m.volume !== null && <span className={`at-md-vol-bar ${m.muted ? 'is-muted' : ''}`} role="meter" aria-label={mw(t, 'volume')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.volume}><i style={{ width: `${m.volume}%` }} /></span>}
     <div className="at-md-vol-btns">
-      {m.can.mute && <button type="button" className={`hm-round at-md-mute ${m.muted ? 'is-on' : ''}`} aria-pressed={!!m.muted} aria-label={mw(t, m.muted ? 'unmute' : 'mute')} disabled={busy} onClick={() => void send('mute', { k: 'mute' })}><SpeakerGlyph off={!!m.muted} /></button>}
-      {(m.can.volumeStep || m.can.volumeSet) && <><button type="button" className="hm-round" aria-label={mw(t, 'quieter')} disabled={busy} onClick={() => void send('vol', { k: 'volume', dir: -1 })}>−</button>
-        <button type="button" className="hm-round" aria-label={mw(t, 'louder')} disabled={busy} onClick={() => void send('vol', { k: 'volume', dir: 1 })}>+</button></>}
+      {m.can.mute && <button type="button" className={`hm-round at-md-mute ${m.muted ? 'is-on' : ''}`} aria-pressed={!!m.muted} aria-label={mw(t, m.muted ? 'unmute' : 'mute')} aria-busy={ui.busy === 'mute' || undefined} disabled={busy} onClick={() => void send('mute', { k: 'mute' })}><SpeakerGlyph off={!!m.muted} /></button>}
+      {(m.can.volumeStep || m.can.volumeSet) && <><button type="button" className="hm-round" aria-label={mw(t, 'quieter')} aria-busy={qKey === 'vol-' || undefined} onClick={() => step(-1)}>−</button>
+        <button type="button" className="hm-round" aria-label={mw(t, 'louder')} aria-busy={qKey === 'vol+' || undefined} onClick={() => step(1)}>+</button></>}
     </div>
+    {qErr?.at === 'vol' && <p className="at-md-err" role="alert">{mw(t, 'fail')}: {qErr.text}</p>}
   </section> : null;
 
   const pad = b.remote ? <section className={`at-md-card at-md-pad ${m.can.pad && online ? '' : 'is-idle'}`} aria-label={mw(t, 'remote')}>
     <h3>{mw(t, 'remote')}</h3>
     <div className="at-md-ring">
-      {(['up', 'left', 'right', 'down'] as PadKey[]).filter(k => keys[k]).map(k => <button type="button" className={`at-md-dir is-${k}`} aria-label={mw(t, `key.${k}`)} disabled={!m.can.pad || !online} onClick={() => press(k)}><Arrow d={k} /></button>)}
-      {keys.ok && <button type="button" className="at-md-ok" aria-label={mw(t, 'key.ok')} disabled={!m.can.pad || !online} onClick={() => press('ok')}>OK</button>}
+      {(['up', 'left', 'right', 'down'] as PadKey[]).filter(k => keys[k]).map(k => <button type="button" className={`at-md-dir is-${k}`} aria-label={mw(t, `key.${k}`)} aria-busy={qKey === `pad:${k}` || undefined} disabled={!m.can.pad || !online} onClick={() => press(k)}><Arrow d={k} /></button>)}
+      {keys.ok && <button type="button" className="at-md-ok" aria-label={mw(t, 'key.ok')} aria-busy={qKey === 'pad:ok' || undefined} disabled={!m.can.pad || !online} onClick={() => press('ok')}>OK</button>}
     </div>
-    <div className="at-md-keys">{PAD_ORDER.filter(k => keys[k]).map(k => <button type="button" disabled={!m.can.pad || !online} onClick={() => press(k)}><KeyGlyph k={k} /><span>{padKeyLabel(k)}</span></button>)}</div>
+    <div className="at-md-keys">{PAD_ORDER.filter(k => keys[k]).map(k => <button type="button" aria-busy={qKey === `pad:${k}` || undefined} disabled={!m.can.pad || !online} onClick={() => press(k)}><KeyGlyph k={k} /><span>{padKeyLabel(k)}</span></button>)}</div>
     {online && !m.can.pad && m.phase === 'off' && <p className="at-md-note">{mw(t, 'padOff')}</p>}
-    {padErr && <p className="at-md-err" role="alert">{mw(t, 'fail')}: {padErr}</p>}
+    {qErr?.at === 'pad' && <p className="at-md-err" role="alert">{mw(t, 'fail')}: {qErr.text}</p>}
   </section> : null;
 
   const apps = sourcesAreApps(profile.id), label = (x: string) => apps ? x : sourceLabel(t, x);
   const sources = live && m.can.source ? <section className="at-md-card" aria-label={mw(t, apps ? 'apps' : 'inputs')}>
     <h3>{mw(t, apps ? 'apps' : 'inputs')}</h3>
-    <div className="at-md-chips" role="radiogroup" aria-label={mw(t, apps ? 'apps' : 'inputs')}>{m.sources.map(s => { const on = s.id === m.source; return <button type="button" role="radio" aria-checked={on} className={on ? 'is-on' : ''} disabled={busy} onClick={() => { if (!on) void send('source', { k: 'source', id: s.id }); }}>{label(s.label)}{s.sub && <small>{label(s.sub)}</small>}</button>; })}</div>
+    <div className="at-md-chips" role="radiogroup" aria-label={mw(t, apps ? 'apps' : 'inputs')}>{m.sources.map(s => { const on = s.id === m.source; return <button type="button" role="radio" aria-checked={on} className={on ? 'is-on' : ''} aria-busy={ui.busy === `source:${s.id}` || undefined} disabled={busy} onClick={() => { if (!on) void send(`source:${s.id}`, { k: 'source', id: s.id }); }}>{label(s.label)}{s.sub && <small>{label(s.sub)}</small>}</button>; })}</div>
   </section> : null;
 
   // picture and sound (behind the gear): the TV's own selects and numbers, or SmartThings' for the Samsung
