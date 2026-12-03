@@ -18,6 +18,7 @@ import type { Alarm } from '../model/config.ts';
 import { Guard } from './guard.tsx';
 import { DeviceSheet, heatOn, stepTarget, type Runner } from './sheet.tsx';
 import { stateText, isOn, num, co2Level, withRoom, errorText, nameUnderRoom, wattsText, powerWatts } from './format.ts';
+import { litIds } from '../model/lights.ts';
 import { createCommands, guardHost } from '../runtime/commands.ts';
 import { metricLabel, modelText, held } from './cards.tsx';
 import { Setup } from './setup.tsx';
@@ -687,10 +688,11 @@ const thermoSteps = (d: HomeDevice, temp: Action, runner: Runner, t: ReturnType<
 const IDLE = '#8e8e93';
 /** A lamp whose name, without its room, is only «Свет» is called by its room (critique 19.11.2026: eight tiles «Свет» told apart only by a header):
  * «Ванная» on a bulb tile under «Свет». A lamp with a name of its own («Люстра детской», «Свет коридора») keeps it. */
-const plainLamp = (name: string, room: string, t: (k: Key) => string) => room && name.trim().toLowerCase() === t('kind.light').toLowerCase() ? room : name;
+const LIGHT_WORDS = ['свет', 'light', 'lumină', 'lumina']; // the registry's own word may be in another language than the panel's
+const plainLamp = (name: string, room: string, t: (k: Key) => string) => room && [t('kind.light').toLowerCase(), ...LIGHT_WORDS].includes(name.trim().toLowerCase()) ? room : name;
 const inRoomName = (d: HomeDevice, room: string) => nameUnderRoom(shortLabel(d.name), room);
 /** H5 of the audit: the model in brackets («Датчик окна (SNZB-04PR2)») belongs to the sheet, not to a 150 px tile. */
-const shortLabel = (name: string) => { const s = name.replace(/\s*\([^)]*\)/g, '').replace(/\s{2,}/g, ' ').trim(); return s.length >= 3 ? s : name.trim(); };
+const shortLabel = (name: string) => { const s = name.replace(/\s*\([^)]*\)/g, '').replace(/\s{2,}/g, ' ').trim().replace(/^(.*(?<!\p{L})(?:люстр\S*|ламп\S*|светильник\S*|бра|торшер\S*|chandelier|lamp))\s+(?:свет|light|lumină)$/iu, '$1') /* «Люстра Свет»: HA's entity word after a lamp's own name */; return s.length >= 3 ? s : name.trim(); };
 /** Tile grid for a list of devices; the toggle goes straight to the host, «…» opens the sheet in the given section. */
 /** How one tile of a list looks and acts beyond its device's own: «Устройства» names an appliance HA knows only by its switches after the
  * appliance, says its power instead of a switch's state, and opens it without flipping a setting (model/device-list.ts). */
@@ -768,7 +770,7 @@ function Overview({ ownTile, home, registry, config, modules, player, tileState,
   const big = pinned.flatMap(x => { const own = x.key.startsWith(INSTANCE_PREFIX) ? ownTile(x.key) : null; return own ? [{ key: `d:${x.key}`, label: x.name, ...own }] : []; }), favourites = pinned.filter(x => !big.some(b => b.key === `d:${x.key}`));
   const rooms = shownRooms;
   const groupDefs: Array<{ id: string; section: Section; icon: string; color: string; kinds: Kind[]; on?: (x: HomeDevice) => boolean }> = [
-    { id: 'lights', section: 'lights', icon: 'light', color: '#8e8e93', kinds: ['light'], on: x => isOn(x.primary) },
+    { id: 'lights', section: 'lights', icon: 'light', color: '#8e8e93', kinds: ['light'], on: x => isOn(x.primary) || litIds(x).length > 0 /* its ambient light alone */ },
     { id: 'climate', section: 'climate', icon: 'heating', color: '#ff9f0a', kinds: ['climate'], on: x => x.primary.available && x.primary.state !== 'off' },
     { id: 'cleaning', section: 'cleaning', icon: 'vacuum', color: '#5e5ce6', kinds: ['vacuum'] },
     { id: 'systems', section: 'systems', icon: 'systems', color: '#30d158', kinds: ['switch', 'socket', 'fan', 'cover', 'lock', 'valve', 'media', 'alarm_panel', 'environment', 'measurement', 'leak', 'opening', 'motion', 'alarm'] },
@@ -891,14 +893,14 @@ function RoomsPage({ rooms, cards, size, admin, go, t }: { rooms: LayItem[]; car
 /** The Lights section: lamps grouped by room (room title, tiles named without the room), «N on» and «all off» on top. */
 function LightsPage({ devices, rooms, runner, toggle, go, t, lang, roomName, admin, cards }: Common & { /** the cards put on this page */ cards: LayItem[]; devices: HomeDevice[]; rooms: Room[]; toggle: (d: HomeDevice) => void; roomName: (id: string) => string }) {
   // «Выключить весь свет» switches off only the lamps this screen may switch (docs/ACCESS.md); none — no button
-  const on = devices.filter(d => isOn(d.primary)), onFree = on.filter(d => mayControl(d.primary.id, d.kind)), lay = useLayout(), row = pageRow('lights', devices.length + cards.length > 0, admin, lay, go, t);
+  const on = devices.filter(d => litIds(d).length > 0) /* a lamp lit by its ambient light alone is on too */, onFree = on.filter(d => mayControl(d.primary.id, d.kind)), lay = useLayout(), row = pageRow('lights', devices.length + cards.length > 0, admin, lay, go, t);
   if (!devices.length) return <><Empty go={go} t={t} admin={admin} /><PageCards page="lights" cards={cards} admin={admin} go={go} t={t} /></>;
   const order = [...rooms.map(r => r.id), NO_ROOM], groups = [...new Set(devices.map(d => d.roomId))].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
-  return <div className="hm-light-page"><div className="hm-toolbar at-lights-bar"><span>{on.length ? t('overview.lights.on', { n: on.length }) : devices.every(d => !d.primary.available || ['unknown', 'unavailable'].includes(d.primary.state)) ? t('state.unavailable') /* not one lamp answers: that is not «Всё выключено» */ : t('overview.lights.off')}</span>{onFree.length > 0 && <button type="button" className="hm-pill" onClick={() => void runner.run(onFree[0], { id: 'all_off', label: t('ui.lightsOff'), kind: 'button', domain: 'homeassistant', service: 'turn_off', entityId: onFree.map(d => d.primary.id).join(','), confirm: true, risk: 'normal' })}>{t('ui.lightsOff')}</button>}</div>
+  return <div className="hm-light-page"><div className="hm-toolbar at-lights-bar"><span>{on.length ? t('overview.lights.on', { n: on.length }) : devices.every(d => !d.primary.available || ['unknown', 'unavailable'].includes(d.primary.state)) ? t('state.unavailable') /* not one lamp answers: that is not «Всё выключено» */ : t('overview.lights.off')}</span>{onFree.length > 0 && <button type="button" className="hm-pill" onClick={() => void runner.run(onFree[0], { id: 'all_off', label: t('ui.lightsOff'), kind: 'button', domain: 'homeassistant', service: 'turn_off', entityId: onFree.flatMap(litIds).join(','), confirm: true, risk: 'normal' })}>{t('ui.lightsOff')}</button>}</div>
     {/* «Расставить»: every lamp is a card of the page — arranged, they stand in one grid, each saying its room; not arranged, room by room as before */}
     <LayoutGrid scope={pageScope('lights')} className="ah-grid ah-face at-page-arranged" tail={row}
       items={[...order.flatMap(roomId => { const room = roomName(roomId); return tileItems({ devices: devices.filter(d => d.roomId === roomId), section: 'lights', runner, toggle, go, t, lang, nameOf: d => { const n = canToggle(d) ? plainLamp(inRoomName(d, room), room, t) : d.name; return n === room || n.includes(room) ? n : `${n} · ${room}`; }, roomOf: () => room }); }), ...tileItems({ devices: devices.filter(d => !order.includes(d.roomId)), section: 'lights', runner, toggle, go, t, lang }), ...cards]}
-      fallback={mark => <><div className="at-lights-grid">{groups.map(roomId => { const list = devices.filter(d => d.roomId === roomId), lit = list.filter(d => isOn(d.primary)).length, room = roomName(roomId), span = Math.min(list.length, 3); return <Block title={room} className={`at-lights-room span-${span}`} action={<small className="hm-muted">{list.length > 1 && lit ? `${lit} / ${list.length}` : ''}</small>}><Tiles mark={mark} devices={list} section="lights" runner={runner} toggle={toggle} go={go} t={t} lang={lang} nameOf={d => canToggle(d) ? plainLamp(inRoomName(d, room), room, t) : d.name} /></Block>; })}</div>{cards.length > 0 && <div className="ah-grid ah-face at-page-cards">{cards.map(mark)}</div>}{row}</>} /></div>;
+      fallback={mark => <><div className="at-lights-grid">{groups.map(roomId => { const list = devices.filter(d => d.roomId === roomId), lit = list.filter(d => litIds(d).length > 0).length, room = roomName(roomId), span = Math.min(list.length, 3); return <Block title={room} className={`at-lights-room span-${span}`} action={<small className="hm-muted">{list.length > 1 && lit ? `${lit} / ${list.length}` : ''}</small>}><Tiles mark={mark} devices={list} section="lights" runner={runner} toggle={toggle} go={go} t={t} lang={lang} nameOf={d => canToggle(d) ? plainLamp(inRoomName(d, room), room, t) : d.name} /></Block>; })}</div>{cards.length > 0 && <div className="ah-grid ah-face at-page-cards">{cards.map(mark)}</div>}{row}</>} /></div>;
 }
 function ClimatePage({ devices, runner, go, t, lang, roomName, admin }: Common & { devices: HomeDevice[]; roomName: (id: string) => string }) {
   if (!devices.length) return <Empty go={go} t={t} admin={admin} />;

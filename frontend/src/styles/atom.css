@@ -302,6 +302,8 @@
 /* the tablet sheet as in the mock: slider centred with the five levels under it on the left, temperature and ambient on the right */
 .hm-shell .hm-sheet.is-roomy .at-light-hero{grid-template-columns:minmax(0,1fr);justify-items:center;align-content:start;gap:12px}
 .hm-shell .hm-sheet.is-roomy .at-vs{width:140px;height:320px}
+/* a low landscape screen (a phone on its side): the brightness slider stays inside the sheet's visible part, under its head — 280 px ran past a 360 px screen */
+.hm-shell.is-short.is-landscape .hm-sheet .at-vs{height:min(280px,max(150px,calc(var(--hm-height) - 176px)))}.hm-shell.is-short.is-landscape .hm-sheet.is-roomy .at-vs{height:min(320px,max(150px,calc(var(--hm-height) - 176px)))}
 .hm-shell .hm-sheet.is-roomy .at-light-side{width:100%;gap:8px}
 .hm-shell .hm-sheet.is-roomy .at-light-state{text-align:center}.hm-shell .hm-sheet.is-roomy .at-light-state b{display:none}
 .hm-shell .hm-sheet.is-roomy .at-light-levels{grid-template-columns:repeat(5,minmax(0,1fr))}
@@ -320,6 +322,10 @@
 .hm-shell .at-sys-room>h3{padding-bottom:6px;margin-bottom:8px;border-bottom:1px solid var(--ah-line)}
 /* the room's header reaches over exactly its own tiles (critique 19.11.2026): a hairline under the name as wide as the room's columns, so «Детская» visibly owns two tiles and «Кладовка» one */
 .hm-shell .at-lights-room>.hm-section-head{padding-bottom:6px;margin-bottom:8px;border-bottom:1px solid var(--ah-line)}
+/* a long room name takes two lines instead of «Коридор у спал…»: the room blocks of one row share their heads' height (subgrid), so the hairlines and the tiles stay in line */
+.hm-shell .at-lights-room{display:grid;grid-template-columns:minmax(0,1fr);grid-row:span 2;grid-template-rows:subgrid;row-gap:10px;align-content:start}
+.hm-shell .at-lights-room>.hm-section-head{align-self:end}
+.hm-shell .at-lights-room .hm-section-head h2{white-space:normal;overflow-wrap:normal;hyphens:manual;text-wrap:balance;line-height:1.2}
 
 /* audit 04.11.2026: H2 room pills wrap on phones; H3 room sub-blocks in Systems; H5 no hyphenation in tile names; H7 visible «···»; C2 no native play overlay, «no connection» state; N5 empty states */
 .is-narrow .ah-room-pills{flex-wrap:wrap;overflow:visible;margin-inline:0;padding-inline:0}

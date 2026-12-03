@@ -188,7 +188,8 @@ export function rememberDiscover(): (reg: Registry, config: HouseConfig, claimed
 export function roomClimate(home: Home, reg: Registry, roomId: string) {
   const room = home.rooms.find(r => r.id === roomId);
   const num = (id: string | null | undefined) => { const s = id ? reg.states[id] : undefined; const v = s ? Number(s.state) : NaN; return Number.isFinite(v) ? v : null; };
-  const env = home.devices.filter(d => d.enabled && d.roomId === roomId && d.kind === 'environment').flatMap(d => d.metrics);
+  // «Без комнаты» is no room: the sensors HA has put nowhere do not make it a climate («20° · 80 %» on a tile whose page has nothing to show)
+  const env = roomId === NO_ROOM ? [] : home.devices.filter(d => d.enabled && d.roomId === roomId && d.kind === 'environment').flatMap(d => d.metrics);
   const pick = (cls: string) => { const m = env.find(e => e.deviceClass === cls && e.available && Number.isFinite(Number(e.state))); return m ? Number(m.state) : null; };
   return {
     // The area's own link is the room's sensor (as the room page and «Воздух» read it, docs/AIR.md): when it is silent the room has no reading —

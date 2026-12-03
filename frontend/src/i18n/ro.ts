@@ -72,6 +72,7 @@ export const ro: Dictionary = {
   'module.clock.role.alarmFlag': 'Semnal «alarma sună»', 'module.clock.role.alarmText': 'Text «care alarmă»',
   'clock.whereRing': 'Unde să sune', 'clock.noAlice': 'Fără Alice', 'clock.pickStation': 'Alegeți mai întâi unde să sune', 'clock.withAlice': 'și la Alice',
   'alarm.title': 'Alarme', 'alarm.none': 'Încă nu sunt alarme', 'alarm.add': 'Alarmă', 'alarm.addHere': 'adaugă pentru această cameră', 'alarm.new': 'Alarmă nouă', 'alarm.edit': 'Alarmă', 'alarm.save': 'Salvează', 'alarm.delete': 'Șterge',
+  'alarm.moreOff': 'încă {n} oprite|încă {n} oprit|încă {n} oprite|încă {n} oprite', 'alarm.allOff': '{n} oprite|{n} oprit|{n} oprite|{n} oprite', // a room's alarms line: the ones that ring, then how many are off
   'alarm.dayNames': 'lu,ma,mi,jo,vi,sâ,du', 'alarm.once': 'o dată', 'alarm.daily': 'zilnic', 'alarm.workdays': 'lucrătoare', 'alarm.weekend': 'weekend', 'alarm.days': 'Zilele săptămânii', 'alarm.rings': 'Sună', 'alarm.onceNote': 'O dată: sună și se oprește singură', 'alarm.time': 'Ora alarmei', 'alarm.labelField': 'Eticheta alarmei', 'alarm.phraseField': 'Ce spune Alice', 'alarm.deleteAsk': 'Ștergeți alarma «{name}»?', 'clock.labelField': 'Eticheta temporizatorului', 'clock.aliceFailed': 'Alice nu a primit comanda: temporizatorul merge doar în panou',
   'alarm.light': 'Lumină: răsărit lin', 'alarm.lightNote': 'de la 1 % la 100 % cu {n} min înainte', 'alarm.noDimmer': 'în această cameră nu e lumină cu dimmer', 'alarm.sunrise': 'răsărit',
   'alarm.alice': 'Alice', 'alarm.alice.off': 'Nu', 'alarm.alice.tts': 'Frază', 'alarm.alice.music': 'Muzică', 'alarm.alicePhrase': 'Alice: frază', 'alarm.aliceMusic': 'Alice: muzică', 'alarm.noStation': 'în această cameră nu e boxă', 'alarm.phrasePlaceholder': 'Bună dimineața, e timpul să te trezești',
@@ -813,6 +814,7 @@ export const ro: Dictionary = {
   'room.say.window': "O fereastră e deschisă",
   'room.say.ok': "Totul e în regulă",
   'room.say.silent': "Senzorii nu au legătură",
+  'room.say.noRoom': "Dispozitivele fără cameră sunt în «{s}»",
   'room.say.part': "unii senzori nu au legătură",
   'room.say.partOnly': "Unii senzori nu au legătură",
   'room.say.co2.warn': "Aer închis — aerisiți",

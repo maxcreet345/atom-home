@@ -5,6 +5,9 @@ const modes = (a: Record<string, unknown>) => Array.isArray(a.supported_color_mo
 export const APPLIANCE_KINDS: readonly string[] = ['camera', 'media', 'vacuum', 'climate', 'fan'];
 /** A lamp's second light: ambient ring, backlight, night light. Lives inside the lamp's card. */
 export const isAmbientLight = (id: string, name: string) => /ambient|backlight|night_?light|подсвет|ночник/i.test(`${id} ${name}`);
+/** The lights of a lamp's card that shine now: the lamp itself and its ambient light — a chandelier with its ambient light alone on is lit, not «Выключено». */
+export const litIds = (d: { primary: { id: string; domain: string; state: string }; controls: ReadonlyArray<{ id: string; domain: string; state: string; name: string }> }): string[] =>
+  [d.primary, ...d.controls.filter(c => c.domain === 'light' && c.id !== d.primary.id && isAmbientLight(c.id, c.name))].filter(e => e.state === 'on').map(e => e.id);
 /** A status light of a hub, plug or camera: the owner never switches it like a lamp («лампочка хаба нахуй не нужна»). */
 export const isIndicatorLight = (id: string, name: string) => /indicator|индикатор|status_?light|(^|[_\s])led([_\s]|$)|светодиод/i.test(`${id} ${name}`);
 export const isDimmable = (a: Record<string, unknown>) => modes(a).some(m => m !== 'onoff');

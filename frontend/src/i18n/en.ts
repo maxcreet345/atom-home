@@ -72,6 +72,7 @@ export const en: Dictionary = {
   'module.clock.role.alarmFlag': '«Alarm ringing» flag', 'module.clock.role.alarmText': '«Which alarm» text',
   'clock.whereRing': 'Where to ring', 'clock.noAlice': 'Without Alice', 'clock.pickStation': 'Choose where to ring first', 'clock.withAlice': 'and on Alice',
   'alarm.title': 'Alarms', 'alarm.none': 'No alarms yet', 'alarm.add': 'Alarm', 'alarm.addHere': 'add one for this room', 'alarm.new': 'New alarm', 'alarm.edit': 'Alarm', 'alarm.save': 'Save', 'alarm.delete': 'Delete',
+  'alarm.moreOff': '{n} more off', 'alarm.allOff': '{n} off', // a room's alarms line: the ones that ring, then how many are off
   'alarm.dayNames': 'Mo,Tu,We,Th,Fr,Sa,Su', 'alarm.once': 'once', 'alarm.daily': 'daily', 'alarm.workdays': 'weekdays', 'alarm.weekend': 'weekend', 'alarm.days': 'Days of the week', 'alarm.rings': 'Rings', 'alarm.onceNote': 'Once: it rings and switches itself off', 'alarm.time': 'Alarm time', 'alarm.labelField': 'Alarm label', 'alarm.phraseField': 'What Alice says', 'alarm.deleteAsk': 'Delete the alarm «{name}»?', 'clock.labelField': 'Timer label', 'clock.aliceFailed': 'Alice did not take the command: the timer runs in the panel only',
   'alarm.light': 'Light: gentle sunrise', 'alarm.lightNote': '1 % → 100 % over {n} min before the ring', 'alarm.noDimmer': 'no dimmable light in this room', 'alarm.sunrise': 'sunrise',
   'alarm.alice': 'Alice', 'alarm.alice.off': 'No', 'alarm.alice.tts': 'Phrase', 'alarm.alice.music': 'Music', 'alarm.alicePhrase': 'Alice: phrase', 'alarm.aliceMusic': 'Alice: music', 'alarm.noStation': 'no speaker in this room', 'alarm.phrasePlaceholder': 'Good morning, time to get up',
@@ -813,6 +814,7 @@ export const en: Dictionary = {
   'room.say.window': "A window is open",
   'room.say.ok': "All is well",
   'room.say.silent': "Sensors not connected",
+  'room.say.noRoom': "Devices without a room are under «{s}»",
   'room.say.part': "some sensors not connected",
   'room.say.partOnly': "Some sensors not connected",
   'room.say.co2.warn': "Stuffy — time to air the room",

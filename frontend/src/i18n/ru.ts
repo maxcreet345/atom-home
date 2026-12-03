@@ -72,6 +72,7 @@ export const ru = {
   'module.clock.role.alarmFlag': 'Флаг «будильник звонит»', 'module.clock.role.alarmText': 'Текст «какой будильник»',
   'clock.whereRing': 'Где звонить', 'clock.noAlice': 'Без Алисы', 'clock.pickStation': 'Сначала выберите, где звонить', 'clock.withAlice': 'и у Алисы',
   'alarm.title': 'Будильники', 'alarm.none': 'Будильников пока нет', 'alarm.add': 'Будильник', 'alarm.addHere': 'добавить для этой комнаты', 'alarm.new': 'Новый будильник', 'alarm.edit': 'Будильник', 'alarm.save': 'Сохранить', 'alarm.delete': 'Удалить',
+  'alarm.moreOff': 'ещё {n} выкл.', 'alarm.allOff': '{n} выкл.', // a room's alarms line: the ones that ring, then how many are off
   'alarm.dayNames': 'пн,вт,ср,чт,пт,сб,вс', 'alarm.once': 'один раз', 'alarm.daily': 'ежедневно', 'alarm.workdays': 'будни', 'alarm.weekend': 'выходные', 'alarm.days': 'Дни недели', 'alarm.rings': 'Звонит', 'alarm.onceNote': 'Один раз: прозвонит и выключится', 'alarm.time': 'Время будильника', 'alarm.labelField': 'Подпись будильника', 'alarm.phraseField': 'Что скажет Алиса', 'alarm.deleteAsk': 'Удалить будильник «{name}»?', 'clock.labelField': 'Подпись таймера', 'clock.aliceFailed': 'Алиса не приняла команду: таймер идёт только в панели',
   'alarm.light': 'Свет: плавный рассвет', 'alarm.lightNote': 'с 1 % до 100 % за {n} мин до звонка', 'alarm.noDimmer': 'в этой комнате нет диммируемого света', 'alarm.sunrise': 'рассвет',
   'alarm.alice': 'Алиса', 'alarm.alice.off': 'Нет', 'alarm.alice.tts': 'Фраза', 'alarm.alice.music': 'Музыка', 'alarm.alicePhrase': 'Алиса: фраза', 'alarm.aliceMusic': 'Алиса: музыка', 'alarm.noStation': 'в этой комнате нет Станции', 'alarm.phrasePlaceholder': 'Доброе утро, пора вставать',
@@ -813,6 +814,7 @@ export const ru = {
   'room.say.window': "Окно открыто",
   'room.say.ok': "Всё в порядке",
   'room.say.silent': "Датчики не на связи",
+  'room.say.noRoom': "Приборы без комнаты — в разделе «{s}»",
   'room.say.part': "часть датчиков не на связи",
   'room.say.partOnly': "Часть датчиков не на связи",
   'room.say.co2.warn': "Душно — стоит проветрить",

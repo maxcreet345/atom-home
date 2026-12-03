@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { discover } from '../src/model/discover.ts';
 import { defaultConfig } from '../src/model/config.ts';
-import { kelvinColor, isIndicatorLight, isAmbientLight, nearestColor, glowOf, clampKelvin, parseSleep } from '../src/model/lights.ts';
+import { kelvinColor, isIndicatorLight, isAmbientLight, nearestColor, glowOf, clampKelvin, parseSleep, litIds } from '../src/model/lights.ts';
 import { actionsFor, serviceCall } from '../src/runtime/actions.ts';
 import type { Registry, EntityRow, StateRow } from '../src/model/registry.ts';
 
@@ -70,4 +70,14 @@ test('colour action sends rgb_color; brightness keeps its transition', () => {
 test('the sleep mirror parses and ignores junk', () => {
   assert.deepEqual(parseSleep('light.kids_chandelier|17:40;light.hall_light|18:05'), { 'light.kids_chandelier': '17:40', 'light.hall_light': '18:05' });
   assert.deepEqual(parseSleep('climate.x|17:40;light.y|nope;'), {}); assert.deepEqual(parseSleep('switch.relay|17:40'), { 'switch.relay': '17:40' }); assert.deepEqual(parseSleep(undefined), {}); assert.deepEqual(parseSleep(''), {});
+});
+
+// RL-15 (audit 02.12.2026): a chandelier with its ambient light alone on is lit — the tile, «Свет» and Home count it, «Выключить весь свет» switches the ambient light off too
+test('a lamp lit by its ambient light alone is lit; an indicator does not light it', () => {
+  const e = (id: string, state: string, name = id) => ({ id, domain: id.split('.')[0], state, name });
+  const lamp = (main: string, amb: string, extra: ReturnType<typeof e>[] = []) => ({ primary: e('light.kids_chandelier', main), controls: [e('light.kids_chandelier', main), e('light.kids_chandelier_ambient', amb, 'Подсветка'), ...extra] });
+  assert.deepEqual(litIds(lamp('off', 'on')), ['light.kids_chandelier_ambient']);
+  assert.deepEqual(litIds(lamp('on', 'on')), ['light.kids_chandelier', 'light.kids_chandelier_ambient']);
+  assert.deepEqual(litIds(lamp('off', 'off', [e('light.kids_chandelier_indicator', 'on', 'Индикатор')])), []);
+  assert.deepEqual(litIds({ primary: e('switch.hall_light', 'on'), controls: [] }), ['switch.hall_light'], 'a relay lamp on a switch');
 });
