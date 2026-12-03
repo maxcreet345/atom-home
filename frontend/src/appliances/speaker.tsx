@@ -9,6 +9,7 @@ import { readSpeaker, speakerCommands, artOf, tidyName, whenText, SAY_MAX, type 
 import { useRun } from '../modules/kettle.tsx';
 import { Icon } from '../ui/primitives.tsx';
 import { ProductPhoto, usePhoto } from '../ui/photo.tsx';
+import { Ask } from '../ui/setup.tsx';
 import type { Key, T } from '../i18n/index.ts';
 import { num, type Lang } from '../ui/format.ts';
 
@@ -63,11 +64,6 @@ function SelectRow({ label, hint, value, options, word, disabled, onPick, attr, 
       {(value === null || !options.includes(value)) && <option value="">{w(t, 'eqUnknown')}</option>}
       {options.map(o => <option value={o}>{word(o)}</option>)}</select></label>;
 }
-/** a question before what cannot be undone by a tap (the station's power, a restart) */
-function Ask({ text, yes, t, onYes, onNo }: { text: string; yes: string; t: T; onYes: () => void; onNo: () => void }) {
-  return <div className="at-sp-ask" role="alertdialog" aria-label={text}><p>{text}</p><div><button type="button" className="hm-pill" onClick={onNo}>{w(t, 'cancel')}</button><button type="button" className="hm-pill is-danger at-sp-yes" onClick={onYes}>{yes}</button></div></div>;
-}
-
 export function SpeakerSheet({ view, registry, host, t, lang, onClose, room, wide }: ApplianceSheetProps) {
   const r: SpeakerRead = readSpeaker(registry, view.instance, host.online, host.timeZone), cmd = speakerCommands(view.instance), ui = useRun(host, t);
   const photo = usePhoto(r.satellite ? view.instance.bindings.satellite : r.player), kind = artOf(view.profile.id);
@@ -151,8 +147,10 @@ export function SpeakerSheet({ view, registry, host, t, lang, onClose, room, wid
     <div className="ah-row hm-setting at-kt-row"><span className="ah-row-icon" style={`--tile:${r.alarm.ringing || r.alarm.next ? '#7b74d8' : '#8e8e93'}`}><Icon name="bell" size={18} /></span><span className="ah-row-text"><strong>{!r.alarm.available || !host.online ? w(t, 'unknownState') : r.alarm.ringing ? w(t, 'alarmRinging') : r.alarm.next ? w(t, 'alarmNext', { when: whenText(r.alarm.next.start, Date.now(), lang, t, host.timeZone) }) : w(t, 'alarmNone')}</strong>{r.alarm.next?.message && <small>{r.alarm.next.message}</small>}</span></div>
     <p className="at-kt-note at-sp-pad">{w(t, 'alarmHint')}</p></div>;
   const power = r.plug && <div className="at-kt-card at-sp-power"><h3>{w(t, 'power')}</h3>
-    <SwitchRow attr="plug" label={w(t, 'plug')} hint={r.watts !== null ? w(t, 'watts', { w: num(r.watts, lang, r.watts < 10 ? 1 : 0) }) : undefined} on={r.plug.on} busy={ui.busy === 'plug'} disabled={busy || !host.online} onSet={v => { if (v) send('plug', cmd.plug(true), 6000); else setAsk('plug'); }} />
-    {ask === 'plug' && <Ask t={t} text={w(t, 'plugAsk')} yes={w(t, 'plugYes')} onNo={() => setAsk(null)} onYes={() => { setAsk(null); send('plug', cmd.plug(false), 6000); }} />}</div>;
+    <SwitchRow attr="plug" label={w(t, 'plug')} hint={r.watts !== null ? w(t, 'watts', { w: num(r.watts, lang, r.watts < 10 ? 1 : 0) }) : undefined} on={r.plug.on} busy={ui.busy === 'plug'} disabled={busy || !host.online} onSet={v => { if (v) send('plug', cmd.plug(true), 6000); else setAsk('plug'); }} /></div>;
+  // a question before what cannot be undone by a tap (the station's power, a restart): the panel's own dialog, centred, the focus on «Отмена»
+  const question = ask === 'plug' ? <Ask t={t} q={{ text: w(t, 'plugAsk'), yes: w(t, 'plugYes'), run: () => send('plug', cmd.plug(false), 6000) }} onClose={() => setAsk(null)} />
+    : ask === 'restart' ? <Ask t={t} q={{ text: w(t, 'restartAsk'), yes: w(t, 'restartYes'), run: () => send('restart', cmd.restart()) }} onClose={() => setAsk(null)} /> : null;
 
   // ---- the voice assistant (pulsar) ----
   const voice = r.satellite && (r.mics || r.ring) && <div className="at-kt-card"><h3>{w(t, 'voice')}</h3>
@@ -168,12 +166,12 @@ export function SpeakerSheet({ view, registry, host, t, lang, onClose, room, wid
       {A.visual && <SelectRow t={t} attr="visual" label={w(t, 'visual')} value={A.visual.value} options={A.visual.options} word={o => optWord(t, 'vis', o)} disabled={off || busy} onPick={o => send('visual', cmd.visual(o))} />}
       {A.nearest && <SwitchRow attr="nearest" label={w(t, 'nearest')} on={A.nearest.on} busy={ui.busy === 'nearest'} disabled={off || busy} onSet={v => send('nearest', cmd.nearest(v))} />}
       {A.restart && <button type="button" className="ah-row hm-setting at-kt-row is-button at-sp-restart" disabled={off || busy} onClick={() => setAsk('restart')}><span className="ah-row-text"><strong>{w(t, 'restart')}</strong></span><Icon name="next" size={18} /></button>}
-      {ask === 'restart' && <Ask t={t} text={w(t, 'restartAsk')} yes={w(t, 'restartYes')} onNo={() => setAsk(null)} onYes={() => { setAsk(null); send('restart', cmd.restart()); }} />}
-    </div></div></div>;
+    </div></div>{question}</div>;
   const left = <>{hero}{volume}</>, right = <>{voice}{sayCard}{sound}{alarms}{power}</>;
   return <div className={`at-kt-sheet at-sp-sheet ${wide ? 'is-wide' : ''}`} data-speaker={view.id} data-phase={r.phase}>
     {head(name)}{err}
     <div className="at-kt-cols"><div className="at-kt-col">{left}</div><div className="at-kt-col">{right}</div></div>
+    {question}
   </div>;
 }
 export const ui: ApplianceUi = { id: 'speaker', Sheet: SpeakerSheet };

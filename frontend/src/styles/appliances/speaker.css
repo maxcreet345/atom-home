@@ -63,8 +63,6 @@
 .hm-shell .at-sp-pad{padding:0 18px 12px;margin:0;line-height:1.35}
 .hm-shell .at-sp-alarms .ah-row-text strong{white-space:normal}
 .hm-shell .at-sp-restart{width:100%;border:0;background:none;color:var(--ah-ink);text-align:left;cursor:pointer}
-.hm-shell .at-sp-ask{display:grid;gap:10px;margin:4px 12px 10px;padding:14px;border-radius:16px;background:var(--ah-tile)}.hm-shell .at-sp-ask p{margin:0;font-size:.9375rem;line-height:1.35}
-.hm-shell .at-sp-ask>div{display:flex;justify-content:flex-end;gap:8px}.hm-shell .at-sp-ask .hm-pill{min-height:44px;padding:0 18px}.hm-shell .at-sp-yes{background:#d70015;color:#fff}
 .hm-shell .at-sp-sheet.is-wide .at-sp-hero{min-height:100%;align-content:center}
 @container (max-width:360px){.hm-shell .at-sp-skip{width:46px;height:46px}.hm-shell .at-sp-mini{width:40px;height:40px}.hm-shell .at-sp-play{width:60px;height:60px}.hm-shell .at-sp-title{font-size:1.1875rem}}
 @media (prefers-reduced-motion:no-preference){.hm-shell .at-sp-bar i{transition:width 1s linear}}
