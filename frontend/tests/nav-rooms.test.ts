@@ -19,7 +19,8 @@ test('the rail: Дом, Комнаты, Свет, Устройства, Маши
   assert.match(app, /const DEVICE_TABS: Section\[\] = \['systems', 'climate', 'cleaning', 'camera'\]/, '«Устройства» keeps «Климат» and «Уборка» (and «Камеры»); «Энергия» and «Безопасность» left it');
   for (const [lang, want] of [['ru', 'Устройства'], ['en', 'Devices'], ['ro', 'Dispozitive']] as const) assert.equal(translator(lang)('section.systems'), want);
   // every item of the menu can be hidden by the settings, and an item with nothing to show is not drawn
-  assert.match(app, /n\.id === 'systems' \? systemTabs\.length > 0 : shown\(n\.id\)/);
+  // SET-05 (02.12.2026): «Устройства» switched off in «Разделы» takes its point out of the menu, even while «Камеры» or «Климат» are shown
+  assert.match(app, /n\.id === 'systems' \? shown\('systems'\) && systemTabs\.length > 0/);
   assert.match(app, /const shown = \(s: Section\) => present\(s\) && !config\.sections\[s\]\?\.hidden/);
 });
 
