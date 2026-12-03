@@ -24,6 +24,8 @@ import type { AccessUser } from '../model/access.ts';
 import { AccessTab, WhoSees } from './setup-access.tsx';
 
 const TABS = SETUP_TABS;
+/** «Разделы»: the points of the menu (in the menu's order) and the tabs of «Устройства»; «Дом», «Комнаты» are always there, «Погода» is a tile */
+const SECTION_MENU = ['lights', 'systems', 'car', 'energy', 'security'] as const, SECTION_TABS = ['climate', 'cleaning', 'camera'] as const;
 type Tab = typeof TABS[number];
 const KINDS: Kind[] = ['light', 'switch', 'socket', 'climate', 'fan', 'cover', 'lock', 'vacuum', 'media', 'camera', 'weather', 'environment', 'energy', 'leak', 'opening', 'motion', 'alarm', 'valve', 'alarm_panel', 'person', 'measurement'];
 const ICONS = ['light', 'power', 'socket', 'heating', 'fan', 'blinds', 'lock', 'vacuum', 'media', 'camera', 'air', 'thermo', 'energy', 'water', 'door', 'motion', 'warning', 'shield', 'person', 'systems', 'home', 'rooms', 'flame', 'more'];
@@ -83,7 +85,8 @@ export function Setup({ registry, config, onChange, admin, t, lang, warnings, ph
     {tab === 'modules' && <ModulesTab registry={registry} config={config} patch={patch} save={save} ask={ask} photos={photos} t={t} lock={lock} />}
     {/* «Погода» is no page of the panel (its tile lives on the main screen), so it is not offered as a section; nor is a section this house
         has nothing for (no cameras, no alarm) — unless it is hidden now, when its switch is the way back */}
-    {tab === 'sections' && <div className="hm-rows" inert={lock}>{offeredSections(SECTIONS.filter(s => s !== 'home' && s !== 'rooms' && s !== 'weather'), sections, config.sections).map(s => <div className="hm-setting at-setting-row" data-section={s} key={s}><span>{t(`section.${s}` as Key)}</span><Toggle on={!config.sections[s]?.hidden} label={`${t('setup.show')}: ${t(`section.${s}` as Key)}`} onToggle={() => patch(c => { c.sections[s] = { hidden: !c.sections[s]?.hidden }; })} /></div>)}</div>}
+    {/* two groups, as the panel has them: the points of the menu, and the tabs inside «Устройства» — each row says what its switch does */}
+    {tab === 'sections' && <div className="at-setup-sections" inert={lock}>{([['menu', SECTION_MENU], ['tabs', SECTION_TABS]] as const).map(([group, ids]) => { const list = offeredSections(ids, sections, config.sections); return list.length > 0 && <section key={group} data-group={group}><h3 className="at-setup-h">{t(`setup.sections.${group}` as Key)}</h3><div className="hm-rows">{list.map(s => { const n = t(`section.${s}` as Key); return <div className="hm-setting at-setting-row" data-section={s} key={s}><span>{n}<small className="hm-muted">{s === 'systems' ? t('setup.sections.systemsLine') : t(group === 'menu' ? 'setup.sections.menuLine' : 'setup.sections.tabLine', { name: n })}</small></span><Toggle on={!config.sections[s]?.hidden} label={`${t('setup.show')}: ${n}`} onToggle={() => patch(c => { c.sections[s] = { hidden: !c.sections[s]?.hidden }; })} /></div>; })}</div></section>; })}</div>}
     {tab === 'access' && <AccessTab registry={registry} config={config} save={save} ask={ask} t={t} host={host} onViewAs={onViewAs} lock={lock} />}
     {tab === 'buttons' && <ButtonsTab config={config} patch={patch} save={save} ask={ask} t={t} registry={registry} lock={lock} />}
     {tab === 'home' && <HomeTab onReorder={() => { if (onTab) onTab('home'); else { setOwn('home'); setOwnPicked(true); } }} config={config} fresh={() => live.current} patch={patch} ask={ask} onImport={cfg => commit(cfg, t('setup.imported'))} t={t} lock={lock} />}

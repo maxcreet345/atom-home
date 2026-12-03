@@ -1108,6 +1108,7 @@
 .hm-shell .at-setup-fold>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;list-style-position:inside}
 .hm-shell .at-setup-h{margin:8px 0 0;font-size:.9375rem;font-weight:700}
 .hm-shell .at-setup-h:first-child{margin-top:0}
+.hm-shell .at-setup-sections{display:grid;gap:18px}.hm-shell .at-setup-sections>section{display:grid;gap:8px}.hm-shell .at-setup-sections .at-setting-row>span:first-child{display:grid;gap:2px}.hm-shell .at-setup-sections small{font-size:.75rem}
 .hm-shell .at-tab-order-row{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 4px 0 14px;border-radius:14px;background:var(--ah-field)}
 .hm-shell .at-tab-order-row>span{flex:1;min-width:0;font-weight:600}
 .hm-shell .at-tab-order-row .hm-icon-btn{width:44px;height:44px}

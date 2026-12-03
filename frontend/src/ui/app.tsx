@@ -456,7 +456,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const subtitle = view.section === 'home' ? `${t(head.greeting)} · ${date}` : view.section === 'rooms' && !view.room ? t('rooms.count', { n: rooms.length }) : '';
   const pageKey = pageOf(view);
   const modal = !!device || clockOpen || feederOpen || airOpen || kettleOpen || fryerOpen || !!confirm || catalogOpen; // the card catalog is a sheet too: the page under it takes no focus (audit 23.11.2026)
-  const navItems = [...NAV.filter(n => n.id === 'home' || n.id === 'rooms' || (n.id === 'systems' ? systemTabs.length > 0 : shown(n.id))), ...(host.admin ? [{ id: 'setup' as const, icon: 'gear' }] : [])];
+  const navItems = [...NAV.filter(n => n.id === 'home' || n.id === 'rooms' || (n.id === 'systems' ? shown('systems') && systemTabs.length > 0 /* «Разделы → Устройства» off takes the point out of the menu; its other tabs open from their tiles */ : shown(n.id))), ...(host.admin ? [{ id: 'setup' as const, icon: 'gear' }] : [])];
   // the phone's bar: up to five, else four and «Ещё» with the rest; «Ещё» is lit while one of its pages is open
   const { bar: barItems, more: moreItems } = splitBar(navItems, BAR_SLOTS), moreActive = moreItems.some(n => navActive(n.id));
   const [moreOpen, setMoreOpen] = useState(false), moreBtn = useRef<HTMLButtonElement>(null), morePanel = useRef<HTMLDivElement>(null);
