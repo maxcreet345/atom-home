@@ -62,6 +62,43 @@ class AlarmPermissions(Surface):
             self.assertEqual(len(w.stored["atom_home.config"]["config"]["alarms"]), 2)
         run(go())
 
+    def test_removing_an_alarm_needs_control_of_its_targets(self):
+        async def go():
+            w = await self.configured()
+            for target in (LAMP, SPEAKER):
+                guest = self.user(deny=[target])
+                with self.assertRaises(Unauthorized, msg="a direct call cannot clear an alarm over an entity the user may not control"):
+                    await send(guest, type="atom_home/alarms/set", alarms=[], expected_revision=7)
+                self.assertEqual(w.stored["atom_home.config"]["revision"], 7)
+                self.assertEqual(len(w.stored["atom_home.config"]["config"]["alarms"]), 1)
+        run(go())
+
+    def test_permitted_untargeted_and_admin_removals_pass(self):
+        async def go(who, stored):
+            w = await self.configured(stored)
+            c = self.user("owner", admin=True) if who == "admin" else self.user(deny=[LAMP, SPEAKER] if who == "untargeted" else [])
+            await send(c, type="atom_home/alarms/set", alarms=[], expected_revision=7)
+            self.assertEqual(c.errors, [])
+            self.assertEqual(w.stored["atom_home.config"]["config"]["alarms"], [])
+        quiet = {**OLD, "light": False, "alice": "off"}
+        for who, stored in (("guest", BASE), ("admin", BASE), ("untargeted", {**BASE, "alarms": [quiet]})):
+            with self.subTest(who=who):
+                run(go(who, stored))
+
+    def test_author_may_remove_own_alarm_after_losing_the_target(self):
+        async def go():
+            w = await self.configured({**BASE, "alarms": []})
+            guest, other = self.user(), self.user("other", deny=[LAMP])
+            await send(guest, type="atom_home/alarms/set", alarms=[{**OLD, "enabled": True}], expected_revision=7)
+            with self.assertRaises(Unauthorized, msg="another resident without the lamp cannot remove it"):
+                await send(other, type="atom_home/alarms/set", alarms=[], expected_revision=8)
+            guest.deny.add(LAMP)
+            await send(guest, type="atom_home/alarms/set", alarms=[], expected_revision=8)
+            self.assertEqual(guest.errors, [])
+            self.assertEqual(w.stored["atom_home.config"]["config"]["alarms"], [])
+            await ah.async_unload_entry(w, self.entry)
+        run(go())
+
     def test_unchanged_comparison_uses_the_latest_committed_list(self):
         async def go():
             w = await self.configured()
