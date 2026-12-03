@@ -85,13 +85,13 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
     const trouble = heatTrouble(heat); if (trouble.length) { const room = trouble.length === 1 && trouble[0].kind === 'room' ? trouble[0].room.name : null; add('heating', trouble.map(tr => tr.kind === 'room' ? tr.room.key : tr.kind).join(','), room ? w(t, 'heatingAt', { room }) : w(t, 'heating'), climate, trouble.length); } }
   // ---- devices a person relies on that do not answer, as one item; the heating's own are told above
   const silent = x.devices.filter(d => !d.primary.available && CARE_KINDS.has(d.kind) && !heatIds.has(d.primary.id) && !x.resting?.(d));
-  if (silent.length) add('nolink', silent.map(d => d.key).join(','), silent.length === 1 ? w(t, 'nolink1', { name: x.nameOf(silent[0]) }) : w(t, 'nolinkN', { n: silent.length }), silent.length === 1 ? { section: 'systems', device: silent[0].key } : attention, silent.length);
+  if (silent.length) add('nolink', silent.map(d => d.key).join(','), silent.length === 1 ? w(t, 'nolink1', { name: x.nameOf(silent[0]) }) : w(t, 'nolinkN', { n: silent.length }), silent.length === 1 ? { device: silent[0].key } /* its sheet over the page the strip stands on */ : attention, silent.length);
   // ---- batteries: the devices', the guarded sensors' «low» flag, the radiator heads'
   const low = new Map<string, string>();
   for (const d of x.devices) { if (!d.primary.available || !BATTERY_KINDS.has(d.kind)) continue; const b = batteryOf(d); if (b?.low) low.set(d.primary.id, x.nameOf(d)); }
   if (security) for (const g of [...security.guarded, ...security.hazards] as Array<{ id: string; name: string; room: string; low: boolean }>) if (g.low && !low.has(g.id)) low.set(g.id, g.room ? `${g.room} · ${lower(g.name)}` : g.name);
   if (heat) for (const r of heat.rooms) if (r.available && r.battery !== null && r.battery <= BATTERY_LOW && !low.has(r.trv)) low.set(r.trv, w(t, 'trv', { room: r.name }));
-  if (low.size) { const [id, name] = [...low][0]; add('battery', [...low.keys()].join(','), low.size === 1 ? w(t, 'battery1', { name }) : w(t, 'batteryN', { n: low.size }), low.size === 1 && x.devices.some(d => d.primary.id === id) ? { section: 'systems', device: x.devices.find(d => d.primary.id === id)!.key } : attention, low.size); }
+  if (low.size) { const [id, name] = [...low][0]; add('battery', [...low.keys()].join(','), low.size === 1 ? w(t, 'battery1', { name }) : w(t, 'batteryN', { n: low.size }), low.size === 1 && x.devices.some(d => d.primary.id === id) ? { device: x.devices.find(d => d.primary.id === id)!.key } : attention, low.size); }
   // ---- the robot vacuum: an error, then a tank or a part due (one item: the worst first, «и ещё N»)
   const v = x.vacuum, clean: Partial<View> = has('cleaning') ? { section: 'cleaning' } : attention;
   if (v && v.available && v.phase !== 'offline') {
