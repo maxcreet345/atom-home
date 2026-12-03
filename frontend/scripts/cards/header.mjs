@@ -24,5 +24,6 @@ export const card = {
     none: { people: {} },
   },
   build: (base, s, now) => { const b = energy.build(base, energy.scenarios.now, now); return { ...b, snapshot: withPeople(b.snapshot, s.people, s.long) }; },
-  config: (text, s) => energy.config(text, {}),
+  // the owner's «Свет выкл.» of Home (the older settings had it, the 21.11 ones have no buttons): qa-header taps beside an open menu onto it
+  config: (text, s) => { const c = energy.config(text, {}); c.buttons = [...(c.buttons ?? []).filter(b => b.id !== 'qa_lights_off'), { id: 'qa_lights_off', label: 'Свет выкл.', icon: 'light', service: 'homeassistant.turn_off', target: { entity_id: ['light.living_light', 'light.kitchen_light', 'light.hall_light'] }, confirm: false }]; return c; },
 };
