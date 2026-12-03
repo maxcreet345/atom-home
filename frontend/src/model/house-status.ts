@@ -14,7 +14,7 @@ import type { View } from '../runtime/route.ts';
 
 export type StatusTone = 'danger' | 'warn';
 /** Every kind the strip knows, in the order it lists them: danger first, then what only needs a look. */
-export const KIND_ORDER = ['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline', 'armedOpen', 'window', 'pressure', 'heating', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
+export const KIND_ORDER = ['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline', 'armedOpen', 'window', 'pressure', 'heating', 'appliance', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
 export type StatusKind = typeof KIND_ORDER[number];
 const DANGER: ReadonlySet<StatusKind> = new Set<StatusKind>(['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline']);
 /** One thing that needs a person: a chip on the strip. `place` is what a tap opens (null: nothing to open — the house is offline). */
@@ -30,6 +30,8 @@ export interface StatusInput {
   /** silent on purpose, not «без связи» (owner, 23.11.2026): a camera whose lens is closed, an appliance that is on the network only while it is switched on at its body (the air fryer) */ resting?: (d: HomeDevice) => boolean;
   /** the house has these pages (a chip never leads to a hidden one): security, climate, cleaning */ pages?: ReadonlySet<string>;
   /** a car whose own guard raised the alarm (Tesla's Sentry «panic»; EC-03 of the audit of 02.12.2026), by its name */ carAlarms?: Array<{ id: string; name: string }>;
+  /** an appliance card's own fault, in its family's words (the NAS's «сбой системы», a drive gone; DM-06 of the audit of 02.12.2026): a warning, not a danger, with the card a tap opens */
+  applianceAlerts?: Array<{ id: string; text: string; place: Partial<View> | null }>;
 }
 /** Kinds of devices a person relies on: a lamp, a socket, the heating, a lock, the valve, a camera, a safety sensor. A thermometer or a phone's
  *  reading that went quiet is not on the strip (it is in «Устройства → Внимание»); neither is a TV or a media stick — Home Assistant calls
@@ -41,7 +43,7 @@ const BATTERY_KINDS: ReadonlySet<string> = new Set(['leak', 'opening', 'motion',
 export const BATTERY_LOW = 15;
 const w = (t: T, k: string, p?: Record<string, string | number>) => t(`status.${k}` as Key, p);
 const lower = (s: string) => s ? s[0].toLocaleLowerCase() + s.slice(1) : s;
-const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', offline: 'offline', armedOpen: 'door', window: 'door', pressure: 'flame', heating: 'heating', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
+const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', offline: 'offline', armedOpen: 'door', window: 'door', pressure: 'flame', heating: 'heating', appliance: 'warning', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
 
 /** The battery of a device, in percent or as «low» (a binary battery sensor), from its own entities; null when it has none or says nothing. */
 export function batteryOf(d: Pick<HomeDevice, 'primary' | 'metrics' | 'diagnostics' | 'parameters'>): { low: boolean; level: number | null } | null {
@@ -83,6 +85,7 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
   const heatIds = new Set<string>();
   if (heat) { heatIds.add(heat.thermostat); for (const r of heat.rooms) heatIds.add(r.trv);
     const trouble = heatTrouble(heat); if (trouble.length) { const room = trouble.length === 1 && trouble[0].kind === 'room' ? trouble[0].room.name : null; add('heating', trouble.map(tr => tr.kind === 'room' ? tr.room.key : tr.kind).join(','), room ? w(t, 'heatingAt', { room }) : w(t, 'heating'), climate, trouble.length); } }
+  for (const a of x.applianceAlerts ?? []) add('appliance', a.id, a.text, a.place);
   // ---- devices a person relies on that do not answer, as one item; the heating's own are told above
   const silent = x.devices.filter(d => !d.primary.available && CARE_KINDS.has(d.kind) && !heatIds.has(d.primary.id) && !x.resting?.(d));
   if (silent.length) add('nolink', silent.map(d => d.key).join(','), silent.length === 1 ? w(t, 'nolink1', { name: x.nameOf(silent[0]) }) : w(t, 'nolinkN', { n: silent.length }), silent.length === 1 ? { section: 'systems', device: silent[0].key } : attention, silent.length);
