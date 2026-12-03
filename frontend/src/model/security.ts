@@ -5,10 +5,12 @@ import { houseToday } from '../runtime/zone.ts';
 import { returnDay } from './heating.ts';
 /** The Security card and panel (owner, 09.11.2026, book/06-dashboards/SECURITY.md): Alarmo's state and the house's modes, the door and
  * windows it guards, the tamper switches, gas and water, the water valve. Read from HA; the panel only arms, disarms and flips the modes. */
-export type AlarmState = 'disarmed' | 'arming' | 'pending' | 'triggered' | 'away' | 'guard' | 'vacation' | 'unknown';
+export type AlarmState = 'disarmed' | 'arming' | 'pending' | 'triggered' | 'away' | 'guard' | 'vacation' | 'disarming' | 'unknown';
 /** Alarmo's modes as the owner named them: «Не дома» is armed_away (set and cleared by presence), the manual «Охрана» is armed_home (no inside
  * sensors here, so the same door and windows; cleared only by hand), «Отпуск» armed_vacation. */
-const MODE: Record<string, AlarmState> = { disarmed: 'disarmed', arming: 'arming', pending: 'pending', triggered: 'triggered', armed_away: 'away', armed_home: 'guard', armed_night: 'guard', armed_custom_bypass: 'guard', armed_vacation: 'vacation' };
+const MODE: Record<string, AlarmState> = { disarmed: 'disarmed', arming: 'arming', pending: 'pending', triggered: 'triggered', armed_away: 'away', armed_home: 'guard', armed_night: 'guard', armed_custom_bypass: 'guard', armed_vacation: 'vacation',
+  // HA's own passing state on the way to «disarmed»: the alarm panel answers, it is being cleared (it read «Нет связи с охраной»)
+  disarming: 'disarming' };
 /** what the device itself says, for the Ajax-like device card: battery, radio, the maker for the picture */
 export interface DevInfo { level: number | null; low: boolean; signal: 'strong' | 'normal' | 'weak' | null; maker: 'ajax' | 'zigbee' | 'other'; model: string | null }
 /** `open: null` — the sensor does not answer (`unavailable` or `unknown`): it is never read as closed (audit 09.11.2026). A sensor that does not
@@ -118,11 +120,16 @@ export type SecTone = 'calm' | 'armed' | 'warn' | 'alarm' | 'off';
 export function secTone(s: Security): SecTone {
   if (s.alarm.state === 'triggered' || s.hazards.some(h => h.alarm)) return 'alarm';
   // a sensor that does not answer guards nothing: the card is never calm with one (audit 09.11.2026)
-  if (s.alarm.state === 'pending' || s.alarm.state === 'arming' || s.guarded.some(x => x.tamper) || s.alarm.state === 'unknown' || silentOnes(s).length) return 'warn';
+  // a water valve that does not answer will not close on a leak, by the house's automation or by a button: never calm either
+  if (s.alarm.state === 'pending' || s.alarm.state === 'arming' || s.guarded.some(x => x.tamper) || s.alarm.state === 'unknown' || silentOnes(s).length || lostValves(s).length) return 'warn';
   if (['away', 'guard', 'vacation'].includes(s.alarm.state)) return s.guarded.some(x => x.open && !x.bypassed) ? 'warn' : 'armed';
   return s.guarded.some(x => x.open) ? 'off' : 'calm';
 }
 export const openOnes = (s: Security) => s.guarded.filter(x => x.open);
+/** The water valves that do not answer (`unavailable`): a leak would not be shut by them. */
+export const lostValves = (s: Security): Valve[] => s.valves.filter(v => v.state === 'offline');
+/** A valve that needs a look: one that does not answer, or one that is closed — except in «Отпуск», where a shut valve is the plan, not trouble. */
+export const valveTrouble = (s: Security, v: Valve): boolean => v.state === 'offline' || (v.state === 'closed' && !s.vacation?.on);
 /** The sensors that do not answer: a door or a window without a state, a gas, smoke or water sensor that is `silent`. */
 export const silentOnes = (s: Security): Array<Guarded | Hazard> => [...s.guarded.filter(x => x.open === null), ...s.hazards.filter(h => h.silent)];
 /** The delay's countdown: whole seconds rounded up, so the last second reads «0:01» and a minute «1:00», never «0:60». */
@@ -144,10 +151,10 @@ export type AskKind = 'arm' | 'disarm' | 'vacOn' | 'vacOff' | 'valve';
  * the question is then withdrawn — its «yes» would send a command to a house that is already there. */
 export function questionStands(kind: AskKind, s: Security, valveId?: string | null): boolean {
   const st = s.alarm.state, armed = ['away', 'guard', 'vacation', 'triggered', 'pending', 'arming'].includes(st);
-  if (kind === 'arm') return !armed && st !== 'unknown';
+  if (kind === 'arm') return !armed && st !== 'unknown' && st !== 'disarming';
   if (kind === 'disarm') return armed && st !== 'arming';
   // «Отпуск» is a mode of the same Alarmo: with the alarm panel unknown or unavailable there is nothing to switch on (ST-06)
-  if (kind === 'vacOn') return !!s.vacation && !s.vacation.on && st !== 'unknown';
+  if (kind === 'vacOn') return !!s.vacation && !s.vacation.on && st !== 'unknown' && st !== 'disarming';
   if (kind === 'vacOff') return !!s.vacation?.on;
   // opening asks about one valve: the question stands while THAT valve is closed
   return (valveId ? s.valves.find(v => v.id === valveId) : s.valve)?.state === 'closed';

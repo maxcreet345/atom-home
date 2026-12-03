@@ -9,9 +9,9 @@ import type { T } from '../i18n/index.ts';
 import type { Registry } from '../model/registry.ts';
 import type { HouseConfig } from '../model/config.ts';
 import { errorText, locales, type Lang } from './format.ts';
-import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, valveLabel, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
+import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, valveLabel, valveTrouble, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
 import { houseToday } from '../runtime/zone.ts';
-import { announcement, armWarning, devicesWord, failLine, joined, guardedNow, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, where } from '../model/security-words.ts';
+import { announcement, armWarning, devicesWord, failLine, faultWords, groupSummary, joined, guardedNow, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, where } from '../model/security-words.ts';
 import { people } from '../model/people.ts';
 import { useSlotSize } from './slot-size.ts';
 import { NO_RETURN_DAY } from '../model/heating.ts';
@@ -166,7 +166,7 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
     <button type="button" className="at-osec-dev-hit" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : d.id)}>
       <span className="at-osec-pic">{d.art === 'door' || d.art === 'window' ? <Art kind={d.art} maker={d.info?.maker ?? 'zigbee'} /> : <HouseArt kind={d.art} />}{bad > 0 && <i className="at-osec-badge">{bad}</i>}</span>
       <span className="at-osec-dev-text"><b>{d.name}</b><small>{d.room}</small>
-        <span className={`at-osec-now ${d.tone}`}>{d.now}</span>
+        <span className={`at-osec-now ${d.tone}`}>{d.info && d.tone !== 'is-alarm' ? [d.now, ...faultWords(d.info, d.tamper, t)].join(' · ') : d.now}</span>
         <span className="at-osec-icons">{d.info?.signal && <Bars v={d.info.signal} />}{d.info?.level != null && <Battery v={d.info.level} />}{d.tamper && <span className="is-bad"><Case /></span>}</span></span>
       <Chevron />
     </button>
@@ -186,8 +186,8 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
     return <div className={`at-osec-dev at-sec-valve ${vs === 'closed' ? 'is-closed' : ''}`} key={v ? `valve:${v.id}` : 'valve'}>
       <div className="at-osec-dev-hit is-static">
         <span className="at-osec-pic"><HouseArt kind="valve" /></span>
-        <span className="at-osec-dev-text"><b>{name}</b><small>{v?.room || sk(t, 'valveRoom')}</small>
-          <span className={`at-osec-now ${vs === 'closed' || vs === 'offline' ? 'is-warn' : ''}`}>{!v ? sk(t, 'valveMissing') : vs === 'closed' ? sk(t, 'valveClosed') : vs === 'open' ? sk(t, 'valveOpen') : vs === 'moving' ? sk(t, 'valveMoving') : vs === 'offline' ? sk(t, 'valveOffline') : sk(t, 'noData')}</span>
+        <span className="at-osec-dev-text"><b>{name}</b>{v?.room && <small>{v.room}</small>}
+          <span className={`at-osec-now ${v && valveTrouble(s, v) ? 'is-warn' : ''}`}>{!v ? sk(t, 'valveMissing') : vs === 'closed' ? sk(t, s.vacation?.on ? 'valveClosedVac' : 'valveClosed') : vs === 'open' ? sk(t, 'valveOpen') : vs === 'moving' ? sk(t, 'valveMoving') : vs === 'offline' ? sk(t, 'valveOffline') : sk(t, 'noData')}</span>
           {s.exercise?.on && <small>{sk(t, 'exercise', { n: String(s.exercise.days ?? 7), t: s.exercise.time ?? '03:00' })}</small>}</span>
         {/* closing is one tap (the safe way); opening always asks, and with a wet leak sensor the question says so and keeping it closed comes first */}
         {v && <button type="button" className="hm-pill at-sec-valve-btn" aria-label={sk(t, 'valveAct', { name: `${name}${s.valves.length > 1 && v.room ? ` · ${v.room}` : ''}`, do: valveDo })} disabled={offline || vs === 'offline'} aria-disabled={valveWaits || undefined} aria-busy={valveWaits || undefined} onClick={e => { if (valveWaits) return; if (vs === 'closed') question('valve', e.currentTarget, v.id); else send(`valve:close:${v.id}`, `valve:${v.id}`, call('valve', 'close_valve', { entity_id: v.id })); }}>{valveDo}</button>}
@@ -198,13 +198,12 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
   const valveCards = () => missingShown ? [valveCard(null)] : valvesShown.map(valveCard);
   // the groups in their order, the one with an alarm first (trouble first, as the flat list had it); a group with nothing in it is not drawn
   const groups = GROUP_ORDER.map(g => ({ g, list: shown.filter(d => groupOf(d) === g), valve: g === 'water' && (valvesShown.length > 0 || missingShown) })).filter(x => x.list.length || x.valve)
-    .map((x, i) => ({ ...x, i, worst: Math.min(...x.list.map(rank), x.valve && valvesShown.some(v => v.state === 'closed') ? 1 : 3) })).sort((a, b) => (a.worst === 0 ? 0 : 1) - (b.worst === 0 ? 0 : 1) || a.i - b.i);
+    .map((x, i) => ({ ...x, i, worst: Math.min(...x.list.map(rank), x.valve && valvesShown.some(v => valveTrouble(s, v)) ? 1 : 3) })).sort((a, b) => (a.worst === 0 ? 0 : 1) - (b.worst === 0 ? 0 : 1) || a.i - b.i);
   // a group is its summary and its trouble (owner 20.11.2026): «Двери и окна · Всё закрыто · 12»; what needs attention is shown at once, the rest
   // behind «Показать все»; a tap on a sensor opens its card
   const trouble = (d: Dev) => rank(d) < 3; // an alarm, open or silent, and a fault of the case, the battery or the radio
-  const summary = (g: SecGroup, list: Dev[], valveBad: number) => { const bad = list.filter(trouble).length + valveBad, n = list.length + (g === 'water' ? valvesShown.length : 0);
-    return bad ? sk(t, 'sum.bad', { k: bad, n }) : g === 'doors' ? sk(t, 'sum.closed', { n }) : sk(t, 'sum.ok', { n }); };
-  const problems = devs.filter(trouble).length + s.valves.filter(v => v.state === 'closed' || v.state === 'offline').length;
+  const summary = (g: SecGroup, list: Dev[], valveBad: number) => groupSummary(t, g === 'doors', { n: list.length + (g === 'water' ? valvesShown.length : 0), bad: list.filter(d => rank(d) < 2).length + valveBad, faults: list.filter(d => rank(d) === 2).length });
+  const problems = devs.filter(trouble).length + s.valves.filter(v => valveTrouble(s, v)).length;
   const away = st === 'away' ? sk(t, 'chip.awayOn') : homeList.length ? sk(t, 'chip.awayWait', { who: homeList.map(p => p.first).join(', ') }) : guests ? sk(t, 'chip.awayGuests') : sk(t, 'chip.awayAuto');
   const backDay = calendarDay(s.vacation?.to ?? null, locales[lang]); // the helper's date as it is written, not moved by the browser's zone
   const persons = Object.keys(registry.states).filter(id => id.startsWith('person.')).map(id => ({ user: typeof registry.states[id].attributes.user_id === 'string' ? registry.states[id].attributes.user_id as string : null, name: String(registry.states[id].attributes.friendly_name ?? id) }));
@@ -227,7 +226,7 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
       {/* «Под охрану» is the manual «Охрана» (cleared only by hand); «Не дома» sets itself, «Отпуск» is below */}
       <div className="at-osec-pad" role="group" aria-label={sk(t, 'title')}>
         {/* arming is one tap (its exit delay can be cancelled); with a sensor that does not answer it says which one the guard will not see and asks */}
-        <button type="button" ref={armKey} className={`at-osec-key at-sec-main ${st === 'guard' ? 'is-now' : ''}`} disabled={offline || st === 'unknown' || armed} aria-disabled={alarmBusy || undefined} aria-busy={waits('arm') || undefined} onClick={e => { if (alarmBusy) return; if (armWarning(s, t)) question('arm', e.currentTarget); else arm(); }}>
+        <button type="button" ref={armKey} className={`at-osec-key at-sec-main ${st === 'guard' ? 'is-now' : ''}`} disabled={offline || st === 'unknown' || st === 'disarming' || armed} aria-disabled={alarmBusy || undefined} aria-busy={waits('arm') || undefined} onClick={e => { if (alarmBusy) return; if (armWarning(s, t)) question('arm', e.currentTarget); else arm(); }}>
           <b>{sk(t, 'key.arm')}</b><Ring kind="closed" size={52} tone="calm" /></button>
         {/* disarming asks; cancelling the exit delay that is still running does not (nothing was guarded yet) */}
         <button type="button" ref={disarmKey} className={`at-osec-key at-sec-disarm ${st === 'disarmed' ? 'is-now' : ''}`} disabled={offline || st === 'unknown' || !armed} aria-disabled={alarmBusy || undefined} aria-busy={waits('disarm') || undefined} onClick={e => { if (alarmBusy) return; if (st === 'arming') send('disarm', 'alarm', call('alarm_control_panel', 'alarm_disarm', { entity_id: s.alarm.id })); else question('disarm', e.currentTarget); }}>
@@ -246,19 +245,19 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
         {s.guests && <button type="button" className={`at-osec-group is-btn ${guests ? 'is-on' : ''}`} aria-pressed={guests} disabled={offline} aria-disabled={waits('guests') || undefined} aria-busy={waits('guests') || undefined} onClick={() => send('guests', 'guests', call('input_boolean', guests ? 'turn_off' : 'turn_on', { entity_id: s.guests!.id }))}>
           <i className="at-sec-sw" /><b>{sk(t, 'guests')}</b><small>{guests ? sk(t, 'chip.on') : sk(t, 'chip.off')}</small></button>}
         {/* «Отпуск» is the same Alarmo's mode: with its panel unknown it cannot be pressed, like the two keys (ST-06); «Гости» and the valve stay free */}
-        {s.vacation && <button type="button" className={`at-osec-group is-btn ${s.vacation.on ? 'is-on' : ''}`} aria-pressed={s.vacation.on} disabled={offline || st === 'unknown'} aria-disabled={alarmBusy || undefined} aria-busy={waits('vacation') || undefined} onClick={e => { if (!alarmBusy && !offline && st !== 'unknown') question(s.vacation!.on ? 'vacOff' : 'vacOn', e.currentTarget); }}>
+        {s.vacation && <button type="button" className={`at-osec-group is-btn ${s.vacation.on ? 'is-on' : ''}`} aria-pressed={s.vacation.on} disabled={offline || st === 'unknown' || st === 'disarming'} aria-disabled={alarmBusy || undefined} aria-busy={waits('vacation') || undefined} onClick={e => { if (!alarmBusy && !offline && st !== 'unknown' && st !== 'disarming') question(s.vacation!.on ? 'vacOff' : 'vacOn', e.currentTarget); }}>
           <i className="at-sec-sw" /><b>{sk(t, 'vacation')}</b><small>{s.vacation.on ? (backDay ? sk(t, 'chip.until', { d: backDay }) : sk(t, 'chip.on')) : sk(t, 'chip.off')}</small></button>}
       </div>
     </section> },
     guardOn && !!aside && { key: 'sec:cams', block: true, span: { w: 5, h: 1 }, label: t('cams.title'), node: aside },
     // the sensors at a glance beside the guard: one line a group, a tap opens «Датчики»
-    guardOn && { key: 'sec:glance', block: true, span: { w: 5, h: 1 }, label: sk(t, 'tab.sensors'), node: <div className="at-osec-glance">{groups.map(({ g, list }) => { const valveBad = g === 'water' ? valvesShown.filter(v => v.state === 'closed' || v.state === 'offline').length : 0, bad = list.some(trouble) || valveBad > 0;
+    guardOn && { key: 'sec:glance', block: true, span: { w: 5, h: 1 }, label: sk(t, 'tab.sensors'), node: <div className="at-osec-glance">{groups.map(({ g, list }) => { const valveBad = g === 'water' ? valvesShown.filter(v => valveTrouble(s, v)).length : 0, bad = list.some(trouble) || valveBad > 0;
       return <button type="button" className={`at-osec-glance-row ${bad ? 'is-bad' : ''}`} onClick={() => setTab('sensors')}><b>{sk(t, `group.${g}`)}</b><small>{summary(g, list, valveBad)}</small><Chevron /></button>; })}</div> },
     (tab === 'sensors' || tab === 'all') && { key: 'sec:sensors', block: true, label: sk(t, 'devices'), node: <section className="at-osec-devs">
       <div className="hm-section-head"><h2>{sk(t, 'devices')}</h2><small>{devicesWord(s, t)}</small></div>
       <div className="at-osec-chips" role="group" aria-label={t('ui.rooms')}>{/* a filter of the list below, not tabs: buttons with a pressed one (tabs would owe the arrow keys) */}{[{ id: 'all', name: sk(t, 'allRooms') }, ...rooms.map(r => ({ id: r, name: r }))].map(r => <button type="button" aria-pressed={room === r.id} className={room === r.id ? 'is-on' : ''} onClick={() => setRoom(r.id)}>{r.name}</button>)}</div>
       <div className="at-osec-list">
-        {groups.map(({ g, list, valve }) => { const valveBad = g === 'water' ? valvesShown.filter(v => v.state === 'closed' || v.state === 'offline').length : 0, rest = list.filter(d => !trouble(d)), wide = all.has(g);
+        {groups.map(({ g, list, valve }) => { const valveBad = g === 'water' ? valvesShown.filter(v => valveTrouble(s, v)).length : 0, rest = list.filter(d => !trouble(d)), wide = all.has(g);
           return <div className={`at-osec-gsum ${list.some(trouble) || valveBad ? 'is-bad' : ''}`} key={`g:${g}`}>
             <h3 className="at-osec-group-h"><span>{sk(t, `group.${g}`)}</span><small>{summary(g, list, valveBad)}</small></h3>
             {list.filter(trouble).map(card)}
@@ -318,7 +317,7 @@ function SecuritySettings({ s, host, t, lang }: { s: Security; host: Host; t: T;
           <button type="button" role="switch" className={`at-sec-sw-btn ${ex.on ? 'is-on' : ''}`} aria-checked={ex.on} aria-label={sk(t, 'set.exercise')} aria-disabled={ui.busy !== null || undefined} aria-busy={ui.busy === 'ex' || undefined} onClick={() => { if (ui.busy === null) void ui.run('ex', () => host.call('input_boolean', ex.on ? 'turn_off' : 'turn_on', { entity_id: ex.id })); }}><i className="at-sec-sw" /></button></div>
         <div className="at-sec-set-fields">
           {ex.timeId && <label className="at-sec-field"><span>{sk(t, 'set.time')}</span><Held type="time" value={ex.time ?? ''} disabled={ui.busy !== null || !ex.on} onCommit={v => { if (v) void ui.run('ext', () => host.call('input_datetime', 'set_datetime', { entity_id: ex.timeId, time: `${v}:00` })); }} /></label>}
-          {ex.daysId && <label className="at-sec-field"><span>{sk(t, 'set.days')}</span><Held type="number" inputMode="numeric" min={1} max={30} step={1} value={String(ex.days ?? 7)} disabled={ui.busy !== null || !ex.on} onCommit={raw => { const v = Math.round(Number(raw)); if (v >= 1 && v <= 30) void ui.run('exd', () => host.call('input_number', 'set_value', { entity_id: ex.daysId, value: v })); }} /></label>}
+          {ex.daysId && <label className="at-sec-field"><span>{sk(t, 'set.days')}</span><Held type="number" inputMode="numeric" min={1} max={30} step={1} value={String(ex.days ?? 7)} disabled={ui.busy !== null || !ex.on} onCommit={raw => { const v = Math.round(Number(raw)); /* SC-19: a number out of 1–30 (or none) is said, not silently turned back into the old one */ if (!raw.trim() || !(v >= 1 && v <= 30)) { ui.fail(sk(t, 'set.daysBad')); return; } void ui.run('exd', () => host.call('input_number', 'set_value', { entity_id: ex.daysId, value: v })); }} /></label>}
         </div>
         {!s.valve && <small className="at-sec-set-note">{sk(t, 'set.noValve')}</small>}
       </div>}

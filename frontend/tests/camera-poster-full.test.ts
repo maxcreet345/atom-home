@@ -19,7 +19,7 @@ test('over the last frame a connecting stream says nothing; without a frame, or 
 test('the player draws no words while it is quiet, and the chip carries the frame\'s time', () => {
   const view = src('modules/go2rtc-view.tsx');
   assert.match(view, /status !== 'paused' && !quiet && <div className=\{`hm-camera-wait/);
-  assert.match(view, /quiet && frameTime \? frameTime : t\('state\.idle'\)/);
+  assert.match(view, /quiet && frameTime \? frameTime : status === 'paused' \? t\('state\.idle'\) : t\('module\.camera\.connecting' as Key\)/); // SC-20: «Подключаем» while it connects, never «Нет связи» before the eight seconds
 });
 
 test('the common camera sheet has «Во весь экран» on its stage', () => {
