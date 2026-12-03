@@ -93,6 +93,9 @@ export interface Laundry {
   phase: Phase; step: Step | null; steps: Step[];
   /** the program in words (Samsung); null where the machine does not say it (LG ThinQ) */ program: string | null; programCode: string | null;
   /** the moment the cycle ends (ms) and the minutes left, only while it runs or pauses */ endAt: number | null; left: number | null;
+  /** the end the machine reported passed more than OVERDUE_MIN ago while it still says it runs: its own report is late, so neither the end nor
+   * «почти готово» is said (audit 02.12.2026) */ overdue: boolean;
+  /** the machine answers with a status this card does not know (a later firmware): «Нет данных», no action — never «Ожидание» with «Запустить» */ unread?: boolean;
   /** the whole program's minutes (LG's total, Samsung's remaining while idle = what the chosen program takes) */ total: number | null;
   progress: number | null; /** the delayed start / end moment */ delayAt: number | null;
   /** remote control allowed on the machine: true / false / not known */ remote: boolean | null;
@@ -108,6 +111,9 @@ const onOff = (s: StateRow | undefined): boolean | null => s?.state === 'on' ? t
 const familyKind = (profileId: string): 'lg' | 'samsung' | null => profileId === LG_WASHER.id ? 'lg' : profileId === SAMSUNG_DRYER.id ? 'samsung' : null;
 /** «Готово» stays this long after an LG washer finished and switched itself off — until it is switched on or started again */
 export const DONE_KEEP_MS = 12 * 3_600_000;
+/** minutes past the reported end after which «почти готово» turns into «ждёт ответа машины» */
+export const OVERDUE_MIN = 10;
+const late = (endAt: number | null, now: number) => endAt !== null && now - endAt > OVERDUE_MIN * 60_000;
 const LG_ERRORS = ['out_of_balance_error', 'unable_to_lock_error', 'water_supply_error', 'water_level_sensor_error', 'overfill_error', 'door_open_error', 'temperature_sensor_error', 'water_drain_error', 'power_fail_error', 'locked_motor_error'];
 /** LocalThings' «dryer_cycle_table_03» (codes confirmed on Samsung dryers by selecting each program and reading the code back) */
 export const DRYER_CYCLES: Record<string, string> = { '01': 'normal', '06': 'timeDry', '16': 'cotton', '17': 'superSpeed', '18': 'synthetics', '19': 'delicates', '1a': 'wool', '1b': 'bedding', '1c': 'shirts', '1d': 'towels', '1e': 'outdoor', '1f': 'mixed', '20': 'ironDry', '21': 'hygiene', '22': 'silent', '23': 'quick35', '24': 'coolAir', '25': 'warmAir', '26': 'airWash', '27': 'timeDry', '29': 'aiDry', '2a': 'hygienePlus', '2b': 'selfTubDry', '4c': 'airRefresh', '4e': 'selfDry', '51': 'ecoCotton', '53': 'aiDryPlus' };
@@ -117,14 +123,18 @@ function readLg(reg: Registry, b: Record<string, string>, now: number): Laundry 
   const st = (r: string) => b[r] ? reg.states[b[r]] : undefined;
   const status = st('status'), s = String(status?.state ?? '').toLowerCase();
   const total = n(st('total')?.state), remote = onOff(st('remote')), cycles = n(st('cycles')?.state);
-  const base: Laundry = { machine: 'washer', brand: 'lg', phase: 'idle', step: null, steps: ['wash', 'rinse', 'spin'], program: null, programCode: null, endAt: null, left: null, total, progress: null, delayAt: null, remote, error: null, alerts: [], doneAt: null, childLock: null, wrinkle: false, drumClean: null, cycles, startAt: null };
+  const base: Laundry = { machine: 'washer', brand: 'lg', phase: 'idle', step: null, steps: ['wash', 'rinse', 'spin'], program: null, programCode: null, endAt: null, left: null, overdue: false, total, progress: null, delayAt: null, remote, error: null, alerts: [], doneAt: null, childLock: null, wrinkle: false, drumClean: null, cycles, startAt: null };
   if (dead(status) || s === 'unknown' || !s) return { ...base, phase: 'unavailable' };
   const STEP: Record<string, Step> = { detecting: 'sense', running: 'wash', steam_softening: 'steam', refreshing: 'refresh', rinsing: 'rinse', rinse_hold: 'rinseHold', spinning: 'spin', drying: 'dry', cool_down: 'cool' };
-  let phase: Phase = s === 'power_off' || s === 'sleep' ? 'off' : s === 'initial' ? 'idle' : s === 'reserved' ? 'delay' : s === 'pause' || s === 'rinse_hold' ? 'paused' : s === 'end' ? 'done' : s === 'error' ? 'error' : STEP[s] ? 'running' : 'idle';
+  // every status the integration lists is named here; one it may add later is «Нет данных» with nothing to press (audit 02.12.2026, AP-19)
+  let phase: Phase | null = s === 'power_off' || s === 'sleep' ? 'off' : s === 'initial' ? 'idle' : s === 'reserved' ? 'delay' : s === 'pause' || s === 'rinse_hold' ? 'paused' : s === 'end' ? 'done' : s === 'error' ? 'error' : STEP[s] ? 'running' : null;
+  // …unless its end is still ahead: a cycle the card has no word for runs on, with its pause (a model's own stage: soaking, prewash…)
+  if (phase === null) { const end = ms(st('endsAt')?.state); if (end === null || end <= now) return { ...base, phase: 'unavailable', unread: true }; phase = 'running'; }
   const step = STEP[s] ?? null, steps: Step[] = step === 'dry' || step === 'cool' ? ['wash', 'rinse', 'spin', 'dry'] : base.steps;
-  let endAt: number | null = null, left: number | null = null, progress: number | null = null, startAt: number | null = null, doneAt: number | null = null, error: Laundry['error'] = null;
+  let endAt: number | null = null, left: number | null = null, overdue = false, progress: number | null = null, startAt: number | null = null, doneAt: number | null = null, error: Laundry['error'] = null;
   if (phase === 'running' || phase === 'paused') {
     endAt = ms(st('endsAt')?.state); left = endAt === null ? null : Math.max(0, Math.ceil((endAt - now) / 60_000));
+    if (late(endAt, now)) { overdue = true; left = null; }
     if (total && left !== null) progress = Math.max(0, Math.min(1, 1 - left / total));
     if (endAt !== null && total) startAt = endAt - total * 60_000;
   }
@@ -135,7 +145,7 @@ function readLg(reg: Registry, b: Record<string, string>, now: number): Laundry 
   if (phase === 'done') doneAt = changed;
   else if (phase === 'off' && note?.attributes.event_type === 'washing_is_complete' && noteAt !== null && now - noteAt < DONE_KEEP_MS && (changed === null || changed >= noteAt - 10 * 60_000)) { phase = 'done'; doneAt = noteAt; }
   if (phase === 'done' && doneAt !== null && total) startAt = doneAt - total * 60_000;
-  return { ...base, phase, step: phase === 'running' || phase === 'paused' ? step : null, steps, endAt, left, progress, startAt, doneAt, error, delayAt };
+  return { ...base, phase, step: phase === 'running' || phase === 'paused' ? step : null, steps, endAt, left, overdue, progress, startAt, doneAt, error, delayAt };
 }
 function readSamsung(reg: Registry, b: Record<string, string>, now: number): Laundry {
   const st = (r: string) => b[r] ? reg.states[b[r]] : undefined;
@@ -143,7 +153,7 @@ function readSamsung(reg: Registry, b: Record<string, string>, now: number): Lau
   const isDryer = !!b.dryLevel || !!b.dryTime || /dry/.test(stage);
   const code = st('cycle')?.state ?? null, alarm = String(st('alarm')?.state ?? '').trim();
   const lock = onOff(st('childLock')), wrinkle = st('wrinkleActive')?.state === 'on';
-  const base: Laundry = { machine: isDryer ? 'dryer' : 'washer', brand: 'samsung', phase: 'idle', step: null, steps: isDryer ? ['dry', 'cool'] : ['wash', 'rinse', 'spin'], program: null, programCode: code && !['unknown', 'unavailable'].includes(code) ? code : null, endAt: null, left: null, total: null, progress: null, delayAt: null,
+  const base: Laundry = { machine: isDryer ? 'dryer' : 'washer', brand: 'samsung', phase: 'idle', step: null, steps: isDryer ? ['dry', 'cool'] : ['wash', 'rinse', 'spin'], program: null, programCode: code && !['unknown', 'unavailable'].includes(code) ? code : null, endAt: null, left: null, overdue: false, total: null, progress: null, delayAt: null,
     remote: onOff(st('remote')), error: null, alerts: [], doneAt: null, childLock: lock === null ? null : !lock /* HA's lock class: on = unlocked */, wrinkle, drumClean: n(st('drumClean')?.state), cycles: null, startAt: null };
   if (dead(running) || (b.machine && dead(st('machine')))) return { ...base, phase: 'unavailable' };
   const STEP: Record<string, Step> = { weightsensing: 'sense', laundrysensing: 'sense', drying: 'dry', aidrying: 'dry', dryingwithdooropen: 'dry', cooling: 'cool', airwashing: 'refresh', steaming: 'steam', sanitizing: 'steam', prewash: 'wash', wash: 'wash', predrain: 'wash', rinse: 'rinse', spin: 'spin' };
@@ -153,20 +163,24 @@ function readSamsung(reg: Registry, b: Record<string, string>, now: number): Lau
   const codes = ['none', 'unknown', 'unavailable', ''].includes(alarm.toLowerCase()) ? [] : alarm.split(/,\s*/).map(c => c.trim()).filter(Boolean);
   const errors = codes.filter(c => /error/i.test(c)), hasAlarm = errors.length > 0;
   base.alerts = codes.filter(c => !/error/i.test(c));
+  // a machine that says it is neither running nor done, while its power sensor does not answer, is not «Ожидание» with «Запустить» (AP-07)
+  if (!hasAlarm && stage !== 'delaywash' && machine !== 'pause' && !active && !(stage === 'finish' || wrinkle) && b.power && dead(st('power'))) return { ...base, phase: 'unavailable' };
   let phase: Phase = hasAlarm ? 'error' : stage === 'delaywash' ? 'delay' : machine === 'pause' ? 'paused' : active ? 'running' : stage === 'finish' || wrinkle ? 'done' : st('power')?.state === 'off' ? 'off' : 'idle';
   const step: Step | null = phase === 'running' || phase === 'paused' ? (STEP[stage] ?? null) : phase === 'done' && wrinkle ? 'wrinkle' : null;
   const steps: Step[] = [...base.steps, ...(isDryer && st('wrinkle')?.state === 'on' ? ['wrinkle' as Step] : [])];
   const minutes = n(st('left')?.state), finish = ms(st('finishAt')?.state);
-  let endAt: number | null = null, left: number | null = null, progress: number | null = null, total: number | null = null, startAt: number | null = null, delayAt: number | null = null;
+  let endAt: number | null = null, left: number | null = null, overdue = false, progress: number | null = null, total: number | null = null, startAt: number | null = null, delayAt: number | null = null;
   if (phase === 'running' || phase === 'paused') {
     endAt = finish ?? (minutes !== null ? now + minutes * 60_000 : null); left = finish !== null ? Math.max(0, Math.ceil((finish - now) / 60_000)) : minutes;
+    // a finish long past: a running dryer's report is late («ждёт ответа машины»); a paused one's finish just did not move — its minutes count
+    if (late(finish, now)) { if (phase === 'paused' && minutes !== null && minutes > 0) { left = minutes; endAt = now + minutes * 60_000; } else { overdue = true; left = null; } }
     const p = n(st('progress')?.state); if (p !== null) progress = Math.max(0, Math.min(1, p / 100));
     const since = ms(running?.last_changed); if (running?.state === 'on' && since !== null) startAt = since;
   } else if (phase === 'delay') delayAt = finish;
   else if (phase !== 'error') total = minutes; // idle: what the chosen program takes
   const doneAt = phase === 'done' ? ms(running?.last_changed) : null;
   if (phase === 'error') base.error = { code: errors.map(c => c.replace(/^error_?code_?/i, '')).join(', '), key: null };
-  return { ...base, phase, step, steps, program: null, endAt, left, progress, total, startAt, delayAt, doneAt };
+  return { ...base, phase, step, steps, program: null, endAt, left, overdue, progress, total, startAt, delayAt, doneAt };
 }
 /** One machine of an instance, as the card and the tile say it. `now`: the clock, for what is left (tests pin it). */
 export function readLaundry(reg: Registry, inst: Pick<ProfileInstance, 'profileId' | 'bindings'>, t: T | null, now = Date.now()): Laundry | null {
@@ -188,16 +202,31 @@ export function errorWords(l: Laundry, t: T): string { const e = l.error; if (!e
 /** What the machine is doing, in a few words: the tile's line and the sheet's status. */
 export function lineOf(l: Laundry, t: T, lang: Lang): string | null {
   switch (l.phase) {
-    case 'unavailable': return t('state.unavailable'); // said by the card itself: the tile's own word goes by the main entity alone, and a machine whose state sensor is silent while its «running» flag still reads «off» was «Выключено» (audit 22.11.2026, H-3)
+    case 'unavailable': return t(l.unread ? 'state.unknown' : 'state.unavailable'); // said by the card itself: the tile's own word goes by the main entity alone, and a machine whose state sensor is silent while its «running» flag still reads «off» was «Выключено» (audit 22.11.2026, H-3)
     case 'off': return t('laundry.off');
     case 'idle': return t('laundry.idle');
     case 'delay': return l.delayAt !== null ? t('laundry.delayEnds', { time: clockText(l.delayAt, lang) }) : t('laundry.delay');
     case 'error': return `${t('laundry.error')}: ${errorWords(l, t)}`;
     case 'done': return l.wrinkle ? t('laundry.doneWrinkle') : t('laundry.done');
-    case 'paused': { const w = l.step === 'rinseHold' ? t('laundry.step.rinseHold') : t('laundry.paused'); return l.left !== null && l.step !== 'rinseHold' ? `${w} · ${t('laundry.left', { m: minutesText(l.left, t) })}` : w; }
-    case 'running': { const w = l.step ? stepText(l.step, l, t) : t(l.machine === 'dryer' ? 'laundry.drying' : 'laundry.washing'); return l.left === null ? w : l.left <= 0 ? `${w} · ${t('laundry.almost')}` : `${w} · ${t('laundry.left', { m: minutesText(l.left, t) })}`; }
+    case 'paused': { const w = phaseWord(l, t); return l.overdue ? w /* a paused machine's old end says nothing */ : l.left !== null && l.step !== 'rinseHold' ? `${w} · ${t('laundry.left', { m: minutesText(l.left, t) })}` : w; }
+    case 'running': { const w = phaseWord(l, t); return l.overdue ? `${w} · ${t('laundry.waitMachine')}` : l.left === null ? w : l.left <= 0 ? `${w} · ${t('laundry.almost')}` : `${w} · ${t('laundry.left', { m: minutesText(l.left, t) })}`; }
   }
 }
+/** the stage alone («Стирка», «Пауза»): the sheet's line under the big minutes, which already say how long is left (AP-17) */
+export function phaseWord(l: Laundry, t: T): string {
+  if (l.phase === 'paused') return l.step === 'rinseHold' ? t('laundry.step.rinseHold') : t('laundry.paused');
+  return l.step ? stepText(l.step, l, t) : t(l.machine === 'dryer' ? 'laundry.drying' : 'laundry.washing');
+}
+/** The tile's second line: the time first («42 мин · стирка»), so that a narrow tile that cuts the end still says how long is left (AP-06). */
+export function tileOf(l: Laundry, t: T, lang: Lang): string | null {
+  if ((l.phase === 'running' || l.phase === 'paused') && l.step !== 'rinseHold') {
+    if (l.overdue) return l.phase === 'running' ? t('laundry.waitShort') : lineOf(l, t, lang);
+    if (l.left !== null && l.left > 0) return `${minutesText(l.left, t)} · ${phaseWord(l, t).toLocaleLowerCase(locales[lang])}`;
+  }
+  return lineOf(l, t, lang);
+}
+/** The tile goes grey when the card itself says the machine does not answer, whatever its anchor entity still reports (AP-07). */
+export const laundrySilent = (l: Laundry) => l.phase === 'unavailable' && !l.unread; // a status without a word answers: «Нет данных», not offline
 
 /** The machine's own name for the sheet's head: the installer's name for the card, else its HA device's without the room and the model
  * («Ванная · Сушильная машина (Samsung DV8400D)» → «Сушильная машина»); never an entity's («Сушилка · Работает»). */
@@ -238,5 +267,6 @@ export function actsFor(l: Laundry, reg: Registry, inst: Pick<ProfileInstance, '
 
 export const family: ApplianceFamily = {
   id: 'laundry', profiles: [LG_WASHER, SAMSUNG_DRYER],
-  tileLine(registry, instance, t, lang) { const l = readLaundry(registry, instance, t); return l ? lineOf(l, t, lang) : null; },
+  tileLine(registry, instance, t, lang) { const l = readLaundry(registry, instance, t); return l ? tileOf(l, t, lang) : null; },
+  tileSilent(registry, instance) { const l = readLaundry(registry, instance, null); return !!l && laundrySilent(l); },
 };

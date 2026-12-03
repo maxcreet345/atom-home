@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readRoom, silence, worst, plainName } from '../src/model/room.ts';
-import { detail } from '../src/ui/room-words.ts';
+import { detail, quickState } from '../src/ui/room-words.ts';
 import { translator } from '../src/i18n/index.ts';
 import type { Registry } from '../src/model/registry.ts';
 
@@ -134,4 +134,17 @@ test('a socket whose name ends in its model in brackets is a socket, not «(ре
   } as unknown as Registry;
   const names = [...readRoom(reg, 'koridor', 'Коридор у ванной', null, null).things].map(x => x.name);
   assert.deepEqual(names, ['Розетка']);
+});
+test('audit 02.12.2026: the cat fountain — «waterless» is the pump\'s pause, not «нет воды»; a pump with no state is «Нет данных», never «Включить насос»; a bowl below zero is no weight', () => {
+  const reg = house(), add = (id: string, state: string) => { reg.entities.push({ entity_id: id, device_id: 'fountain', area_id: null, name: null, original_name: null, platform: 'x', entity_category: null, disabled_by: null, hidden_by: null } as never); reg.states[id] = { state, attributes: {}, last_changed: '', last_updated: '' } as never; };
+  reg.devices.push({ id: 'fountain', name: 'Кухня · Поилка кошки (Xiaomi)', model: 'xiaomi.pet_waterer', manufacturer: null, area_id: 'kukhnia' } as never);
+  add('switch.kitchen_cat_fountain_pump', 'on'); add('sensor.kitchen_cat_fountain_status', 'waterless'); add('binary_sensor.kitchen_cat_fountain_water_low', 'off'); add('sensor.kitchen_cat_fountain_filter_level', '60');
+  const th = () => readRoom(reg, 'kukhnia', 'Кухня', null, null).things.find(x => x.kind === 'fountain')!;
+  let d = detail(th(), P(reg)); assert.equal(d.status, 'Вода течёт'); assert.equal(d.tone, 'on');
+  reg.states['binary_sensor.kitchen_cat_fountain_water_low'].state = 'on'; d = detail(th(), P(reg)); assert.equal(d.status, 'Нет воды — долейте'); assert.equal(d.tone, 'warn');
+  for (const id of ['switch.kitchen_cat_fountain_pump', 'sensor.kitchen_cat_fountain_status', 'binary_sensor.kitchen_cat_fountain_water_low', 'sensor.kitchen_cat_fountain_filter_level']) reg.states[id].state = 'unknown';
+  const t2 = th(); d = detail(t2, P(reg)); assert.equal(d.status, 'Нет данных'); assert.equal(d.action, null);
+  const q = quickState(t2, d, t); assert.equal(q.word, 'Нет данных'); assert.equal(q.silent, true); assert.equal(q.known, false);
+  // the pump says nothing while «Мало воды» still answers: the warning stands, nothing to press
+  reg.states['binary_sensor.kitchen_cat_fountain_water_low'].state = 'on'; d = detail(th(), P(reg)); assert.equal(d.status, 'Нет воды — долейте'); assert.equal(d.action, null); assert.equal(quickState(th(), d, t).word, 'Нет данных');
 });

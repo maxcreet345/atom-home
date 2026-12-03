@@ -20,6 +20,8 @@ export interface ApplianceFamily {
   tileLine?(registry: Registry, instance: ProfileInstance, t: T, lang: Lang): string | null;
   /** a fault of the appliance that needs a person, for the house's status strip («NAS сообщает о сбое»); null when there is none */
   alert?(registry: Registry, instance: ProfileInstance, t: T, lang: Lang): string | null;
+  /** true: the card itself says its machine does not answer, though its anchor entity still reads — the tile is drawn «Нет связи» (grey) */
+  tileSilent?(registry: Registry, instance: ProfileInstance): boolean;
 }
 export interface ApplianceSheetProps {
   view: InstanceView; registry: Registry; host: Host; t: T; lang: Lang; runner: Runner;

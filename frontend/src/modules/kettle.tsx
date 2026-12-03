@@ -31,7 +31,7 @@ function read({ registry, entities, host }: Props) {
   const heater = st('heater'), a = heater?.attributes ?? {};
   const available = !!heater && heater.state !== 'unavailable' && host.online;
   // a kettle that is not there has no «current» temperature: the last one it reported is not shown as today's
-  const temp = available ? n(st('temp')?.state) ?? n(a.current_temperature) : null;
+  const temp0 = available ? n(st('temp')?.state) ?? n(a.current_temperature) : null, temp = temp0 !== null && temp0 < 0 ? null : temp0; // water below 0° is a sensor's fault, not a reading («-5°»)
   const target = n(st('target')?.state) ?? n(a.temperature) ?? 99;
   const status = String(st('status')?.state ?? '').toLowerCase(), on = st('power')?.state === 'on' || a['kettle.on'] === true;
   const lifted = st('lifted')?.state === 'on';
@@ -121,7 +121,7 @@ export function KettleSheet(props: Props & { room?: string; onClose: () => void;
     <b>{!k.available || value === null ? '—' : <>{num(value, lang, 0)}<i>{unit}</i></>}</b>
     <button type="button" className="hm-round" aria-label={`${label}: +${step}`} disabled={off || value! >= max} onClick={() => onSet(Math.min(max, value! + step))}>+</button></div>; };
   const left = k.phase === 'keep' && k.keepTime !== null ? Math.max(0, k.keepTime - k.warming) : null, keepT = k.keepTemp === null ? '—' : k.keepTemp;
-  const status = k.phase === 'off' ? kk(t, 'offline') : k.phase === 'lifted' ? kk(t, 'lifted') : k.phase === 'heating' ? kk(t, k.target >= 99 ? 'boiling' : 'heatingTo', { t: k.target }) : k.phase === 'keep' ? kk(t, 'keeping', { t: keepT, h: left === null ? '' : left >= 60 ? kk(t, 'leftH', { n: hours(left) }) : kk(t, 'leftM', { n: Math.round(left) }) }) : k.phase === 'cooling' ? (k.keepTemp === null ? kk(t, 'tileCool') : kk(t, 'cooling', { t: k.keepTemp })) : kk(t, 'idle');
+  const status = !host.online ? t('ui.offline') /* the house is not there, not the kettle (AP-08) */ : k.phase === 'off' ? kk(t, 'offline') : k.phase === 'lifted' ? kk(t, 'lifted') : k.phase === 'heating' ? kk(t, k.target >= 99 ? 'boiling' : 'heatingTo', { t: k.target }) : k.phase === 'keep' ? kk(t, 'keeping', { t: keepT, h: left === null ? '' : left >= 60 ? kk(t, 'leftH', { n: hours(left) }) : kk(t, 'leftM', { n: Math.round(left) }) }) : k.phase === 'cooling' ? (k.keepTemp === null ? kk(t, 'tileCool') : kk(t, 'cooling', { t: k.keepTemp })) : kk(t, 'idle');
   const progress = k.phase === 'heating' && k.temp !== null ? Math.max(0, Math.min(1, (k.temp - 20) / Math.max(1, k.target - 20))) : null;
   const row = (id: string, icon: 'heat' | 'boil' | 'mode', title: string, hint: string, body: ComponentChildren) => <div className={`at-kt-mode ${open === id ? 'is-open' : ''}`}>
     <button type="button" className="at-kt-mode-hit" aria-expanded={open === id} disabled={!k.available} onClick={() => setOpen(open === id ? null : id)}><span className={`at-kt-ico is-${icon}`} aria-hidden="true"><ModeGlyph k={icon} /></span><span className="at-kt-mode-text"><b>{title}</b><small>{hint}</small></span><span className="at-kt-chev" aria-hidden="true">›</span></button>
@@ -154,7 +154,7 @@ export function KettleSheet(props: Props & { room?: string; onClose: () => void;
     {toggle('boilRemind', kk(t, 'boilRemind'), kk(t, 'boilRemindHint'))}
     {toggle('warmRemind', kk(t, 'warmRemind'), kk(t, 'warmRemindHint'))}
     {toggle('dnd', kk(t, 'dnd'), kk(t, 'dndHint'))}
-    {E.knob && <div className="ah-row hm-setting at-kt-row is-col"><span className="ah-row-text"><strong>{kk(t, 'knob')}</strong><small>{!k.available ? kk(t, 'offline') : k.knobModes === null ? t('state.unknown') : k.knobModes ? kk(t, 'knobModes', { list: k.knob.map(x => `${modeName(t, x.name)} ${x.temp}°`).join(', ') }) : kk(t, 'knobFree')}</small></span>
+    {E.knob && <div className="ah-row hm-setting at-kt-row is-col"><span className="ah-row-text"><strong>{kk(t, 'knob')}</strong><small>{!host.online ? t('ui.offline') : !k.available ? kk(t, 'offline') : k.knobModes === null ? t('state.unknown') : k.knobModes ? kk(t, 'knobModes', { list: k.knob.map(x => `${modeName(t, x.name)} ${x.temp}°`).join(', ') }) : kk(t, 'knobFree')}</small></span>
       <div className="at-kt-seg" role="radiogroup" aria-label={kk(t, 'knob')}>{[false, true].map(m => <button type="button" role="radio" aria-checked={k.available && k.knobModes === m} className={k.available && k.knobModes === m ? 'is-on' : ''} disabled={!k.available || k.knobModes === null || ui.busy !== null} onClick={() => { if (k.knobModes !== m) void ui.run('knob', [['switch', m ? 'turn_on' : 'turn_off', { entity_id: E.knob! }]]); }}>{kk(t, m ? 'knobModesShort' : 'knobFreeShort')}</button>)}</div></div>}
   </div>;
   // three screens like Mi Home (owner 09.11.2026: «настройки должны быть в шестерёнке третьим экраном»): the tile, the kettle, its settings behind the gear

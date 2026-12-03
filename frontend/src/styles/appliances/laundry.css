@@ -44,3 +44,6 @@
 .hm-shell .at-ln .at-kt-row:not(.is-col){flex-wrap:wrap}.hm-shell .at-ln .at-kt-row:not(.is-col) .ah-row-text{min-width:min(100%,9rem);flex:1 1 9rem}
 .hm-shell .at-ln .at-kt-chips button{max-width:100%;white-space:normal;text-align:center;line-height:1.2}
 .hm-shell .at-ln-note.is-warn>svg{color:#b25e00}.hm-shell.ah-shell[data-theme="dark"] .at-ln-note.is-warn>svg{color:#ffb340}
+/* a tablet or a phone on its side: the sheet as wide as the kettle's (two columns), not the 560 px of a plain device sheet */
+.hm-shell .hm-sheet:has(.at-ln.is-wide){width:min(1040px,100%);max-width:1040px}
+.hm-shell .at-ln-time i+b{margin-left:.14em} /* «1 ч 33 мин»: the hours' unit is not glued to the minutes */

@@ -29,6 +29,18 @@ export function missedMeals(meals: number[], fed: number[], now: number, grace =
   for (const f of [...fed].sort((a, b) => a - b)) { let i = -1; for (let j = 0; j < plan.length; j++) if (plan[j] <= f + early) i = j; if (i >= 0) closed.add(i); }
   return plan.filter((m, i) => !closed.has(i) && now - m > grace);
 }
+/** Today's plan meals that passed with nothing dispensed, split by what the panel knows of the plan: `missed` — the plan surely stood at that hour
+ * (a warning, on the tile too); `unsure` — the panel learned this plan only at `planFrom` (minutes of today; -1: before today), so a meal before
+ * that is said plainly («нет записи о выдаче»), neither hidden nor called missed. */
+export function pastUnfed(meals: number[], fed: number[], now: number, planFrom: number): { missed: number[]; unsure: number[] } {
+  const all = missedMeals(meals, fed, now); return { missed: all.filter(m => m > planFrom), unsure: all.filter(m => m <= planFrom) };
+}
+/** When the panel learned today's plan, from the stamp the feeder's sheet keeps (`atom-home-feeder-plan`): -1 when it stood before today, null when
+ * the stamp is of another plan (or none: a new browser) — then nothing is known about the past meals. */
+export function planSince(stamp: { raw?: unknown; on?: unknown; at?: unknown } | null, raw: string, on: boolean, today: string): number | null {
+  if (!stamp || stamp.raw !== raw || stamp.on !== on || typeof stamp.at !== 'number') return null;
+  const hm = clock(Math.floor(stamp.at / 1000)); return dayKey(new Date(stamp.at)) === today ? Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3)) : -1;
+}
 /** What the tile's second line is about. The number above it is what was eaten today or, with no journal of today, the bowl's weight: then the
  * line names the bowl — a journal read yesterday must not date a weight that is read now («0 г · данные 09.11»). */
 export const tileLine = (alert: boolean, ofBowl: boolean, stale: boolean): 'alert' | 'bowl' | 'asOf' | 'plan' => alert ? 'alert' : ofBowl ? 'bowl' : stale ? 'asOf' : 'plan';

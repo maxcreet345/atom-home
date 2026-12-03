@@ -37,7 +37,7 @@
 .hm-shell .rm-hero-cells .is-warn b{color:var(--rm-warn)}.hm-shell.ah-shell[data-theme="dark"] .rm-hero-cells .is-warn b{color:#ffe9c2}.hm-shell .rm-hero-cells .is-bad b{color:var(--rm-bad)}
 .hm-shell .rm-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .hm-shell .rm-q{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:92px;padding:10px 4px;border:0;border-radius:20px;background:var(--rm-card);color:var(--rm-tint);font:inherit;cursor:pointer;text-align:center}
-.hm-shell .rm-q strong{font-size:.8125rem;font-weight:600;color:var(--ah-ink);line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.hm-shell .rm-q strong{font-size:.8125rem;font-weight:600;color:var(--ah-ink);line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;hyphens:auto;-webkit-hyphens:auto} /* a long one-word name («Вентилятор» on a 360 px phone) breaks over the second line instead of «Вентиля…» */
 .hm-shell .rm-q small{font-size:.75rem;color:var(--ah-muted)}
 /* on a bright tint the words are dark: white on amber or sky blue was 1.7–2.5:1 */
 .hm-shell .rm-q.is-on{background:var(--rm-tint);color:#1c1c1e}.hm-shell .rm-q.is-on strong,.hm-shell .rm-q.is-on small{color:#1c1c1e}
