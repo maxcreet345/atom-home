@@ -33,16 +33,18 @@ async function open(url, { w, h, locale = 'ru-RU', font = '100%' }) {
 for (const [w, h, theme] of [[1070, 764, 'light'], [764, 1070, 'dark'], [402, 874, 'light'], [1920, 1080, 'dark']]) {
   const tag = `${w}x${h} en-US ${theme}`, { ctx, page, errors } = await open(`${cards}/?card=vacuum&scenario=docked&theme=${theme}&lang=en#cleaning?filter=settings`, { w, h, locale: 'en-US' });
   await page.evaluate(() => document.querySelector('.at-vac-times')?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(200);
-  const m = await page.evaluate(() => [...document.querySelectorAll('.at-vac-times input')].map(i => { const r = i.getBoundingClientRect(), card = i.closest('.at-vac-card').getBoundingClientRect(), was = i.style.cssText; i.style.width = 'max-content'; i.style.minWidth = '0'; const need = i.getBoundingClientRect().width; i.style.cssText = was;
-    return { has: Math.round(r.width), need: Math.round(need), inside: r.left >= card.left - 1 && r.right <= card.right + 1, tall: r.height >= 44 }; }));
-  check(`1 ${tag}: every time field shows its whole 12-hour time (at least as wide as «10:00 PM» and its picker), ≥ 44 px tall, inside its card`, m.length >= 2 && m.every(x => x.has + 1 >= x.need && x.inside && x.tall), m);
+  // since the times became hour : minute lists (.at-alarm-hm, the alarm's picker) there is no <input type=time> to measure: each list must show
+  // its whole value, stand ≥ 44 px tall and stay inside its card
+  const m = await page.evaluate(() => [...document.querySelectorAll('.at-vac-times select')].map(sel => { const r = sel.getBoundingClientRect(), card = sel.closest('.at-vac-card').getBoundingClientRect();
+    return { has: sel.clientWidth, need: sel.scrollWidth, inside: r.left >= card.left - 1 && r.right <= card.right + 1, tall: r.height >= 44 }; }));
+  check(`1 ${tag}: every time picker shows its whole value, ≥ 44 px tall, inside its card`, m.length >= 4 && m.every(x => x.has + 1 >= x.need && x.inside && x.tall), m);
   if (w === 1070) await page.locator('.at-vac-times').first().screenshot({ path: resolve(out, `1-times-${w}.png`) });
   check(`1 errors ${tag}`, !errors.length, errors); await ctx.close();
 }
 { // the owner's own 24-hour Russian panel keeps its one row of «с [22:00] — до [08:00]» on a tablet, as in 1.25.7
   const { ctx, page } = await open(`${cards}/?card=vacuum&scenario=docked&theme=light&lang=ru#cleaning?filter=settings`, { w: 1070, h: 764 });
-  const rows = await page.evaluate(() => [...document.querySelectorAll('.at-vac-times')].map(t => { const i = [...t.querySelectorAll('input')].map(x => x.getBoundingClientRect()); return i.length === 2 && Math.abs(i[0].top - i[1].top) < 2 && Math.round(i[0].width) === 112; }));
-  check('1 1070 ru-RU: the 24-hour row stays one row with the classic 112 px fields', rows.length >= 1 && rows.every(Boolean), rows); await ctx.close();
+  const rows = await page.evaluate(() => [...document.querySelectorAll('.at-vac-times')].map(t => { const i = [...t.querySelectorAll('.at-vac-time')].map(x => x.getBoundingClientRect()); return i.length === 2 && Math.abs(i[0].top - i[1].top) < 2; }));
+  check('1 1070 ru-RU: «с … — до …» stays one row', rows.length >= 1 && rows.every(Boolean), rows); await ctx.close();
 }
 
 // 2. the consumables stay inside their card on a narrow phone at a large text size
