@@ -68,6 +68,11 @@ export function withRoom(name: string, room: string): string { const n = name.tr
 export const held = (pending?: boolean, offline?: boolean): { 'aria-disabled'?: 'true'; 'aria-busy'?: 'true' } => pending ? { 'aria-disabled': 'true', 'aria-busy': 'true' } : offline ? { 'aria-disabled': 'true' } : {};
 /** A device nobody named arrives called by its entity id («fan.office_fan»): it is shown by its kind, as «Настройка» does — never by the id. */
 const ENTITY_ID = /^[a-z_]+\.[a-z0-9_]+$/;
+/** A device's name for a screen reader: without the model in brackets and said once — HA's «Прихожая · Свет (реле в выключателе) Прихожая · Свет»
+ *  is «Прихожая · Свет». */
+export const plainName = (name: string): string => { const n = name.replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  for (let i = n.indexOf(' '); i > 0; i = n.indexOf(' ', i + 1)) { const left = n.slice(0, i).trim(), right = n.slice(i + 1).trim(); if (left && right === left) return left; }
+  return n; };
 /** A relay's or a plug's own setting names its options alike in different senses («state» is how the wall switch drives it, or when its light
  *  glows): such a select's option is said by the setting its entity is (`…_switch_type`, `…_light_mode`); null for any other option. */
 export const settingOption = (o: string, t: T, entityId?: string): string | null => { const g = entityId?.match(/_(switch_type|light_mode|indicator_mode)(?:_l\d+)?$/)?.[1]; if (!g) return null; const k = `mode.${g === 'indicator_mode' ? 'light_mode' : g}.${o.toLowerCase().replace(/[\s-]+/g, '_')}` as Key; return t(k) !== k ? t(k) : null; };

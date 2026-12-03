@@ -1,5 +1,5 @@
-// DM-09 of the audit of 02.12.2026: a plug's or a relay's own settings say their options in words, by the setting they are — never the raw
-// «state / momentary / restore / memory / locator» of Zigbee2MQTT.
+// The audit of 02.12.2026, «Устройства»: a plug's or a relay's own settings say their options in words, by the setting they are — never the raw
+// «state / momentary / restore / memory / locator» of Zigbee2MQTT (DM-09); a tile's name for a screen reader has no model in brackets (DM-12).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { settingOption } from '../src/ui/format.ts';
@@ -24,4 +24,13 @@ test('option words: switch type, indicator, power-on behaviour; the same raw wor
   assert.equal(optionLabel('momentary', ru, undefined, 'select.office_pc_plug_switch_type'), 'Кнопка без фиксации');
   // without a setting: the shared words, as before
   assert.equal(optionLabel('on', ru), 'Вкл'); assert.equal(optionLabel('memory', ru), 'Как было');
+});
+
+test('DM-12 of the audit of 02.12.2026: a tile is named for a screen reader without the model in brackets and without HA\'s doubled name', async () => {
+  const { plainName } = await import('../src/ui/format.ts');
+  assert.equal(plainName('Прихожая · Свет (реле в выключателе) Прихожая · Свет'), 'Прихожая · Свет');
+  assert.equal(plainName('Склад · Люстра (Yeelight, LAN) Склад · Люстра'), 'Склад · Люстра');
+  assert.equal(plainName('Детская · Люстра (Yeelight Ambience Ceiling Light) Свет'), 'Детская · Люстра Свет');
+  assert.equal(plainName('Прихожая · Камера (Imou IPC-K2EC) (352p)'), 'Прихожая · Камера');
+  assert.equal(plainName('Свет'), 'Свет'); assert.equal(plainName('Мини Мини'), 'Мини');
 });
