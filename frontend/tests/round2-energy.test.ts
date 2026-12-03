@@ -193,11 +193,12 @@ test('ANRE\'s tariff days begin at the house\'s midnight; the panel takes the zo
 });
 
 // ---- the fallback list, the loading card, the touch hint (f51, l93, l170, f66, l77) ----
-test('the fallback list of «Энергия» says its units and readings in the panel\'s language; the loading words are on the screen; a touch screen is not told about keys', () => {
-  const app = src('ui/app.tsx'), fallback = app.slice(app.indexOf('function EnergyPage('), app.indexOf('function SystemsPage('));
-  assert.doesNotMatch(fallback, /\} kW`|\} W`/, 'no Latin «W» / «kW» written into the page'); assert.match(fallback, /\$\{unit\('kW'\)\}/); assert.match(fallback, /\$\{unit\('W'\)\}/);
-  assert.match(fallback, /<small>\{caption\(m, d\)\}<\/small> \{reading\(m\)\}/, 'a reading\'s unit goes through the same words'); assert.match(fallback, /\(today\|month\|yesterday\|total\|сегодня\|вчера\|всего\)\$/, '«… энергия today» after a channel\'s name is translated');
-  assert.match(fallback, /ms\.reduce\(\(a, m\) => a \+ Number\(m\.state\)/, 'a meter with several inputs shows all of them together, as «Сейчас» does');
+test('the fallback of «Энергия» is the house now with a word on the report; units in the panel\'s language; the loading words are on the screen; a touch screen is not told about keys', () => {
+  // EC-10 (audit 02.12.2026): without statistics «Обзор» is no longer a list of every reading (a feeder's lock as a load, four rows per socket):
+  // it says when the report comes and shows what the house draws now — the «Сейчас» list, units and all
+  const app = src('ui/app.tsx'), fallback = app.slice(app.indexOf('fallback={'), app.indexOf('/>}', app.indexOf('fallback={')) + 3);
+  assert.match(fallback, /t\('ep\.noReport'\)/); assert.match(fallback, /<HouseLoad /); assert.doesNotMatch(app, /function EnergyPage\(/);
+  for (const d of [ru, en, ro]) assert.ok(d['ep.noReport'].length > 20);
   assert.deepEqual([ru['ep.unit.w'], ru['ep.unit.kw'], ru['ep.unit.kwh'], ru['ep.unit.wh'], ru['ep.unit.a'], ru['ep.unit.v']], ['Вт', 'кВт', 'кВт·ч', 'Вт·ч', 'А', 'В']);
   for (const d of [en, ro]) assert.deepEqual([d['ep.unit.wh'], d['ep.unit.a']], ['Wh', 'A']);
   const page = src('ui/energy-page.tsx');

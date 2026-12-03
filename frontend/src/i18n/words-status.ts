@@ -4,7 +4,7 @@
 const ru = {
   // ---- the house status strip
   'status.secOk': 'Безопасность: всё спокойно', 'status.ok': 'Всё в порядке', 'status.attention': 'Нужно внимание: {n}', 'status.label': 'Состояние дома',
-  'status.carAlarm': 'Тревога · {name}', 'status.alarm': 'Тревога', 'status.alarmAt': 'Тревога · {room}', 'status.entry': 'Вход: снимите охрану',
+  'status.carAlarm': 'Тревога · {name}', 'status.carTires': 'Шины · {name}: низкое давление', 'status.alarm': 'Тревога', 'status.alarmAt': 'Тревога · {room}', 'status.entry': 'Вход: снимите охрану',
   'status.gasAt': 'Газ · {room}', 'status.gasN': 'Газ: {n} датчиков|Газ: {n} датчик|Газ: {n} датчика|Газ: {n} датчиков',
   'status.smokeAt': 'Дым · {room}', 'status.smokeN': 'Дым: {n} датчиков|Дым: {n} датчик|Дым: {n} датчика|Дым: {n} датчиков',
   'status.coAt': 'Угарный газ · {room}', 'status.coN': 'Угарный газ: {n} датчиков|Угарный газ: {n} датчик|Угарный газ: {n} датчика|Угарный газ: {n} датчиков',
@@ -24,7 +24,7 @@ const ru = {
 };
 const en: typeof ru = {
   'status.secOk': 'Safety: all calm', 'status.ok': 'All is well', 'status.attention': 'Needs attention: {n}', 'status.label': 'The house',
-  'status.carAlarm': 'Alarm · {name}', 'status.alarm': 'Alarm', 'status.alarmAt': 'Alarm · {room}', 'status.entry': 'Entry: disarm now',
+  'status.carAlarm': 'Alarm · {name}', 'status.carTires': 'Tyres · {name}: low pressure', 'status.alarm': 'Alarm', 'status.alarmAt': 'Alarm · {room}', 'status.entry': 'Entry: disarm now',
   'status.gasAt': 'Gas · {room}', 'status.gasN': 'Gas: {n} sensors|Gas: {n} sensor|Gas: {n} sensors|Gas: {n} sensors',
   'status.smokeAt': 'Smoke · {room}', 'status.smokeN': 'Smoke: {n} sensors|Smoke: {n} sensor|Smoke: {n} sensors|Smoke: {n} sensors',
   'status.coAt': 'Carbon monoxide · {room}', 'status.coN': 'Carbon monoxide: {n} sensors|Carbon monoxide: {n} sensor|Carbon monoxide: {n} sensors|Carbon monoxide: {n} sensors',
@@ -43,7 +43,7 @@ const en: typeof ru = {
 };
 const ro: typeof ru = {
   'status.secOk': 'Siguranță: totul e liniștit', 'status.ok': 'Totul e în regulă', 'status.attention': 'Necesită atenție: {n}', 'status.label': 'Casa',
-  'status.carAlarm': 'Alarmă · {name}', 'status.alarm': 'Alarmă', 'status.alarmAt': 'Alarmă · {room}', 'status.entry': 'Intrare: dezarmați',
+  'status.carAlarm': 'Alarmă · {name}', 'status.carTires': 'Anvelope · {name}: presiune scăzută', 'status.alarm': 'Alarmă', 'status.alarmAt': 'Alarmă · {room}', 'status.entry': 'Intrare: dezarmați',
   'status.gasAt': 'Gaz · {room}', 'status.gasN': 'Gaz: {n} senzori|Gaz: {n} senzor|Gaz: {n} senzori|Gaz: {n} de senzori',
   'status.smokeAt': 'Fum · {room}', 'status.smokeN': 'Fum: {n} senzori|Fum: {n} senzor|Fum: {n} senzori|Fum: {n} de senzori',
   'status.coAt': 'Monoxid de carbon · {room}', 'status.coN': 'Monoxid de carbon: {n} senzori|Monoxid de carbon: {n} senzor|Monoxid de carbon: {n} senzori|Monoxid de carbon: {n} de senzori',

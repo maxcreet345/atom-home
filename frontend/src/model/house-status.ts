@@ -14,7 +14,7 @@ import type { View } from '../runtime/route.ts';
 
 export type StatusTone = 'danger' | 'warn';
 /** Every kind the strip knows, in the order it lists them: danger first, then what only needs a look. */
-export const KIND_ORDER = ['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'window', 'pressure', 'heating', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
+export const KIND_ORDER = ['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'window', 'pressure', 'carTires', 'heating', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
 export type StatusKind = typeof KIND_ORDER[number];
 const DANGER: ReadonlySet<StatusKind> = new Set<StatusKind>(['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline']);
 /** One thing that needs a person: a chip on the strip. `place` is what a tap opens (null: nothing to open — the house is offline). */
@@ -30,6 +30,7 @@ export interface StatusInput {
   /** silent on purpose, not «без связи» (owner, 23.11.2026): a camera whose lens is closed, an appliance that is on the network only while it is switched on at its body (the air fryer) */ resting?: (d: HomeDevice) => boolean;
   /** the house has these pages (a chip never leads to a hidden one): security, climate, cleaning */ pages?: ReadonlySet<string>;
   /** a car whose own guard raised the alarm (Tesla's Sentry «panic»; EC-03 of the audit of 02.12.2026), by its name */ carAlarms?: Array<{ id: string; name: string }>;
+  /** a car that warns urgently of its tyres (EC-04 of the audit of 02.12.2026): a warning, not a danger */ carTires?: Array<{ id: string; name: string }>;
 }
 /** Kinds of devices a person relies on: a lamp, a socket, the heating, a lock, the valve, a camera, a safety sensor. A thermometer or a phone's
  *  reading that went quiet is not on the strip (it is in «Устройства → Внимание»); neither is a TV or a media stick — Home Assistant calls
@@ -41,7 +42,7 @@ const BATTERY_KINDS: ReadonlySet<string> = new Set(['leak', 'opening', 'motion',
 export const BATTERY_LOW = 15;
 const w = (t: T, k: string, p?: Record<string, string | number>) => t(`status.${k}` as Key, p);
 const lower = (s: string) => s ? s[0].toLocaleLowerCase() + s.slice(1) : s;
-const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', offline: 'offline', armedOpen: 'door', alarmLost: 'shield', tamper: 'warning', window: 'door', pressure: 'flame', heating: 'heating', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
+const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', offline: 'offline', armedOpen: 'door', alarmLost: 'shield', tamper: 'warning', window: 'door', pressure: 'flame', carTires: 'car', heating: 'heating', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
 
 /** The battery of a device, in percent or as «low» (a binary battery sensor), from its own entities; null when it has none or says nothing. */
 export function batteryOf(d: Pick<HomeDevice, 'primary' | 'metrics' | 'diagnostics' | 'parameters'>): { low: boolean; level: number | null } | null {
@@ -82,7 +83,8 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
   const heat = x.heating, climate: Partial<View> = has('climate') ? { section: 'climate' } : attention;
   if (heat && heat.system) { const rooms = heat.rooms.filter(r => r.windows.some(win => win.known && win.open)); if (rooms.length) add('window', rooms.map(r => r.key).join(','), rooms.length === 1 ? w(t, 'windowAt', { room: rooms[0].name }) : w(t, 'windowN', { n: rooms.length }), climate, rooms.length); }
   const pressure = heat ? (heat.boiler.pressureLow ? heat.boiler.pressure ?? 0 : null) : x.boiler?.pressure !== undefined && x.boiler?.pressure !== null && x.boiler.pressure < 1 ? x.boiler.pressure : null;
-  if (pressure !== null) add('pressure', 'boiler', w(t, 'pressure'), climate); // the classic look keeps the eBUS boiler's card on «Климат» (its placement), with or without the heating model
+  if (pressure !== null) add('pressure', 'boiler', w(t, 'pressure'), climate);
+  for (const c of x.carTires ?? []) add('carTires', c.id, w(t, 'carTires', { name: c.name }), has('car') ? { section: 'car', filter: 'service' } : null); // the classic look keeps the eBUS boiler's card on «Климат» (its placement), with or without the heating model
   const heatIds = new Set<string>();
   if (heat) { heatIds.add(heat.thermostat); for (const r of heat.rooms) heatIds.add(r.trv);
     const trouble = heatTrouble(heat); if (trouble.length) { const room = trouble.length === 1 && trouble[0].kind === 'room' ? trouble[0].room.name : null; add('heating', trouble.map(tr => tr.kind === 'room' ? tr.room.key : tr.kind).join(','), room ? w(t, 'heatingAt', { room }) : w(t, 'heating'), climate, trouble.length); } }

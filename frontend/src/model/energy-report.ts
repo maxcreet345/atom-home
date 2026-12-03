@@ -11,7 +11,7 @@ export type Split = Record<string, number>;
  * `carried`: the bar the meter came back in after such a silence (the one before it, in the period or just before it, had no row): its figure
  * holds the energy of the silent stretch too, whose timing is unknown, so it is never «the costliest» and says so.
  * `partial` (the day's curve only): some channels had a row for that minute and others did not, so the stack would be a partial sum. */
-export interface Bucket { at: number; future?: boolean; missing?: boolean; carried?: boolean; partial?: boolean; v: Split }
+export interface Bucket { at: number; future?: boolean; missing?: boolean; carried?: boolean; partial?: boolean; v: Split; /** the lei of each channel, every statistics row at the price of its own start (a week of the half-year that a tariff change cuts in two is billed by its days, EC-02 of the audit of 02.12.2026); absent: the bar's start price */ lei?: Split }
 export interface MeteredDevice { key: string; feed: string | null; room: string; name: string; kwh: number }
 export interface FeedNetwork { feed: string; volts: number | null; voltsMin: number | null; voltsMax: number | null; amps: number | null; ampsMax: number | null; pf: number | null }
 export interface Session { start: number; end: number; kwh: number; peakW: number }
@@ -73,9 +73,11 @@ export function totals(r: Pick<EnergyReport, 'buckets' | 'feeds'>): Split {
 }
 /** The price of a kWh at `t`: the last rate that began by then; before the first one, the first. */
 export const priceAt = (rates: Rate[], t: number): number => { let p = rates[0]?.lei ?? 0; for (const r of rates) { if (r.from <= t) p = r.lei; else break; } return p; };
-/** The lei of the period's bars (all channels, or `keys`): each bar at the price of its own start, so a month before a tariff change is billed
- * at the old price and the one after at the new (owner, 09.11.2026); a change inside a bar (a week of the half-year) goes by the bar's start. */
-export const cost = (r: Pick<EnergyReport, 'buckets' | 'tariff'>, keys?: string[]): number => r.buckets.reduce((a, b) => a + priceAt(r.tariff.rates, b.at) * (keys ? pick(b.v, keys) : sum(b.v)), 0);
+/** The lei of one bar (all channels, or `keys`): by its rows when the report priced them (`lei`), else at the price of the bar's start. */
+export const barCost = (r: Pick<EnergyReport, 'tariff'>, b: Bucket, keys?: string[]): number => b.lei ? (keys ? pick(b.lei, keys) : sum(b.lei)) : priceAt(r.tariff.rates, b.at) * (keys ? pick(b.v, keys) : sum(b.v));
+/** The lei of the period's bars (all channels, or `keys`): each statistics row at the price of its own start, so a month before a tariff change
+ * is billed at the old price and the one after at the new (owner, 09.11.2026), and a week of the half-year that a change cuts in two by its days. */
+export const cost = (r: Pick<EnergyReport, 'buckets' | 'tariff'>, keys?: string[]): number => r.buckets.reduce((a, b) => a + barCost(r, b, keys), 0);
 /** The lei of `kwh` used at the moment `at` (a bar, a charging session). */
 export const costOf = (r: Pick<EnergyReport, 'tariff'>, kwh: number, at: number): number => kwh * priceAt(r.tariff.rates, at);
 /** A share of the period's energy at the period's average price: a device, a room, the daily average have no bars of their own. */

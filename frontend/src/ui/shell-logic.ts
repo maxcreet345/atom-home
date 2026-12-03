@@ -14,7 +14,15 @@ export function toastLife(text: string, ms = 6000): number {
 /** The shell's question before a command: what is asked and what the two buttons say (the first one is the one that changes nothing).
  *  Opening the water while a leak sensor is wet takes the Security panel's own words — from a room page and from the valve's sheet alike —
  *  the leak is named and the safe choice («Оставить закрытым») is the prominent one (docs/SECURITY.md, «Кран: открыть»). */
-export function confirmWords(a: Action, device: string, t: T, security: Security | null, value?: unknown, valueText?: (v: string) => string): { text: string; no: string; yes: string; leak: boolean } {
+/** A name Home Assistant glued from its device's name and the entity's own one, both led by the same place: «Подъезд · SPM-Main (вводы…)
+ *  Подъезд · Квартира 8 (ввод)» is said as the entity's own part, «Подъезд · Квартира 8 (ввод)» (EC-16 of the audit of 02.12.2026). */
+export function ungluedName(name: string): string {
+  const cut = name.indexOf(' · '); if (cut <= 0) return name;
+  const lead = name.slice(0, cut + 3), again = name.lastIndexOf(' ' + lead);
+  return again > cut ? name.slice(again + 1) : name;
+}
+export function confirmWords(a: Action, deviceName: string, t: T, security: Security | null, value?: unknown, valueText?: (v: string) => string): { text: string; no: string; yes: string; leak: boolean } {
+  const device = ungluedName(deviceName);
   // an owner's button that opens the water (`valve.*`, or `homeassistant.turn_on` at a valve: `mandatoryRisk`) names the leak the same way (CODEX-001)
   if (((a.domain === 'valve' && a.service === 'open_valve') || (a.risk === 'water' && a.id.startsWith('custom:'))) && security) {
     const ask = valveOpenAsk(security, t);

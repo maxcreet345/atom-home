@@ -223,7 +223,7 @@ test('parked: locked, awake, where it stands, the temperatures; nothing open, no
   assert.equal(r.locked, true); assert.deepEqual(r.open, []); assert.equal(r.tone, 'none'); assert.equal(r.picture, 'closed'); assert.deepEqual(r.tags, []);
   assert.deepEqual(r.place, { kind: 'zone', zone: 'Test Yard' }); assert.equal(r.isCharging, false); assert.equal(r.kw, null); assert.equal(r.kwSource, null);
   assert.equal(statusLine(r, NOW, t, 'ru'), 'Стоит · Test Yard');
-  assert.deepEqual(captionLine(r, NOW, t, 'ru'), { bolt: false, lead: '', rest: 'В салоне 8,4° · на улице -2,5°' });
+  assert.deepEqual(captionLine(r, NOW, t, 'ru'), { bolt: false, lead: '', rest: 'В салоне 8,4° · на улице −2,5°' }); // EC-12: the typographic minus
   assert.equal(family.tileLine!(house(), { profileId: P.id, profileVersion: '1.0.0', bindings: B, placement: [] }, t, 'ru'), 'Стоит · Test Yard · 62 %');
   // the navigator keeps its last destination: without a counted way to it that is no route
   assert.equal(r.hasRoute, false); assert.equal(r.destination, null); assert.equal(r.driving, false); assert.equal(r.shift, 'p');
@@ -555,4 +555,32 @@ test('EC-03 (audit 02.12.2026): the guard\'s alarm (Sentry «panic») is the til
   // watching is not an alarm
   assert.notEqual(readS({ 'switch.sentry_mode': 'on', 'sensor.sentry_mode': 'armed' }).tone, 'danger');
   for (const lang of ['ru', 'ro', 'en'] as const) for (const k of ['st.sentryPanic', 'note.sentryPanic']) { const s = translator(lang)(`car.${k}` as never); assert.ok(!s.startsWith('car.'), `${lang} ${k}`); }
+});
+
+test('EC-04 (audit 02.12.2026): the tyres\' urgent warning is the tile\'s line and a warning colour, a soft one is not', async () => {
+  const hard = readS({ 'sensor.tire_pressure_soft_warnings': '2', 'sensor.tire_pressure_hard_warnings': '1' });
+  assert.equal(hard.tone, 'warn'); assert.match(statusLine(hard, NOW, t, 'ru'), /^Шины: низкое давление/);
+  const soft = readS({ 'sensor.tire_pressure_soft_warnings': '1' });
+  assert.doesNotMatch(statusLine(soft, NOW, t, 'ru'), /Шины/);
+  // the guard's alarm still comes first
+  assert.match(statusLine(readS({ 'sensor.tire_pressure_hard_warnings': '1', 'switch.sentry_mode': 'on', 'sensor.sentry_mode': 'panic' }), NOW, t, 'ru'), /^Тревога охраны/);
+  for (const lang of ['ru', 'ro', 'en'] as const) for (const k of ['car.st.tires', 'status.carTires', 'car.vent.openN', 'car.vent.close', 'car.chg.relayOff']) { const s = translator(lang)(k as never); assert.ok(s !== k && s.length > 2, `${lang} ${k}`); }
+});
+test('EC-08: an open window by its own sensor is «open» on the windows\' button, whatever the vent cover says', async () => {
+  const { windowsState } = await import('../src/appliances/car.profiles.ts');
+  assert.deepEqual(windowsState(read({ 'binary_sensor.front_driver_window': 'on', 'binary_sensor.rear_passenger_window': 'on', 'cover.vent_windows': 'closed' })), { open: true, n: 2 });
+  assert.deepEqual(windowsState(read({ 'cover.vent_windows': 'closed' })), { open: false, n: 0 });
+  assert.equal(windowsState(read({ 'cover.vent_windows': 'open' })).open, true);
+});
+test('EC-09: the home relay switched off blocks «start charging» at home with the cable in — not away, not while charging, not for a silent relay', async () => {
+  const { relayBlocks } = await import('../src/appliances/car.profiles.ts');
+  const plugged = { 'device_tracker.location': 'home', 'sensor.charging': 'no_power', 'binary_sensor.charge_cable': 'on' };
+  assert.equal(relayBlocks(read({ ...plugged, 'switch.board_ch4': 'off' })), true);
+  assert.equal(relayBlocks(read({ ...plugged, 'switch.board_ch4': 'on' })), false);
+  assert.equal(relayBlocks(read({ ...plugged, 'switch.board_ch4': 'unavailable' })), false, 'a relay that says nothing stops nothing');
+  assert.equal(relayBlocks(read({ ...plugged, 'device_tracker.location': 'not_home', 'switch.board_ch4': 'off' })), false, 'away the home relay is not its power');
+});
+test('EC-12: a minus is «−», as the panel\'s other temperatures', async () => {
+  const { degrees, carNum } = await import('../src/appliances/car.profiles.ts');
+  assert.equal(degrees(-7.5, 'ru'), '−7,5°'); assert.equal(carNum(-0.04, 'ru', 1), '0'); assert.equal(degrees(-7.5, 'en'), '−7.5°');
 });

@@ -3,7 +3,7 @@ import { Icon } from './primitives.tsx';
 import type { Registry } from '../model/registry.ts';
 import type { HouseConfig } from '../model/config.ts';
 import { normaliseConfig } from '../model/config.ts';
-import { rememberDiscover, roomClimate, NO_ROOM, type Home, type HomeDevice, type Room, type EntityRef } from '../model/discover.ts';
+import { rememberDiscover, roomClimate, NO_ROOM, type Home, type HomeDevice, type Room } from '../model/discover.ts';
 import { SECTIONS, type Section, type Kind } from '../model/kinds.ts';
 import type { Host, AutomationRow } from '../runtime/host.ts';
 import { actionsFor, serviceCall, customAction, buttonDoes, mayControl, noteRefused, setServiceRole, type Action } from '../runtime/actions.ts';
@@ -449,8 +449,10 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const fryerIds = new Set([fryerMod?.entities.status].filter((v): v is string => typeof v === 'string'));
   const resting = (d: HomeDevice) => (d.kind === 'camera' && tileState(d)?.closed === true) || (fryerIds.size > 0 && [d.primary, ...d.controls, ...d.metrics, ...d.parameters, ...d.diagnostics].some(e => fryerIds.has(e.id)));
   // EC-03 (audit 02.12.2026): the car's own guard raising the alarm (Sentry «panic») is on the strip like the house's alarm — the tile said «Стоит»
-  const carAlarms = familyCards('car').filter(v => { const r = readCar(registry, v.instance.bindings, now.getTime(), host.online); return r.sentryState === 'panic' && r.link !== 'offline'; /* a last word from a car that does not answer is not an alarm now */ }).map(v => ({ id: v.id, name: v.instance.name ?? v.device.name }));
-  const status: HouseStatus = houseStatus({ carAlarms, resting, online: host.online, security, heating, vacuum, boiler: boilerMod ? { pressure: Number.isFinite(boilerP) ? boilerP : null } : null, devices: enabled, roomName, nameOf: d => inRoomName(d, roomName(d.roomId)), pages: new Set(pages) }, t);
+  const cars = familyCards('car').map(v => ({ id: v.id, name: v.instance.name ?? v.device.name, r: readCar(registry, v.instance.bindings, now.getTime(), host.online) }));
+  const carAlarms = cars.filter(({ r }) => r.sentryState === 'panic' && r.link !== 'offline' /* a last word from a car that does not answer is not an alarm now */).map(({ id, name }) => ({ id, name }));
+  const carTires = cars.filter(({ r }) => r.tireAlert === 'hard').map(({ id, name }) => ({ id, name })); // EC-04: the tyres' urgent warning (none while the car does not answer)
+  const status: HouseStatus = houseStatus({ carAlarms, carTires, resting, online: host.online, security, heating, vacuum, boiler: boilerMod ? { pressure: Number.isFinite(boilerP) ? boilerP : null } : null, devices: enabled, roomName, nameOf: d => inRoomName(d, roomName(d.roomId)), pages: new Set(pages) }, t);
   const SEC_KINDS = new Set(['alarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'quiet']), secItems = status.items.filter(i => SEC_KINDS.has(i.kind));
   const secStatus: HouseStatus = { tone: secItems.some(i => i.tone === 'danger') ? 'danger' : secItems.length ? 'warn' : 'ok', title: secItems.length ? t('status.attention' as Key, { n: secItems.length }) : t('status.secOk' as Key), items: secItems };
   const title = view.section === 'setup' ? t('setup.title') : view.section === 'rooms' && view.room ? roomName(view.room) : view.section === 'home' ? home.name : inSystems ? t('section.systems') /* «Устройства» */ : t(`section.${view.section}` as Key);
@@ -591,7 +593,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
         {/* «Энергия» in two tabs (owner, 09.11.2026): «Обзор» is the panel as it was, «Сейчас» who draws the power now */}
         {view.section === 'energy' && <div className="ah-segments hm-range-tabs rm-energy-tabs" role="group" aria-label={t('section.energy' as Key)}>{(['overview', 'now'] as const).map(k => { const on = (view.filter === 'now') === (k === 'now'); return <button type="button" aria-pressed={on} className={on ? 'is-active' : ''} onClick={() => { if (k === 'now') { if (view.filter !== 'now') energyPlace.current = view.filter; swap({ section: 'energy', filter: 'now' }); } else swap({ section: 'energy', filter: view.filter === 'now' ? energyPlace.current : view.filter }); }}>{t(`room.energyTab.${k}` as Key)}</button>; })}</div>}
         {view.section === 'energy' && view.filter === 'now' && <HouseLoad all={enabled} home={home} registry={registry} heating={heating} vacuum={vacuum} energyDevices={energyDevices} boilers={boilers} grid={grid} t={t} lang={lang} />}
-        {view.section === 'energy' && view.filter !== 'now' && <EnergyPanel chargerOf={config.modules.energy?.options?.chargerOf ?? null} tariffs={config.energy.tariffs} host={host} devices={energyDevices} boilers={boilers} floors={registry.floors ?? []} floorOfArea={id => registry.areas.find(a => a.area_id === id)?.floor_id ?? null} feedOfRoom={id => config.rooms[id]?.feed ?? null} roomFeeds={Object.values(config.rooms).map(r => r.feed).filter((f): f is string => !!f)} roomName={roomName} nameOf={d => meterName(d.name)} onDevice={key => go({ section: 'energy', device: key, filter: view.filter })} place={view.filter} onPlace={place => swap({ section: 'energy', filter: place })} onTariff={host.admin ? () => go({ section: 'setup', filter: 'energy' }) : undefined} t={t} lang={lang} fallback={<EnergyPage devices={energyDevices} go={go} t={t} lang={lang} roomName={roomName} admin={host.admin} boilers={boilers} />}
+        {view.section === 'energy' && view.filter !== 'now' && <EnergyPanel chargerOf={config.modules.energy?.options?.chargerOf ?? null} tariffs={config.energy.tariffs} host={host} devices={energyDevices} boilers={boilers} floors={registry.floors ?? []} floorOfArea={id => registry.areas.find(a => a.area_id === id)?.floor_id ?? null} feedOfRoom={id => config.rooms[id]?.feed ?? null} roomFeeds={Object.values(config.rooms).map(r => r.feed).filter((f): f is string => !!f)} roomName={roomName} nameOf={d => meterName(d.name)} onDevice={key => go({ section: 'energy', device: key, filter: view.filter })} place={view.filter} onPlace={place => swap({ section: 'energy', filter: place })} onTariff={host.admin ? () => go({ section: 'setup', filter: 'energy' }) : undefined} t={t} lang={lang} fallback={<><section className="at-ep-card at-ep-nostats" data-ep-fallback><p>{t('ep.noReport')}</p></section><HouseLoad all={enabled} home={home} registry={registry} heating={heating} vacuum={vacuum} energyDevices={energyDevices} boilers={boilers} grid={grid} t={t} lang={lang} /></> /* EC-10: no statistics yet — what the house draws now, not a list of every reading */}
           layout={parts => <EnergyBlocks parts={parts} gas={gasMeters(registry).length ? <GasCard registry={registry} host={host} t={t} lang={lang} now={now.getTime()} /> : null} cards={pageCards('energy')} admin={host.admin} go={go} t={t} />} />}
         {view.section === 'car' && (() => { const list = familyCards('car'), cur = list.find(v => v.id === view.device) ?? list[0], ui = cur ? applianceUi(cur.profile.card) : null;
           return cur && ui?.Page ? <>{loudLost(cur).length > 0 && <LostNote lost={loudLost(cur)} profile={cur.profile} t={t} onFix={host.admin ? () => go({ section: 'car', device: `card:${cur.id}`, filter: view.filter }) : undefined} />}
@@ -930,36 +932,6 @@ function KindList({ devices, runner, toggle, go, t, lang, roomName, admin }: Com
   if (!devices.length) return <Empty go={go} t={t} admin={admin} />;
   return <div className="ah-grid at-list">{devices.map(d => <div className="ah-tile-stack at-device" data-device-key={d.key}><AccessoryTile device={d} name={withRoom(d.name, roomName(d.roomId))} pending={runner.busy.has(d.key)} onToggle={canToggle(d) ? () => toggle(d) : undefined} onOpen={() => go({ section: 'cleaning', device: d.key })} t={t} lang={lang} wide />
     <div className="hm-chips">{actionsFor(d).filter(a => a.kind === 'button').map(a => <button type="button" {...held(runner.busy.has(d.key))} disabled={!d.primary.available} onClick={() => { if (!runner.busy.has(d.key)) void runner.run(d, a); }}>{t(a.label as Key)}</button>)}</div></div>)}</div>;
-}
-function EnergyPage({ devices, go, t, lang, roomName, admin, boilers }: { devices: HomeDevice[]; go: Nav; t: ReturnType<typeof translator>; lang: 'ru' | 'ro' | 'en'; roomName: (id: string) => string; admin?: boolean; boilers: Set<string> }) {
-  if (!devices.length) return <Empty go={go} t={t} admin={admin} />;
-  // H8 of the audit: «Гостиная · Розетка Xiaomi (очиститель) Energy Today» → «сегодня»
-  const caption = (m: EntityRef, d: HomeDevice) => {
-    let n = m.name.trim();
-    const room = roomName(d.roomId);
-    for (const base of [d.primary.name, d.name, room ? `${room} · ${d.name}` : '']) { if (base && n.toLowerCase().startsWith(base.toLowerCase())) { n = n.slice(base.length); break; } }
-    if (room && n.toLowerCase().startsWith(room.toLowerCase() + ' · ')) n = n.slice(room.length + 3);
-    n = n.replace(/\s*\([^)]*\)/g, '').replace(/^[\s·—:-]+/, '').replace(/\s{2,}/g, ' ').trim();
-    // the leading product words («Розетка Xiaomi», «Розетка увлажнителя реле Tuya с измерением») are the device, not the reading
-    n = n.replace(/^(розетка|розетки|socket|plug)\s[^·]*?(?=(energy|энергия|ток|напряжение|current|voltage|power|мощность)(\s|$))/i, '').trim(); // no \b: JS \b is ASCII-only, Cyrillic words have none
-    const key = n.toLowerCase().replace(/[\s_]+/g, ' ');
-    const map: Record<string, Key> = { 'energy today': 'energy.today', 'energy month': 'energy.month', 'energy yesterday': 'energy.yesterday', 'energy total': 'energy.total', 'энергия сегодня': 'energy.today', 'энергия вчера': 'energy.yesterday', 'энергия всего': 'energy.total', 'энергия': 'energy.total', 'ток': 'metric.current', 'напряжение': 'metric.voltage', 'current': 'metric.current', 'voltage': 'metric.voltage', 'power': 'metric.power', 'мощность': 'metric.power' };
-    if (map[key]) return t(map[key]);
-    // «Квартира 8 · энергия today» (a meter's channel): the channel's name stays, the reading after it is said in the panel's language
-    const tail = /^(.*?)[\s·—:-]*(?:energy|энергия|energie)[\s_]+(today|month|yesterday|total|сегодня|вчера|всего)$/i.exec(n), word: Record<string, Key> = { today: 'energy.today', month: 'energy.month', yesterday: 'energy.yesterday', total: 'energy.total', 'сегодня': 'energy.today', 'вчера': 'energy.yesterday', 'всего': 'energy.total' };
-    return tail ? [tail[1].trim(), t(word[tail[2].toLowerCase()])].filter(Boolean).join(' · ') : (n || metricLabel(m, t));
-  };
-  // a unit as the language writes it («Вт», «кВт·ч»: the Energy panel's own words), and a reading with it; a unit the panel has no word for stays
-  const unit = (code: string) => { const k = `ep.unit.${code.toLowerCase()}` as Key, s = t(k); return s === k ? code : s; };
-  const reading = (m: EntityRef) => { const s = stateText(m, t, lang); return m.unit && s.endsWith(` ${m.unit}`) ? s.slice(0, -m.unit.length) + unit(m.unit) : s; };
-  // the device's power is all of its inputs together (a feed meter with four channels showed its first one, «2 W», beside «24 Вт» on «Сейчас»)
-  const pw = (d: HomeDevice) => { const ms = d.metrics.filter(x => isElectric(x, d, boilers) && x.available && Number.isFinite(Number(x.state))); return ms.length ? ms.reduce((a, m) => a + Number(m.state) * (m.unit === 'kW' ? 1000 : 1), 0) : null; };
-  const max = Math.max(1, ...devices.map(d => pw(d) ?? 0));
-  return <div className="hm-energy"><div className="hm-energy-lines">{devices.map(d => { const w = pw(d); return <button type="button" className="hm-card hm-line" data-device-key={d.key} onClick={() => go({ section: 'energy', device: d.key })}>
-    <span className="hm-line-head"><span className="ah-glyph is-small" style="--tile:#30d158"><Icon name="energy" size={16} /></span><strong>{inRoomName(d, roomName(d.roomId))}</strong><span className="hm-badge">{roomName(d.roomId)}</span></span>
-    <b>{w === null ? '—' : w >= 1000 ? `${num(w / 1000, lang, 2)} ${unit('kW')}` : `${num(w, lang, 0)} ${unit('W')}`}</b>{devices.length > 1 && <span className="hm-meter"><i style={`width:${Math.round(100 * (w ?? 0) / max)}%`} /></span> /* a share of the biggest: with one meter it is always full and says nothing (critique 19.11.2026) */}
-    <span className="hm-line-facts">{d.metrics.filter(m => m.deviceClass !== 'power').slice(0, 4).map(m => <span><small>{caption(m, d)}</small> {reading(m)}</span>)}</span>
-  </button>; })}</div></div>;
 }
 /** «Устройства» (1.27.0; «Системы» until 1.26): the devices of the house — what a person operates — in groups, room by room inside a group
  * (model/device-list.ts decides what is a device). The search and «Внимание» look through everything the house has, sensors too: they are

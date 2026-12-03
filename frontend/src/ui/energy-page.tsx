@@ -13,7 +13,7 @@ import { dateFormat, houseDay } from '../runtime/zone.ts';
 import type { FloorRow } from '../model/registry.ts';
 import { channels as findChannels, feedNow, feedOfStat, gridIds, placeAt, placeOf, prefChannels, prefName, readPlace, shortName, prefTariff, ratesOf, type EnergyPrefs, firstStatistics, keptSessions, loadReport, meters as findMeters, range } from '../model/energy-load.ts';
 import type { Tariff } from '../model/config.ts';
-import { PERIODS, UNASSIGNED, failedLoad, type LoadState, averageKnown, axis, barAverage, byRoom, change, cost, costOf, counted, dayTicks, daysElapsed, forecast, hourEnd, houseZone, layoutX, lei, pick as pickSum, settleDelay, sum, tariffSpan, totals, zone, type Bucket, type EnergyReport, type FeedInfo, type Period, type Split } from '../model/energy-report.ts';
+import { PERIODS, UNASSIGNED, failedLoad, type LoadState, averageKnown, axis, barAverage, barCost, byRoom, change, cost, costOf, counted, dayTicks, daysElapsed, forecast, hourEnd, houseZone, layoutX, lei, pick as pickSum, settleDelay, sum, tariffSpan, totals, zone, type Bucket, type EnergyReport, type FeedInfo, type Period, type Split } from '../model/energy-report.ts';
 /** The Energy panel (owner, 08.11.2026, approved from the mock): the period and its lei on top, one big animated chart of the house feed split
  * by the SPM's channels, the channels side by side, each apartment by room and device, the comparison and the month's forecast, the network
  * quality of each input and the car's charging sessions. Read-only: nothing here switches anything, the SPM's relays stay off it. */
@@ -148,7 +148,8 @@ export function EnergyPanel({ chargerOf = null, tariffs = [], host, devices, boi
     </section> },
     floors.length >= 2 && { key: 'ep:buildings', block: true, label: t('ep.buildings'), node: <Buildings floors={floors} feeds={feeds} chs={chs} tot={tot} live={liveOk ? live : null} u={u} floorOfArea={floorOfArea} report={report} t={t} fmt={fmt} kwh={kwh} money={money} /> },
     { key: 'ep:chart', block: true, label: bl('chart'), node: <section className="at-ep-card at-ep-chart">
-      <div className="at-ep-legend">{feeds.map(f => <button type="button" aria-pressed={!hidden.includes(f.key)} className={hidden.includes(f.key) ? 'is-off' : ''} onClick={() => toggle(f.key)}><i style={`--c:${f.color}`} /><span className="is-long">{f.name}</span><span className="is-short">{f.short}</span><b>{kwh(tot[f.key])}</b></button>)}</div>
+      <div className="at-ep-legend">{feeds.map(f => { const kids = feeds.filter(k => k.partOf === f.key); /* EC-15: the bill's block below counts the feed with what it feeds (the car); the line here is its own channel, and says so */
+        return <button type="button" aria-pressed={!hidden.includes(f.key)} className={hidden.includes(f.key) ? 'is-off' : ''} onClick={() => toggle(f.key)}><i style={`--c:${f.color}`} /><span className="is-long">{kids.length ? t('ep.without', { name: f.name, kid: kids.map(k => k.name).join(', ') }) : f.name}</span><span className="is-short">{kids.length ? t('ep.withoutShort', { name: f.short, kid: kids.map(k => k.short).join(', ') }) : f.short}</span><b>{kwh(tot[f.key])}</b></button>; })}</div>
       {empty ? <p className="at-ep-readout is-hint">{t('ep.nodata')}</p> : <>
         {report.dataFrom - report.start > 86400000 && <p className="at-ep-since">{t('ep.since', { d: dateLong(report.dataFrom, loc, tz) })}</p>}
         <span id="at-ep-hint" className="at-vh">{hint}</span>
@@ -225,7 +226,7 @@ function Readout({ report, pick, hidden, hint, t, loc, kwh, money, fmt }: { repo
   // scrolled away); the sentence itself for a screen reader only: on a line of its own it moved the chart 31 px under the finger
   const b = report.buckets[pick], v = pickSum(b.v, shown.map(f => f.key));
   if (b.missing) return <p className="at-ep-readout is-gap" aria-live="polite"><strong>{bucketName(report, pick, loc)}</strong><span>{t('ep.gap')}</span></p>;
-  return <p className="at-ep-readout" aria-live="polite"><strong>{bucketName(report, pick, loc)}</strong><b>{kwh(v)}{b.carried && <span className="at-ep-mark" aria-hidden="true">*</span>}</b><span className="at-ep-money">≈&nbsp;{money(costOf(report, v, b.at))}</span>{shown.map(f => <span><i style={`--c:${f.color}`} /><span className="at-vh">{f.name} </span>{kwh(b.v[f.key] ?? 0)}</span>)}{b.carried && <span className="at-vh">{t('ep.carried')}</span>}</p>;
+  return <p className="at-ep-readout" aria-live="polite"><strong>{bucketName(report, pick, loc)}</strong><b>{kwh(v)}{b.carried && <span className="at-ep-mark" aria-hidden="true">*</span>}</b><span className="at-ep-money">≈&nbsp;{money(barCost(report, b, shown.map(f => f.key)))}</span>{shown.map(f => <span><i style={`--c:${f.color}`} /><span className="at-vh">{f.name} </span>{kwh(b.v[f.key] ?? 0)}</span>)}{b.carried && <span className="at-vh">{t('ep.carried')}</span>}</p>;
 }
 const roundTop = (x: number, y: number, w: number, h: number, r: number) => { r = Math.min(r, w / 2, h); return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; };
 /** The plot's frame: the unit once above the axis (a «1 000 kWh» tick ran past the card on a phone), the band above the plot keeps it and the average. */
