@@ -37,6 +37,10 @@ export interface Heating {
   system: boolean; systemKnown: boolean; scenarioKnown: boolean; thermostat: string; thermostatOnline: boolean; /** false while HA has not heard its mode (`unknown` after a restart) though it still reports the room */ thermostatModeKnown: boolean; mode: 'auto' | 'manual';
   scenario: Scenario; scenarioRaw: string; target: number | null; temps: Record<Scenario, number | null>;
   sleep: { from: string; to: string }; guests: boolean; eco: boolean; vacation: boolean;
+  /** what makes «Сон» and «Нет дома» come by themselves, read (never changed) from the house: the switch «Сон по расписанию» (null: the house has
+   *  none — the old wording stays), and which rule brings «Нет дома» — the security's «Не дома», everyone gone, both, none (null: unknown) */
+  auto?: { sleep: boolean | null; away: 'security' | 'presence' | 'both' | 'none' | null };
+  /** the room the house's thermostat hangs in, from its area in HA (null: none set) — the texts say it instead of a room written into them */ thermostatRoom?: string | null;
   /** the day the house is warm again (YYYY-MM-DD), only while it is today or ahead: a date left from the last trip is not a return date, nor is
    * the house's «no date» (`NO_RETURN_DAY`) */ vacationReturn: string | null;
   /** the return date's helper, when the house has one */ vacationReturnId: string | null; scenarioOverride: boolean;
@@ -127,6 +131,9 @@ export function readHeating(reg: Registry, now = Date.now(), layout?: HeatLayout
     temps: { home: v('home'), sleep: v('sleep'), away: v('away'), eco: v('eco'), vacation: v('vacation') },
     sleep: { from: (s('input_datetime.heating_sleep_start')?.state ?? '23:00').slice(0, 5), to: (s('input_datetime.heating_sleep_end')?.state ?? '06:00').slice(0, 5) },
     guests: on('input_boolean.heating_guests'), eco: on('input_boolean.heating_eco'), vacation: on('input_boolean.heating_vacation'),
+    thermostatRoom: (e => areaName(e?.area_id ?? (e?.device_id ? reg.devices.find(d => d.id === e.device_id)?.area_id ?? null : null)))(reg.entities.find(e => e.entity_id === 'climate.living_thermostat')),
+    auto: { sleep: helper('input_boolean.heating_sleep_enabled'),
+      away: (sec => (pres => sec === null && pres === null ? null : sec && pres ? 'both' : sec ? 'security' : pres ? 'presence' : 'none')(helper('automation.heating_presence')))(helper('automation.heating_security')) },
     vacationReturn: returnDay(s('input_datetime.heating_vacation_return')?.state, dayOf(now)), vacationReturnId: s('input_datetime.heating_vacation_return') ? 'input_datetime.heating_vacation_return' : null, scenarioOverride: on('input_boolean.heating_scenario_override'),
     hyst: (d => d && n(s('input_number.heating_hyst_up')) !== null ? { down: d, up: n(s('input_number.heating_hyst_up'))! } : null)(n(s('input_number.heating_hyst_down'))),
     security: (a => a ? { id: 'alarm_control_panel.alarmo', state: a.state, mode: typeof a.attributes.arm_mode === 'string' ? a.attributes.arm_mode : null, vacation: ((Number(a.attributes.supported_features) || 0) & 32) === 32 } : null)(s('alarm_control_panel.alarmo')),

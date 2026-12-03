@@ -17,6 +17,7 @@ import type { Commands } from '../runtime/commands.ts';
 import type { T } from '../i18n/index.ts';
 import { rk, fmt, watts, detail, quickState, GUARDED } from './room-words.ts';
 import type { Lang } from './format.ts';
+import { NO_ROOM } from '../model/discover.ts';
 import { readRoom, silence, worst, type RoomModel, type Thing, type ThingKind, type Num, type Binary } from '../model/room.ts';
 import { heatRoomWord, HeatRoomCard, heatSetText } from './heating.tsx';
 import { vacuumActions, HOLD_MS } from './vacuum.tsx';
@@ -62,12 +63,12 @@ function cells(m: RoomModel, t: T, lang: Lang, now: number): Cell[] {
   if (r.lux) out.push({ key: 'lux', icon: 'sun', label: rk(t, 'm.lux'), value: r.lux.value === null ? '—' : fmt(r.lux.value, lang), unit: rk(t, 'u.lx'), tone: 'ok' });
   return out;
 }
-function verdict(m: RoomModel, t: T): { text: string; tone: 'ok' | 'warn' | 'bad' | 'muted' } {
+function verdict(m: RoomModel, t: T, lang: Lang): { text: string; tone: 'ok' | 'warn' | 'bad' | 'muted' } {
   const r = m.readings, quiet = silence(r), part = quiet === 'part' ? ` · ${rk(t, 'say.part')}` : '';
   // gas, smoke or carbon monoxide before water, as the security card says it (SC-12: a kitchen with both said «Протечка!» only)
   if (r.gas?.on.length) return { text: rk(t, 'say.gas'), tone: 'bad' };
   if (r.leak?.on.length) return { text: rk(t, 'say.leak'), tone: 'bad' };
-  const w = worst(r); if (w) return { text: (w.metric === 'humidity' && w.value < 40 ? rk(t, 'say.dry') : rk(t, `say.${w.metric}.${w.tone}`)) + part, tone: w.tone as 'warn' | 'bad' };
+  const w = worst(r); if (w) return { text: (w.metric === 'humidity' && w.value < 40 ? (m.air.some(x => x.kind === 'humidifier') || m.things.some(x => x.kind === 'humidifier') ? rk(t, 'say.dry') : rk(t, 'say.dryNo', { v: fmt(w.value, lang, 0) }) /* no humidifier in the room: no advice to switch one on */) : rk(t, `say.${w.metric}.${w.tone}`)) + part, tone: w.tone as 'warn' | 'bad' };
   if (r.windows?.on.length) return { text: rk(t, 'say.window') + part, tone: 'warn' };
   // «Всё в порядке» needs readings: with every sensor silent the room says so, with some silent it adds it (as the Air card does)
   if (quiet === 'all') return { text: rk(t, 'say.silent'), tone: 'muted' };
@@ -75,10 +76,11 @@ function verdict(m: RoomModel, t: T): { text: string; tone: 'ok' | 'warn' | 'bad
   return quiet === 'part' ? { text: rk(t, 'say.partOnly'), tone: 'warn' } : { text: rk(t, 'say.ok'), tone: 'ok' };
 }
 function Hero({ m, p }: { m: RoomModel; p: P }) {
-  const r = m.readings, calm = verdict(m, p.t), list = cells(m, p.t, p.lang, p.now), heat = m.heat;
+  const r = m.readings, calm = verdict(m, p.t, p.lang), list = cells(m, p.t, p.lang, p.now), heat = m.heat;
   // «Всё в порядке» is about the whole room: a device of it that asks for a hand («Поилка: нет воды») is the headline (audit 22.11.2026, H-4)
   const asks = calm.tone === 'ok' ? [...m.things, ...m.air].map(th => ({ th, x: detail(th, p) })).find(({ th, x }) => th.available && x.tone === 'warn') : undefined;
-  const v = asks ? { text: `${asks.th.name}: ${asks.x.status.charAt(0).toLowerCase()}${asks.x.status.slice(1)}`, tone: 'warn' as const } : calm;
+  // «Без комнаты» has no readings of its own: it says where the devices without a room are, not «Всё в порядке»
+  const v = m.id === NO_ROOM && !list.length ? { text: rk(p.t, 'say.noRoom', { s: p.t('section.systems') }), tone: 'muted' as const } : asks ? { text: `${asks.th.name}: ${asks.x.status.charAt(0).toLowerCase()}${asks.x.status.slice(1)}`, tone: 'warn' as const } : calm;
   return <section className={`rm-hero is-${v.tone}`} aria-label={rk(p.t, 'strip')}>
     <div className="rm-hero-main">{/* no reading — no big number: a room without a temperature (no sensor, or one that does not answer) shows no «— °» */}{r.temperature && r.temperature.value !== null && <b>{fmt(r.temperature.value, p.lang, 1)}<i>°</i></b>}<span><strong>{v.text}</strong><small>{heat ? rk(p.t, 'heatLine', { w: heatRoomWord(heat, p.t, p.now).toLowerCase() }) + (heat.target !== null && heat.action !== 'window' && heat.action !== 'off' ? rk(p.t, 'heatTo', { v: heatSetText(heat.target, p.lang) }) : '') : ''}</small></span></div>
     {list.length > 0 && <ul className="rm-hero-cells">{list.map(c => <li className={`is-${c.tone}`}><Icon name={c.icon} size={15} /><b>{c.value}{c.unit ? ` ${c.unit}` : ''}</b><small>{c.label}</small></li>)}</ul>}
@@ -133,13 +135,27 @@ function Quick({ m, p }: { m: RoomModel; p: P }) {
     {clean && <button type="button" className="rm-q is-vac" style="--rm-tint:#5e5ce6" onClick={() => { if (vacWaits || vacBusy) return; const was = phase.current; void p.commands.run(vacKey, () => vacuumActions(clean, p.host).rooms([m.id], 1), { until: () => phase.current !== was, untilMs: HOLD_MS }); }} disabled={!clean.available} aria-disabled={clean.available && (vacWaits || vacBusy || offline) || undefined} aria-busy={vacWaits || undefined} aria-label={rk(p.t, 'cleanRoom', { r: where(p.roomName, p.lang) })}><Icon name="vacuum" size={22} /><strong>{rk(p.t, 'clean')}</strong><small>{clean.phase === 'cleaning' ? rk(p.t, 'cleaning') : clean.phase === 'returning' ? rk(p.t, 'returning') : where(p.roomName, p.lang)}</small></button>}
   </div>;
 }
+/** The alarms that ring, by time, then how many are off: «06:00 · 07:30 · ещё 3 выкл.» — not each one followed by «(выключено)». */
+export function alarmsLine(alarms: ReadonlyArray<{ time: string; enabled: boolean }>, t: T): string {
+  const on = alarms.filter(a => a.enabled).map(a => a.time).sort(), off = alarms.length - on.length;
+  return [...on, ...(off ? [t(on.length ? 'alarm.moreOff' : 'alarm.allOff', { n: off })] : [])].join(' · ');
+}
 function Alarms({ p }: { p: P }) {
   if (!p.alarms) return null;
-  return <button type="button" className="rm-card rm-alarms" onClick={p.onAlarms}><span className="rm-glyph" style="--rm-tint:#7b74d8"><Icon name="bell" size={18} /></span><span className="rm-row-tx"><strong>{p.t('alarm.title')}</strong><small>{p.alarms.length ? p.alarms.map(a => `${a.time}${a.enabled ? '' : ` (${p.t('state.off').toLowerCase()})`}`).join(' · ') : p.t('alarm.addHere')}</small></span><Icon name="next" size={18} /></button>;
+  return <button type="button" className="rm-card rm-alarms" onClick={p.onAlarms}><span className="rm-glyph" style="--rm-tint:#7b74d8"><Icon name="bell" size={18} /></span><span className="rm-row-tx"><strong>{p.t('alarm.title')}</strong><small>{p.alarms.length ? alarmsLine(p.alarms, p.t) : p.t('alarm.addHere')}</small></span><Icon name="next" size={18} /></button>;
 }
 
+/** One thing made of two HA devices (a lamp seen by its cloud integration and on the LAN) answers through the twin the panel shows:
+ *  the room model keeps the first one's entity, and a card whose entity the panel does not list would drop the thing altogether. */
+function shownMain(th: Thing, p: P): Thing {
+  if (!th.main || p.deviceOf(th.main)) return th;
+  const dom = th.main.slice(0, th.main.indexOf('.') + 1), alt = th.ids.find(i => i !== th.main && i.startsWith(dom) && p.deviceOf(i));
+  if (!alt) return th; const s = p.reg.states[alt]?.state ?? '';
+  return { ...th, main: alt, on: ['on', 'playing', 'paused', 'idle', 'cleaning'].includes(s) };
+}
 export function RoomView(p: RoomProps) {
-  const m = readRoom(p.reg, p.roomId, p.roomName, p.heating, p.vacuum, p.now, p.houseRooms);
+  const read = readRoom(p.reg, p.roomId, p.roomName, p.heating, p.vacuum, p.now, p.houseRooms);
+  const m = { ...read, things: read.things.map(th => shownMain(th, p)), air: read.air.map(th => shownMain(th, p)) };
   // one lamp lives in the one-tap row; several get their own cards
   const tiles = [...m.things.filter(t => t.kind !== 'light' || m.things.filter(x => x.kind === 'light').length > 1), ...m.air].filter(th => !p.hidden?.(th));
   // a device that already has its own card (kettle, feeder, robot, camera) is drawn by it, the same as on Home; the rest get the room's card

@@ -43,7 +43,7 @@ export function confirmWords(a: Action, deviceName: string, t: T, security: Secu
     const v = a.kind === 'select' && valueText ? valueText(String(value)) : `${String(value)}${a.unit ? ` ${a.unit}` : ''}`;
     return { text: t(one ? 'confirm.set.value1' : 'confirm.set.value', { action: what, device, value: v }), no: t('confirm.no'), yes: t('confirm.set.yes'), leak: false };
   }
-  const text = a.id === 'all_off' ? t('confirm.lightsOff', { n: a.entityId.split(',').length }) : hasSpecial ? t(special, { device }) : label === device ? t('confirm.text.one', { action: label }) : t('confirm.text', { action: label, device });
+  const text = a.id === 'all_off' ? a.question ?? t('confirm.lightsOff', { n: a.entityId.split(',').length }) /* the page counts lamps, not their lights */ : hasSpecial ? t(special, { device }) : label === device ? t('confirm.text.one', { action: label }) : t('confirm.text', { action: label, device });
   return { text, no: t('confirm.no'), yes: hasSpecial ? label : t('confirm.yes'), leak: false };
 }
 

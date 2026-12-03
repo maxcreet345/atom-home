@@ -11,7 +11,7 @@ import { DeviceArt, deviceArtType, DEVICE_ART_TYPES, type DeviceArtType } from '
 import { Tick } from './motion.tsx';
 import { ProductPhoto, usePhoto } from './photo.tsx';
 import { takesPhoto } from '../model/photos.ts';
-import { glowOf, ambientHex } from '../model/lights.ts';
+import { glowOf, ambientHex, litIds } from '../model/lights.ts';
 export { held, shownName };
 /** − / + of a plain thermostat: quick taps add up into one command (`targetDraft` of runtime/actions.ts). `shown` is the draft while there is one, else the house's target. */
 export function useTargetDraft(target: number | null) {
@@ -103,6 +103,7 @@ export function tileStatus(device: HomeDevice, t: T, lang: Lang): string {
   if (!e.available) return t('state.unavailable');
   if (device.kind === 'climate') { const cur = typeof e.attributes.current_temperature === 'number' ? e.attributes.current_temperature : null, target = typeof e.attributes.temperature === 'number' ? e.attributes.temperature : null; return e.state === 'off' ? (cur === null ? t('state.off') : `${t('state.off')} · ${num(cur, lang)}°`) : `${target === null ? '—' : num(target, lang) + '°'}${cur === null ? '' : ` · ${num(cur, lang)}°`}`; }
   if (device.kind === 'light' && isOn(e) && typeof e.attributes.brightness === 'number') return `${t('mode.on')} · ${Math.max(1, Math.round(e.attributes.brightness / 2.55))} %`;
+  if (device.kind === 'light' && !isOn(e) && litIds(device).length > 0) return `${t('light.ambient')}: ${t('state.on').toLowerCase()}`; // the lamp off, its ambient light on
   return stateText(e, t, lang);
 }
 const READ_KINDS = ['environment', 'measurement', 'leak', 'opening', 'motion', 'person', 'weather', 'camera', 'energy', 'alarm'];

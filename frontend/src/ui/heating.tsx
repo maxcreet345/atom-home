@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { readOnlyClass } from '../runtime/actions.ts';
 import { ClimateSensorsBlock } from './climate-sensors.tsx';
+import { declinable, inRoomRu } from '../model/air.ts';
 import type { ClimateSensors } from '../model/climate-sensors.ts';
 import type { Host } from '../runtime/host.ts';
 import type { Key, T } from '../i18n/index.ts';
@@ -95,12 +96,14 @@ function roomWord(r: HeatRoom, t: T, now: number) {
   if (r.action === 'off') return tk(t, 'r.off');
   return r.action === 'heating' ? tk(t, 'r.heating') : tk(t, 'r.idle');
 }
+/** « в Гостиной» / « din Гостиная» / « in Гостиная»: where the house's thermostat hangs, from its area in HA; nothing when it has none */
+const thermoWhere = (h: Heating, t: T, lang: Lang) => { const n = h.thermostatRoom?.trim(); return !n ? '' : ' ' + (lang === 'ru' ? (declinable(n) ? inRoomRu(n) : `(${n})`) : tk(t, 'thermoIn', { room: n })); };
 function sentence(h: Heating, t: T, lang: Lang): string {
   if (!h.systemKnown) return tk(t, 'noState');
   if (!h.system) return tk(t, 'offSentence');
   // the boiler's pressure is something to do now («подпитайте»): it is said before a thermostat that does not answer
   if (h.boiler.pressureLow || h.boiler.pressureHigh) return tk(t, h.boiler.pressureLow ? 'pressureLow' : 'pressureHigh', { v: h.boiler.pressure === null ? '—' : h.boiler.pressure.toLocaleString(LOC[lang], { maximumFractionDigits: 2 }) });
-  if (!h.thermostatOnline) return tk(t, 'screenOff');
+  if (!h.thermostatOnline) return tk(t, 'screenOff', { where: thermoWhere(h, t, lang) });
   // a boiler whose bus is silent, or whose relay does not answer, is said on the tile too, after a lost head and beside the rooms' state
   const off = h.rooms.filter(r => r.action === 'offline'), tail = !partsOf(h).boiler ? '' : !h.boiler.online ? tk(t, 'boilerSilent') : h.boiler.relay === null ? tk(t, 'relaySilent') : '';
   if (off.length) return [tk(t, 'noLink', { rooms: off.map(r => r.name).join(', ') }), tail].filter(Boolean).join(' · ');
@@ -109,8 +112,8 @@ function sentence(h: Heating, t: T, lang: Lang): string {
   const main = n ? tk(t, 'heatN', { n, total: h.rooms.length }) : tk(t, 'warmAll');
   return [main, win.length ? tk(t, 'winPaused', { n: win.length }) : '', tail].filter(Boolean).join(' · ');
 }
-function caption(h: Heating, t: T): string {
-  if (!h.system) return tk(t, 'offHint');
+function caption(h: Heating, t: T, lang: Lang): string {
+  if (!h.system) return tk(t, 'offHint', { where: thermoWhere(h, t, lang) });
   if (!h.scenarioKnown) return tk(t, 'noScenario');
   if (h.mode === 'manual') return h.scenario === 'vacation' ? tk(t, 'capVacation') : tk(t, 'capManual');
   const sc = tk(t, `sc.${h.scenario}`);
@@ -189,7 +192,7 @@ export function HeatingTile({ h, host, t, lang, onOpen, now }: { h: Heating; hos
     <div className="at-heat-tile-mid">
       {h.system || !h.systemKnown ? <>{partsOf(h).mode && <ModeSwitch h={h} t={t} busy={ui.pending('mode')} stale={offline} onStale={() => ui.refuse('mode')} onMode={m => ui.run('mode', () => act.mode(m))} />}
         <Stepper value={st.shown} text={text} onStep={st.step} t={t} label={tk(t, 'houseTemp')} wait={offline} onWait={() => ui.refuse('house')} atMin={st.atMin} atMax={st.atMax} pending={st.pending} />
-        <small className="at-heat-cap">{caption(h, t)}</small></> :
+        <small className="at-heat-cap">{caption(h, t, lang)}</small></> :
         <><b className="at-heat-offword">{tk(t, 'offWord')}</b>{h.systemKnown && <Power on={false} busy={ui.pending('power')} stale={offline} onStale={() => ui.refuse('power')} offline={!h.thermostatOnline} t={t} onPower={v => ui.run('power', () => act.power(v))} />}</>}
     </div>
     <ul className="at-heat-chips">{h.rooms.map(r => <Chip r={r} t={t} lang={lang} now={now} />)}</ul>
@@ -233,13 +236,15 @@ function Scenarios({ h, act, t, lang, ui, now, offline }: { h: Heating; act: Ret
   // «Включается…» and a tap asks to switch it OFF (that disarms), never a second «Включить?»
   const arming = vacationArming(h);
   const press = (k: 'eco' | 'guests' | 'vacation', on: boolean, el: HTMLElement) => { if (offline) { ui.refuse(k); return; } if (ui.pending(k)) return; if (k === 'vacation') { opener.current = el; setBack(h.vacationReturn ?? ''); setPast(false); setAsk(on ? 'on' : 'off'); return; } ui.run(k, () => act.flag(k, on)); };
-  const sub = (id: string) => id === 'home' ? tk(t, 'scs.home') : id === 'sleep' ? `${h.sleep.from}–${h.sleep.to}` : id === 'away' ? tk(t, 'scs.away') : id === 'eco' ? tk(t, 'scs.eco') : id === 'guests' ? tk(t, 'scs.guests') : h.vacation && h.vacationReturn ? tk(t, 'scs.back', { at: new Date(`${h.vacationReturn}T00:00:00`).toLocaleDateString(LOC[lang], { day: 'numeric', month: 'short' }) }) : tk(t, 'scs.vacation');
+  // «Сам» only where the house's own rule does bring the scenario: the switch «Сон по расписанию», the automation that sets «Нет дома» (read, never changed here)
+  const awayBy = h.auto?.away ?? 'presence', self = (id: string) => id === 'sleep' ? h.auto?.sleep !== false : id === 'away' ? awayBy !== 'none' : true;
+  const sub = (id: string) => id === 'home' ? tk(t, 'scs.home') : id === 'sleep' ? (h.auto?.sleep === false ? tk(t, 'scs.sleepOff') : `${h.sleep.from}–${h.sleep.to}`) : id === 'away' ? tk(t, awayBy === 'security' ? 'scs.awaySec' : awayBy === 'both' ? 'scs.awayBoth' : awayBy === 'none' ? 'scs.awayOff' : 'scs.away') : id === 'eco' ? tk(t, 'scs.eco') : id === 'guests' ? tk(t, 'scs.guests') : h.vacation && h.vacationReturn ? tk(t, 'scs.back', { at: new Date(`${h.vacationReturn}T00:00:00`).toLocaleDateString(LOC[lang], { day: 'numeric', month: 'short' }) }) : tk(t, 'scs.vacation');
   const question = ask === 'on' ? tk(t, h.security?.vacation ? 'vacAskSec' : 'vacAsk', { v: setT(h.temps.vacation, lang) }) : tk(t, vacationDisarms(h) ? 'vacOffAskSec' : 'vacOffAsk');
   // a return date that has passed is not dropped in silence: the field says so and «Отпуск» is not switched on without the date the person believes they set
   const yes = () => { const on = ask === 'on', d = returnDate(on ? back : '', now); if (d.past) { setPast(true); dateEl.current?.focus(); return; } setAsk(null); ui.run('vacation', () => act.vacation(on, d.date)); };
   return <section className="at-heat-sec"><div className="hm-section-head"><h2>{tk(t, 'scenario')}</h2></div>
     <div className="at-heat-scen">{SCEN.map(s => { const cur = scenarioNow(h, s.id), coming = s.flag === 'vacation' && arming, on = s.flag ? h[s.flag] || coming : cur, temp = s.id === 'guests' ? null : h.temps[s.id as Scenario], wait = !!s.flag && ui.pending(s.flag);
-      const body = <><span className="at-heat-scen-top"><strong>{tk(t, `sc.${s.id}`)}</strong>{temp !== null && <b>{setT(temp, lang)}°</b>}</span><small>{sub(s.id)}</small>{coming ? <em className="is-sw">{tk(t, 'turningOn')}</em> : cur ? <em>{tk(t, 'now')}</em> : s.flag ? <em className="is-sw">{on ? tk(t, 'on') : tk(t, 'turnOnShort')}</em> : <em className="is-auto">{tk(t, 'byItself')}</em>}</>;
+      const body = <><span className="at-heat-scen-top"><strong>{tk(t, `sc.${s.id}`)}</strong>{temp !== null && <b>{setT(temp, lang)}°</b>}</span><small>{sub(s.id)}</small>{coming ? <em className="is-sw">{tk(t, 'turningOn')}</em> : cur ? <em>{tk(t, 'now')}</em> : s.flag ? <em className="is-sw">{on ? tk(t, 'on') : tk(t, 'turnOnShort')}</em> : self(s.id) ? <em className="is-auto">{tk(t, 'byItself')}</em> : null}</>;
       return s.flag ? <button type="button" role="switch" aria-checked={on} className={`at-heat-scen-card ${cur ? 'is-now' : ''} ${on ? 'is-on' : ''}`} data-coming={coming || undefined} aria-disabled={wait || offline || undefined} aria-busy={wait || coming || undefined} onClick={e => press(s.flag!, !on, e.currentTarget as HTMLElement)}>{body}</button> : <div className={`at-heat-scen-card ${cur ? 'is-now' : ''}`}>{body}</div>; })}</div>
     {ask && <div className="at-heat-confirm is-wide" role="group" aria-label={question} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setAsk(null); } }}><span>{question}</span>
       {ask === 'on' && h.vacationReturnId && <label className="at-heat-back"><span>{tk(t, 'vacBack')}</span><input type="date" ref={dateEl} lang={lang} aria-label={tk(t, 'vacBack')} aria-invalid={past || undefined} aria-describedby={past ? 'at-heat-back-err' : undefined} min={dayOf(now)} value={back} onInput={e => { setBack((e.currentTarget as HTMLInputElement).value); setPast(false); }} />{past && <b className="at-heat-err" id="at-heat-back-err" role="alert">{tk(t, 'vacBackPast')}</b>}</label>}
@@ -298,10 +303,10 @@ export function HeatingPanel({ h, host, t, lang, now, sensors }: { h: Heating; h
       <div className="at-heat-hero-text"><h2>{tk(t, 'title')}</h2>{out && <small>{out}</small>}<p className="at-heat-hero-say">{sentence(h, t, lang)}</p>{offline && <p className="at-heat-stale">{tk(t, 'stale')}</p>}<Err text={ui.err('house', 'mode', 'power')} /></div>
       <span className="at-heat-hero-buddy"><Radiator tone={tone} /></span>
       <div className="at-heat-hero-ctl">
-        {h.system || !h.systemKnown ? <div className="at-heat-hero-temp"><Stepper value={st.shown} text={text} onStep={st.step} t={t} label={tk(t, 'houseTemp')} wait={offline} onWait={() => ui.refuse('house')} atMin={st.atMin} atMax={st.atMax} pending={st.pending} /><small className="at-heat-cap">{caption(h, t)}</small></div> : <div className="at-heat-hero-temp"><b className="at-heat-offword">{tk(t, 'offWord')}</b><small className="at-heat-cap">{tk(t, 'offHint')}</small></div>}
+        {h.system || !h.systemKnown ? <div className="at-heat-hero-temp"><Stepper value={st.shown} text={text} onStep={st.step} t={t} label={tk(t, 'houseTemp')} wait={offline} onWait={() => ui.refuse('house')} atMin={st.atMin} atMax={st.atMax} pending={st.pending} /><small className="at-heat-cap">{caption(h, t, lang)}</small></div> : <div className="at-heat-hero-temp"><b className="at-heat-offword">{tk(t, 'offWord')}</b><small className="at-heat-cap">{tk(t, 'offHint', { where: thermoWhere(h, t, lang) })}</small></div>}
         <ul className="at-heat-hero-facts">
         {partsOf(h).boiler && <li className={(m => m ? `is-${m}` : '')(boilerMark(h.boiler))}><Icon name={!h.boiler.online || h.boiler.relay === null ? 'warning' : 'flame'} size={15} />{!h.boiler.online ? tk(t, 'f.boilerOff') : h.boiler.relay === null ? tk(t, 'b.relayLost') : h.boiler.flame ? tk(t, 'f.burning', { v: setT(h.boiler.flow === null ? null : Math.round(h.boiler.flow), lang) }) : h.boiler.flame === null ? tk(t, 'b.flameUnknown') : tk(t, 'f.rest')}</li>}
-        <li><Icon name="thermo" size={15} />{!h.thermostatOnline ? tk(t, 'f.screenOff') : h.thermostatModeKnown ? tk(t, 'f.screen') : tk(t, 'f.screenModeUnknown')}</li>
+        <li><Icon name="thermo" size={15} />{!h.thermostatOnline ? tk(t, 'f.screenOff', { where: thermoWhere(h, t, lang) }) : h.thermostatModeKnown ? tk(t, 'f.screen', { where: thermoWhere(h, t, lang) }) : tk(t, 'f.screenModeUnknown', { where: thermoWhere(h, t, lang) })}</li>
         <li className={openN || deafN ? 'is-warn' : ''}><Glyph d={WIN} />{[openN ? tk(t, 'f.winOpen', { n: openN }) : '', deafN ? tk(t, 'f.winSilent', { n: deafN }) : ''].filter(Boolean).join(' · ') || tk(t, 'f.winClosed')}</li>
       </ul>
         <div className="at-heat-hero-side">{(h.system || !h.systemKnown) && partsOf(h).mode && <ModeSwitch h={h} t={t} busy={ui.pending('mode')} stale={offline} onStale={() => ui.refuse('mode')} onMode={m => ui.run('mode', () => act.mode(m))} />}{partsOf(h).mode && <small className="at-heat-modehint">{h.mode === 'manual' ? tk(t, 'manualHint') : tk(t, 'autoHint')}</small>}

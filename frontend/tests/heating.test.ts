@@ -166,3 +166,22 @@ test('the boiler\'s pressure word, the outdoor line and the shared degree of the
   assert.equal(outdoorText({ temp: -2.9, state: 'fog' })!.temp, -3); assert.equal(outdoorText({ temp: null, state: 'fog' }), null);
   assert.equal(hystMax(0.4), 0.6); assert.equal(hystMax(0.2), 0.8); assert.equal(hystMax(1), 0); // «вверх» shown 0,4 leaves «вниз» 0,6: together 1°
 });
+
+// CL-05 (audit 02.12.2026): «Сон» and «Нет дома» say «Сам» only where the house's own rule brings them — read, never changed
+test('what brings «Сон» and «Нет дома» by themselves is read from the house', () => {
+  const none = readHeating(house(), NOW)!; assert.ok(none.auto, 'always read');
+  const off = readHeating(house({ 'input_boolean.heating_sleep_enabled': ['off'], 'automation.heating_presence': ['off'], 'automation.heating_security': ['on'] }), NOW)!;
+  assert.deepEqual(off.auto, { sleep: false, away: 'security' });
+  assert.deepEqual(readHeating(house({ 'input_boolean.heating_sleep_enabled': ['on'], 'automation.heating_presence': ['on'], 'automation.heating_security': ['on'] }), NOW)!.auto, { sleep: true, away: 'both' });
+  assert.deepEqual(readHeating(house({ 'automation.heating_presence': ['off'], 'automation.heating_security': ['off'] }), NOW)!.auto!.away, 'none');
+  assert.deepEqual(readHeating(house({ 'automation.heating_presence': ['on'] }), NOW)!.auto!.away, 'presence');
+});
+
+// CL-09 (audit 02.12.2026): the thermostat's room comes from its area in HA, not from words written into the texts
+test('the thermostat names its room by its area', () => {
+  const r = house(), ent = r.entities.find(e => e.entity_id === 'climate.living_thermostat');
+  const dev = ent?.device_id ? r.devices.find(d => d.id === ent.device_id) : undefined;
+  const area = ent?.area_id ?? dev?.area_id ?? null;
+  assert.equal(readHeating(r, NOW)!.thermostatRoom, area ? r.areas.find(a => a.area_id === area)?.name ?? null : null);
+  if (ent) { ent.area_id = 'spalnia'; assert.equal(readHeating(r, NOW)!.thermostatRoom, 'Спальня'); ent.area_id = null; if (dev) dev.area_id = null; assert.equal(readHeating(r, NOW)!.thermostatRoom, null, 'no area: no room said'); }
+});

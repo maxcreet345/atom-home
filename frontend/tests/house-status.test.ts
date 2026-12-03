@@ -77,7 +77,7 @@ test('open while guarded, the boiler pressure, the heating\'s own links', () => 
 
 test('devices without link: only those a person relies on, grouped; one opens its sheet, several the «Внимание» filter', () => {
   const one = houseStatus(input({ devices: [dev('e:camera.door', 'camera', 'unavailable', { name: 'Камера у входа' }), dev('e:sensor.t', 'environment', 'unavailable'), dev('e:media_player.tv', 'media', 'unavailable')] }), ru); // a thermometer and a TV switched off at the wall are not on the strip
-  assert.deepEqual(kinds(one), ['nolink']); assert.equal(one.items[0].text, 'Камера у входа: нет связи'); assert.deepEqual(one.items[0].place, { section: 'systems', device: 'e:camera.door' });
+  assert.deepEqual(kinds(one), ['nolink']); assert.equal(one.items[0].text, 'Камера у входа: нет связи'); assert.deepEqual(one.items[0].place, { device: 'e:camera.door' });
   const three = houseStatus(input({ devices: ['light', 'socket', 'leak'].map((k, i) => dev(`e:x.${i}`, k as HomeDevice['kind'], 'unavailable')) }), ru);
   assert.equal(three.items[0].text, '3 устройства без связи'); assert.equal(three.items[0].count, 3); assert.deepEqual(three.items[0].place, { section: 'systems', filter: 'attention' });
   assert.equal(houseStatus(input({ devices: Array.from({ length: 5 }, (_, i) => dev(`e:x.${i}`, 'light', 'unavailable')) }), ru).items[0].text, '5 устройств без связи');
@@ -89,7 +89,7 @@ test('devices without link: only those a person relies on, grouped; one opens it
 test('batteries: a percentage at or under the line, a «low» flag, a radiator head; a device that does not answer has no battery to tell', () => {
   const pct = (v: string) => dev('e:binary_sensor.window', 'opening', 'off', { name: 'Окно кухни', diagnostics: [ref('sensor.window_battery', v, { deviceClass: 'battery' })] });
   assert.deepEqual(batteryOf(pct('12')), { low: true, level: 12 }); assert.deepEqual(batteryOf(pct(String(BATTERY_LOW + 1))), { low: false, level: BATTERY_LOW + 1 });
-  const s = houseStatus(input({ devices: [pct('9')] }), ru); assert.deepEqual(kinds(s), ['battery']); assert.equal(s.items[0].text, 'Окно кухни: садится батарея'); assert.deepEqual(s.items[0].place, { section: 'systems', device: 'e:binary_sensor.window' });
+  const s = houseStatus(input({ devices: [pct('9')] }), ru); assert.deepEqual(kinds(s), ['battery']); assert.equal(s.items[0].text, 'Окно кухни: садится батарея'); assert.deepEqual(s.items[0].place, { device: 'e:binary_sensor.window' });
   const flag = dev('e:binary_sensor.door', 'opening', 'off', { diagnostics: [ref('binary_sensor.door_battery', 'on', { deviceClass: 'battery' })] });
   const trv = heating([room('kids', 'Детская', { battery: 7 })]);
   const many = houseStatus(input({ devices: [pct('9'), flag], heating: trv }), ru); assert.equal(many.items[0].text, 'Садятся батареи: 3');

@@ -70,7 +70,8 @@ const SCENE: Record<SceneKind, (p: Palette) => string> = {
     + `<path d="M66 116h130v14a12 12 0 0 1-12 12H78a12 12 0 0 1-12-12z" fill="${p.fab}"/><path d="M66 116h130v8H66z" fill="${p.fab2}"/>`
     + glow(p, 214, 96, 26, 28) + `<rect x="200" y="114" width="30" height="34" rx="6" fill="${p.wood}"/><rect x="204" y="126" width="22" height="3" rx="1.5" fill="${p.wood2}"/><rect x="213" y="100" width="4" height="14" rx="2" fill="${p.metal}"/><path d="M205 86h20l4 16h-28z" fill="${p.accent}"/><ellipse cx="215" cy="102" rx="14" ry="2.4" fill="${p.lit ? p.bulb : p.accent}"/>`,
   kids: p => shadow(p, 140, 150, 98) + `<ellipse cx="140" cy="148" rx="86" ry="9" fill="${p.rug}"/>`
-    // a garland of flags, a little bed with a star blanket, the blocks and a ball
+    // a garland of flags, the ceiling lamp over the play corner, a little bed with a star blanket, the blocks and a ball
+    + glow(p, 88, 80, 30, 26) + `<path d="M88 20v34" stroke="${p.metal}" stroke-width="2"/><path d="M75 66a13 12 0 0 1 26 0z" fill="${p.accent}"/><ellipse cx="88" cy="66" rx="13" ry="2.2" fill="${p.lit ? p.bulb : p.accent}"/>`
     + `<path d="M22 22q90 26 200 0" fill="none" stroke="${p.metal}" stroke-width="1.5"/>` + [[40, p.extra], [70, p.orb], [100, p.fab], [130, p.extra], [160, p.plant], [190, p.orb]].map(([x, c], i) => { const y = 22 + Math.sin(Math.PI * ((x as number) - 22) / 200) * 13; return `<path d="M${(x as number) - 7} ${y}h14l-7 13z" fill="${c}" transform="rotate(${i % 2 ? 4 : -4} ${x} ${y})"/>`; }).join('')
     + `<path d="M120 84a24 24 0 0 1 48 0v34h-48z" fill="${p.extra}"/><circle cx="144" cy="80" r="7" fill="${p.white}" opacity=".7"/>`
     + `<rect x="122" y="138" width="5" height="10" rx="2" fill="${p.wood2}"/><rect x="211" y="138" width="5" height="10" rx="2" fill="${p.wood2}"/>`
@@ -90,8 +91,9 @@ const SCENE: Record<SceneKind, (p: Palette) => string> = {
     + `<path d="M132 68q-4-6 0-12M140 66q-4-6 0-12" fill="none" stroke="${p.white2}" stroke-width="2" stroke-linecap="round" opacity=".9"/>`
     + `<rect x="168" y="84" width="22" height="14" rx="3" fill="${p.wood}"/>` + plant(p, 206, 80, 0.62),
   bathroom: p => shadow(p, 134, 150, 96) + `<ellipse cx="128" cy="148" rx="74" ry="8" fill="${p.rug}"/>`
-    // the tiled wall, the round mirror, the bath with bubbles and a duck, the towel on its rail
-    + `<rect x="62" y="40" width="142" height="70" rx="10" fill="${p.extra}"/>` + [0, 1, 2].map(r => [0, 1, 2, 3, 4].map(c => `<rect x="${68 + c * 27}" y="${46 + r * 21}" width="23" height="17" rx="4" fill="${p.sky2}" opacity="${p.night ? 0.06 : 0.55}"/>`).join('')).join('')
+    // the tiled wall with its lamp above, the round mirror, the bath with bubbles and a duck, the towel on its rail
+    + `<rect x="62" y="40" width="142" height="70" rx="10" fill="${p.extra}"/>`
+    + glow(p, 133, 44, 44, 14) + `<rect x="118" y="31" width="30" height="6" rx="3" fill="${p.lit ? p.bulb : p.white2}"/>` + [0, 1, 2].map(r => [0, 1, 2, 3, 4].map(c => `<rect x="${68 + c * 27}" y="${46 + r * 21}" width="23" height="17" rx="4" fill="${p.sky2}" opacity="${p.night ? 0.06 : 0.55}"/>`).join('')).join('')
     + `<circle cx="34" cy="52" r="20" fill="${p.white2}"/><circle cx="34" cy="52" r="16" fill="${p.sky}"/><path d="M26 46l8-6M30 56l12-9" stroke="${p.sky2}" stroke-width="2" stroke-linecap="round" opacity=".7"/><rect x="18" y="80" width="32" height="5" rx="2.5" fill="${p.white}"/><rect x="24" y="72" width="6" height="8" rx="2" fill="${p.fab}"/><rect x="34" y="70" width="5" height="10" rx="2" fill="${p.plant}"/>`
     + `<circle cx="96" cy="100" r="9" fill="${p.white}"/><circle cx="110" cy="96" r="11" fill="${p.white}"/><circle cx="126" cy="99" r="8" fill="${p.white}"/><circle cx="168" cy="99" r="7" fill="${p.white}"/>`
     + `<rect x="80" y="139" width="6" height="10" rx="3" fill="${p.metal}"/><rect x="176" y="139" width="6" height="10" rx="3" fill="${p.metal}"/>`
