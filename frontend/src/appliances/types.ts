@@ -18,6 +18,8 @@ export interface ApplianceFamily {
   profiles: Profile[];
   /** the second line of the card's tile («Идёт стирка · 42 мин», «Нетфликс · 34 %»); null: the generic state of its main field */
   tileLine?(registry: Registry, instance: ProfileInstance, t: T, lang: Lang): string | null;
+  /** true: the card itself says its machine does not answer, though its anchor entity still reads — the tile is drawn «Нет связи» (grey) */
+  tileSilent?(registry: Registry, instance: ProfileInstance): boolean;
 }
 export interface ApplianceSheetProps {
   view: InstanceView; registry: Registry; host: Host; t: T; lang: Lang; runner: Runner;

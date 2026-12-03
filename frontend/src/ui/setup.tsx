@@ -37,7 +37,7 @@ export interface SetupProps { registry: Registry; config: HouseConfig; onChange:
   /** the sections this house has (the shell's `present`); not given: every section is offered in «Разделы» */ sections?: readonly string[];
   /** «Доступ»: Home Assistant's users and the named screens are read through it; «Посмотреть глазами» hands the user to the shell */ host?: Host; onViewAs?: (u: AccessUser) => void }
 /** A question before something is deleted or replaced: what exactly, a cancel, and the answer's own word on the button. */
-export type Question = { text: string; yes: string; run: () => void };
+export type Question = { text: string; yes: string; run: () => void; /** the «no» button's own words («Пусть сушит»); else «Отмена» */ no?: string };
 type AskFn = (q: Question) => void;
 type Patch = (fn: (c: HouseConfig) => void) => void;
 /** The same edit, answering whether the house has it (release classic, step 4 — studio ST-03, CODEX-004): a form that sent something keeps it
@@ -101,7 +101,7 @@ export function Ask({ q, t, onClose }: { q: Question; t: T; onClose: () => void 
     if (e.key !== 'Tab') return; const b = [...(box.current?.querySelectorAll<HTMLElement>('button') ?? [])], i = b.indexOf(activeIn(box.current) as HTMLElement);
     e.preventDefault(); b[(i + (e.shiftKey ? b.length - 1 : 1)) % b.length]?.focus();
   };
-  const node = <div className="hm-scrim is-top at-setup-ask" onClick={e => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={key}><div className="hm-confirm risk-custom" role="alertdialog" aria-modal="true" aria-labelledby="at-setup-ask-h" aria-describedby="at-setup-ask-p" ref={box}><h2 id="at-setup-ask-h">{t('confirm.title')}</h2><p id="at-setup-ask-p">{q.text}</p><div><button type="button" className="hm-pill" data-answer="no" onClick={onClose}>{t('confirm.no')}</button><button type="button" className="hm-pill is-primary risk-custom" data-answer="yes" onClick={() => { onClose(); q.run(); }}>{q.yes}</button></div></div></div>;
+  const node = <div className="hm-scrim is-top at-setup-ask" onClick={e => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={key}><div className="hm-confirm risk-custom" role="alertdialog" aria-modal="true" aria-labelledby="at-setup-ask-h" aria-describedby="at-setup-ask-p" ref={box}><h2 id="at-setup-ask-h">{t('confirm.title')}</h2><p id="at-setup-ask-p">{q.text}</p><div><button type="button" className="hm-pill" data-answer="no" onClick={onClose}>{q.no ?? t('confirm.no')}</button><button type="button" className="hm-pill is-primary risk-custom" data-answer="yes" onClick={() => { onClose(); q.run(); }}>{q.yes}</button></div></div></div>;
   return <><span ref={anchor} hidden />{host && createPortal(node, host)}</>;
 }
 type InputRest = { type: 'text' | 'number' | 'date' | 'url'; placeholder?: string; maxLength?: number; inputMode?: 'numeric' | 'decimal' | 'url'; step?: string; min?: string; max?: string; required?: boolean; autocomplete?: string; autocapitalize?: string; autocorrect?: string; spellcheck?: boolean };
