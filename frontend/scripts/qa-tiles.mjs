@@ -9,7 +9,10 @@ import { resolve } from 'node:path';
 import { needPreviewServer } from './fixtures.mjs';
 needPreviewServer(); // the private fixtures the preview needs: a clear skip (exit 77) before anything is started, not a server that dies
 const root = resolve(import.meta.dirname, '..'), out = resolve(process.argv[2] ?? resolve(root, 'evidence/tiles')); await mkdir(out, { recursive: true });
-const port = await freePort(), server = spawn(process.execPath, [resolve(root, 'scripts/preview-server.mjs'), String(port)], { stdio: 'pipe' }); await new Promise(r => server.stdout.once('data', r));
+const port = await freePort(), server = spawn(process.execPath, [resolve(root, 'scripts/preview-server.mjs'), String(port)], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, PREVIEW_OVERLAYS: 'thermostats,buttons,one-camera' } });
+// the 21.11 house has no thermostat tiles (its heating card stands instead), no owner's buttons and several cameras: the server lays a house without
+// the heating helpers (one head without a reading, one off above its minimum, one at its minimum), two owner's buttons and one camera over it
+await new Promise(r => server.stdout.once('data', r));
 const origin = `http://127.0.0.1:${port}`, browser = await chromium.launch(), report = { checks: [], errors: [] };
 const check = (name, ok, extra) => { report.checks.push({ name, ok, extra }); console.log(`${ok ? '✔' : '✖'} ${name}${extra === undefined || ok ? '' : ' — ' + JSON.stringify(extra).slice(0, 700)}`); };
 const TECH = /\b[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_.-]+\b/; // «roborock.vacuum.s5e», «yeelink.light.ceilc»
@@ -32,7 +35,7 @@ try {
     await go('#systems'); await page.fill('.at-search', 'розетк'); await page.waitForTimeout(250);
     const sw = await page.evaluate(() => [...document.querySelectorAll('.ah-tile.kind-socket, .ah-tile.kind-switch')].map(t => ({ name: t.querySelector('strong')?.textContent, line: t.querySelector('.ah-tile-text small')?.textContent, pressed: t.querySelector('.ah-tile-hit')?.getAttribute('aria-pressed'), off: t.classList.contains('is-off'), on: t.classList.contains('is-on') })));
     check(`${label}: sockets and switches are on the screen`, sw.length >= 1, sw);
-    check(`${label}: each says «Вкл» / «Выкл» (or that it has no link) in its second line`, sw.every(t => /^(Вкл|Выкл|Нет связи|Нет данных)( ·|$)/.test(t.line ?? '')), sw);
+    check(`${label}: each says «Вкл» / «Выкл» (or that it has no link) in its second line`, sw.every(t => /^(Включено|Выключено|Вкл|Выкл|Нет связи|Нет данных)( ·|$)/.test(t.line ?? '') /* one dictionary for every screen (19.11): «Включено» / «Выключено» */), sw);
     check(`${label}: aria-pressed follows the state; a device without a link claims neither`, sw.every(t => t.off ? t.pressed === null : /^Вкл/.test(t.line) ? t.pressed === 'true' : /^Выкл/.test(t.line) ? t.pressed === 'false' : t.pressed === null), sw);
     // ---- the lights page: every tile's accessible name tells it apart
     await go('#lights');
@@ -102,7 +105,9 @@ try {
         check(`${label}: l97 — a closed valve offers «Открыть» only, an open one «Закрыть» only`, closed.join() === 'Открыть' && open.join() === 'Закрыть', { closed, open });
         await page.evaluate(id => window.atomPreview.setStates({ [id]: 'closed' }), valve); await page.keyboard.press('Escape'); await page.waitForTimeout(300); } }
     // f56: with the house off the line a device sheet says so in its head, its controls are aria-disabled (not disabled), and a press tells why without sending
-    { await go('#systems'); await page.fill('.at-search', 'розетк'); await page.waitForTimeout(250); const sw = await page.evaluate(() => document.querySelector('.hm-systems .ah-tile.kind-switch:not(.is-off), .hm-systems .ah-tile.kind-socket:not(.is-off)')?.dataset.deviceKey ?? null); await page.fill('.at-search', '');
+    { await go('#systems'); await page.fill('.at-search', 'розетк'); await page.waitForTimeout(250); const socks = await page.evaluate(() => [...document.querySelectorAll('.hm-systems .ah-tile.kind-switch:not(.is-off), .hm-systems .ah-tile.kind-socket:not(.is-off)')].map(t => t.dataset.deviceKey)); await page.fill('.at-search', '');
+      // a socket with switched settings of its own (l112 below reads them; the first plug of the 21.11 house has only sliders)
+      let sw = socks[0] ?? null; for (const k of socks) { await go('#systems?device=' + encodeURIComponent(k)); if (await page.evaluate(() => [...document.querySelectorAll('.hm-sheet .ah-row.hm-setting')].some(r => r.querySelector('[role=switch]')))) { sw = k; break; } }
       check(`${label}: the snapshot has a socket with a link`, !!sw);
       if (sw) { await go('#systems?device=' + encodeURIComponent(sw));
         const on = await page.evaluate(() => ({ badge: document.querySelector('.hm-sheet-head .hm-badge')?.textContent ?? null, aria: document.querySelector('.hm-sheet .ah-power')?.getAttribute('aria-disabled') ?? null }));

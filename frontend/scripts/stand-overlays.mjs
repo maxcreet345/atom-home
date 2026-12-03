@@ -16,13 +16,31 @@ export function atItsMinimum(fx, id) { const s = fx.states[id]; if (s) s.attribu
 export function switchedOff(fx, id) { const s = fx.states[id]; if (s) { s.state = 'off'; s.attributes = { ...s.attributes, hvac_action: 'off' }; } return fx; }
 /** The light ids of the snapshot that belong to a room's lamp (not an indicator LED of a plug or a station). */
 export const roomLights = fx => Object.keys(fx.states).filter(id => id.startsWith('light.') && !/indicator|_ring$|router|drum_light/.test(id));
-/** The owner's own buttons of Home (settings → buttons): «Свет выкл.» switches every room lamp off in one command. The live house has none
+/** The owner's own buttons of Home (settings → buttons; a button asks first unless its `confirm` is false): «Свет выкл.» switches every room lamp off in one command. The live house has none
  * since 21.11, the older settings had it; the scene tile's behaviour (asks first, «Отправка…», «Готово») needs one to be seen. */
 export function ownerButtons(cfg, fx) {
-  cfg.buttons = [...(cfg.buttons ?? []).filter(b => b.id !== 'qa_lights_off'), { id: 'qa_lights_off', label: 'Свет выкл.', icon: 'light', service: 'homeassistant.turn_off', target: { entity_id: roomLights(fx) } }];
+  cfg.buttons = [...(cfg.buttons ?? []).filter(b => b.id !== 'qa_lights_off'), { id: 'qa_lights_off', label: 'Свет выкл.', icon: 'light', service: 'homeassistant.turn_off', target: { entity_id: roomLights(fx) }, confirm: false /* «switch everything off» asks whatever this flag says */ }];
   return cfg;
 }
 /** A device that has dropped off the network (HA reports `unavailable`). */
 export function unavailable(fx, id) { const s = fx.states[id]; if (s) s.state = 'unavailable'; return fx; }
 /** A device that answers again (the snapshot caught it off the network). */
 export function online(fx, id, state = 'idle') { const s = fx.states[id]; if (s) s.state = state; return fx; }
+/** A house with one camera (the C700 through go2rtc, online, its lens open): Home shows that camera's own tile, not the «Камеры» card. */
+export function oneCamera(fx, cfg, keep = 'camera.entrance_camera') {
+  const gone = id => id.startsWith('camera.') && id !== keep;
+  for (const id of Object.keys(fx.states)) if (gone(id)) delete fx.states[id];
+  fx.entities = fx.entities.filter(e => !gone(e.entity_id)); online(fx, keep); online(fx, 'switch.entrance_camera_power', 'on');
+  if (cfg?.modules) { const { doorbell, ...rest } = cfg.modules; cfg.modules = rest; }
+  return fx;
+}
+/** The overlays a standing preview server (preview-server.mjs) lays on the house when it is started with PREVIEW_OVERLAYS=<names, comma-separated>. */
+export function applyOverlays(names, fx, cfg) {
+  for (const n of names) {
+    if (n === 'thermostats') { withoutHeatingAutomation(fx); withoutReading(fx, 'climate.living_trv'); switchedOff(fx, 'climate.office_trv'); atItsMinimum(fx, 'climate.kids_trv'); }
+    else if (n === 'buttons') { ownerButtons(cfg, fx); /* and one that sends at once (a lamp on): the scene's wait is seen on it */ cfg.buttons = [...cfg.buttons.filter(b => b.id !== 'qa_hall_on'), { id: 'qa_hall_on', label: 'Свет в прихожей', icon: 'light', service: 'light.turn_on', target: { entity_id: roomLights(fx).find(id => /hall/.test(id)) ?? roomLights(fx)[0] }, confirm: false }]; }
+    else if (n === 'one-camera') oneCamera(fx, cfg);
+    else throw new Error(`unknown overlay: ${n}`);
+  }
+  return { fx, cfg };
+}
