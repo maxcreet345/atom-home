@@ -61,7 +61,7 @@
 .hm-shell .hm-card{background:var(--ah-tile);border-radius:var(--ah-radius);color:var(--ah-ink);min-width:0}
 
 /* ---------- 3. Navigation: icon rail (tablet) & tab bar (phone) ---------- */
-.hm-shell .hm-sidebar{position:relative;z-index:2;display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:16px 8px 12px;background:var(--ah-bar);backdrop-filter:blur(28px) saturate(1.4);-webkit-backdrop-filter:blur(28px) saturate(1.4);border-right:1px solid var(--ah-line);min-height:0;overflow:auto}
+.hm-shell .hm-sidebar{position:relative;z-index:2;display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:16px 8px 12px;background:var(--ah-bar);-webkit-backdrop-filter:blur(28px) saturate(1.4);backdrop-filter:blur(28px) saturate(1.4);border-right:1px solid var(--ah-line);min-height:0;overflow:auto}
 .hm-shell .hm-clock{display:grid;gap:0;text-align:center}.hm-clock strong{font-size:1.0625rem;font-weight:700;letter-spacing:-.3px}.hm-clock small{font-size:.75rem;color:var(--ah-muted)}.hm-clock small::first-letter{text-transform:uppercase}
 .hm-shell .hm-sidebar nav{position:relative;display:flex;flex-direction:column;gap:4px}
 .hm-shell .hm-sidebar nav button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:60px;padding:8px 2px;border-radius:14px;font-size:.75rem;font-weight:600;color:var(--ah-muted)}
@@ -71,7 +71,7 @@
 .hm-shell .ah-side-rooms{display:none}
 .hm-shell .hm-conn{margin-top:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;border-radius:999px;font-size:.75rem;color:var(--ah-muted)}
 .hm-shell .hm-conn i{width:8px;height:8px;border-radius:50%;background:var(--ah-green)}.hm-conn.is-off i{background:var(--ah-red)}
-.hm-shell .hm-tabbar{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:space-around;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--ah-bar);backdrop-filter:blur(28px) saturate(1.4);-webkit-backdrop-filter:blur(28px) saturate(1.4);border-top:1px solid var(--ah-line)}
+.hm-shell .hm-tabbar{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:space-around;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--ah-bar);-webkit-backdrop-filter:blur(28px) saturate(1.4);backdrop-filter:blur(28px) saturate(1.4);border-top:1px solid var(--ah-line)}
 .hm-shell .hm-tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:50px;padding:4px 0;font-size:.75rem;font-weight:600;color:var(--ah-muted);border-radius:12px}
 .hm-shell .hm-tabbar button.is-active{color:var(--ah-accent-ink)}
 .hm-shell .hm-tabbar button svg{width:26px;height:26px}
@@ -105,7 +105,7 @@
 .hm-shell .hm-home{display:grid}
 
 /* ---------- 6. Modules ---------- */
-.hm-shell .ah-tile{position:relative;display:flex;container-type:inline-size;border-radius:var(--ah-radius);background:var(--ah-tile);color:var(--ah-ink);overflow:hidden;backdrop-filter:blur(var(--ah-tile-blur)) saturate(1.3);-webkit-backdrop-filter:blur(var(--ah-tile-blur)) saturate(1.3);box-shadow:var(--ah-tile-shadow);transition:background .2s,transform .18s cubic-bezier(.2,.8,.2,1)}
+.hm-shell .ah-tile{position:relative;display:flex;container-type:inline-size;border-radius:var(--ah-radius);background:var(--ah-tile);color:var(--ah-ink);overflow:hidden;-webkit-backdrop-filter:blur(var(--ah-tile-blur)) saturate(1.3);backdrop-filter:blur(var(--ah-tile-blur)) saturate(1.3);box-shadow:var(--ah-tile-shadow);transition:background .2s,transform .18s cubic-bezier(.2,.8,.2,1)}
 .hm-shell .ah-tile.is-on{background:var(--ah-tint);color:var(--ah-tint-ink);--ah-glyph:var(--ah-tint-ink);--ah-muted:var(--ah-tint-sub)}
 .hm-shell .ah-tile.is-alert{background:#ff3b30cc;color:#fff;--ah-glyph:#fff;--ah-muted:#ffffffcc}
 .hm-shell .ah-tile.is-off{opacity:.55}
@@ -219,7 +219,7 @@
 .hm-shell .hm-pill.is-primary{background:var(--ah-accent-ink);color:#fff}.hm-shell .hm-pill:disabled{opacity:.45}
 
 /* ---------- 9. Sheets, confirm, toast ---------- */
-.hm-shell .hm-scrim{position:absolute;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;padding:0;background:#00000059;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.hm-shell .hm-scrim{position:absolute;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;padding:0;background:#00000059;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .is-wide .hm-scrim{align-items:center;padding:24px}
 .hm-shell .hm-scrim.is-top{z-index:40;align-items:center;padding:24px}
 .hm-shell .hm-sheet{width:100%;max-width:560px;max-height:calc(var(--hm-height) - 24px);overflow:auto;border-radius:28px 28px 0 0;background:var(--ah-sheet);color:var(--ah-ink);box-shadow:0 -10px 40px #0000004d}
@@ -424,7 +424,7 @@
 /* panel (max-width:600px) */.hm-shell:where(:not(.pw-601)) .hm-range-tabs:not(.ah-segments) button{flex:0 0 auto;padding:0 14px}.hm-shell:where(:not(.pw-601)) .ah-segments button{flex:1 1 0;min-width:0;padding:0 6px;font-size:.78125rem;letter-spacing:-.1px}.hm-shell:where(:not(.pw-601)) .ah-segments.is-sys button{flex:1 0 auto;padding:0 10px}
 @supports not (backdrop-filter:blur(1px)){.hm-shell .hm-tabbar,.hm-shell .hm-sidebar{background:var(--ah-bar-solid)}}
 /* phones: WebViews often accept backdrop-filter yet never blur, so tiles ghost through the bar — keep it solid there; hide the page scrollbar like a native app */
-.is-narrow .hm-tabbar{background:var(--ah-bar-solid);backdrop-filter:none;-webkit-backdrop-filter:none}.is-narrow .hm-main{scrollbar-width:none}.is-narrow .hm-main::-webkit-scrollbar{display:none}
+.is-narrow .hm-tabbar{background:var(--ah-bar-solid);-webkit-backdrop-filter:none;backdrop-filter:none}.is-narrow .hm-main{scrollbar-width:none}.is-narrow .hm-main::-webkit-scrollbar{display:none}
 .is-narrow .hm-sheet{scrollbar-width:none}.is-narrow .hm-sheet::-webkit-scrollbar{display:none}
 .hm-shell .hm-facts>.hm-fact:last-child:nth-child(odd){grid-column:1/-1}
 

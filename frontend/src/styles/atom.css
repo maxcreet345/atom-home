@@ -628,7 +628,7 @@
    problem that opens its place. Drawn as one of Home's own modules: the tile's fill and rounding, the classic status colours, a word with every
    colour (never colour alone). Ink on the soft fills: light #8a4006 / #b3221a, dark #ffc266 / #ffd6d0 (≥ 4.5:1, checked by qa-status).
    =================================================================================================== */
-.hm-shell .ah-status{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;min-height:64px;padding:10px 14px;border-radius:var(--ah-radius);background:var(--ah-tile);box-shadow:var(--ah-tile-shadow);color:var(--ah-ink);backdrop-filter:blur(var(--ah-tile-blur));-webkit-backdrop-filter:blur(var(--ah-tile-blur))}
+.hm-shell .ah-status{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;min-height:64px;padding:10px 14px;border-radius:var(--ah-radius);background:var(--ah-tile);box-shadow:var(--ah-tile-shadow);color:var(--ah-ink);-webkit-backdrop-filter:blur(var(--ah-tile-blur));backdrop-filter:blur(var(--ah-tile-blur))}
 .hm-shell .ah-status-head{display:flex;align-items:center;gap:12px;flex:0 1 auto;min-width:0}
 .hm-shell .ah-status-glyph{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%}
 .hm-shell .ah-status-title{margin:0;font-size:1.125rem;font-weight:700;line-height:1.25;letter-spacing:-.2px;overflow-wrap:anywhere}
