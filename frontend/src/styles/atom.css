@@ -425,6 +425,7 @@
 .hm-shell .at-cams-filter button{min-width:0;padding-inline:4px;white-space:nowrap}
 .hm-shell .at-cams-events,.hm-shell .at-cams-tile{container-type:inline-size}
 @container (max-width:440px){.hm-shell .at-cams-filter b{display:none}}
+@container (max-width:340px){.hm-shell .at-cams-filter{grid-template-columns:repeat(4,auto)}.hm-shell .at-cams-filter button{padding-inline:4px}} /* 320 px: the columns follow their words — «Все» and «Люди» give «Движение» the room it needs, no tab cut */
 @container (max-width:330px){.hm-shell .at-cams-thumb small{display:none}.hm-shell .at-cams-name i{font-size:0;gap:0;padding:4px 6px}}
 
 /* 09.11.2026 after the first QA: live thumbnails, 44 px targets, the line wraps instead of losing its end, AA contrast on the event pills */
@@ -950,7 +951,7 @@
 .hm-shell.is-narrow .hm-toast{left:12px;right:12px;transform:none;max-width:none;width:auto}
 /* a phone on its side: the rail is one column of icons with their words, ~88 px instead of two columns of 140 px */
 .hm-shell.is-wide.is-short:not(.ph-421) .hm-sidebar nav{grid-template-columns:64px}
-.hm-shell.is-wide.is-short:not(.ph-421) .hm-sidebar nav button{min-height:40px}
+.hm-shell.is-wide.is-short:not(.ph-421) .hm-sidebar nav button{min-height:44px;padding-block:2px} /* a finger's 44 px even on 375 px of height: seven × 44 + gaps fit under the logo */
 /* «Все ›» beside a section's title: a finger's 44 px */
 .hm-shell .hm-text-btn{min-height:44px}
 /* the sheet stands out from the page in the dark theme too */
@@ -1303,3 +1304,11 @@
 .hm-shell .at-street-val{font-size:1.125rem;font-weight:650;font-variant-numeric:tabular-nums}
 .hm-shell .at-street-note{margin:0 4px;font-size:.75rem;color:var(--ah-muted,var(--hm-muted))}
 .is-narrow .at-street-now b{font-size:3.5rem}
+/* a television: the control the remote lands on stops 16 px inside the screen, its focus ring whole (zoom rounding left a tile 2 px under the edge) */
+.hm-shell.is-tv .hm-main{scroll-padding-block:16px}
+/* «Комнаты»: «Добавить карточку» and «Расставить» beside the page's title (03.12.2026) — the fitted rooms start right under it; on a phone they are
+   two round icons of a finger's 44 px, their words kept for a screen reader and in the tooltip */
+.hm-shell .hm-head>.at-head-row{display:flex;align-self:center;flex:0 0 auto}
+.hm-shell .hm-head>.at-head-row>.at-add-card-row{padding:0;flex-wrap:nowrap;gap:8px}
+.hm-shell:is(.is-narrow,.is-short) .hm-head>.at-head-row .hm-pill{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;border-radius:50%;gap:0}
+.hm-shell:is(.is-narrow,.is-short) .hm-head>.at-head-row .at-pill-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

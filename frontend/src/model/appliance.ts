@@ -46,7 +46,7 @@ export function applianceDevices(all: HomeDevice[], verdicts: ReadonlyMap<string
   const refs = new Map<string, EntityRef>(); for (const d of all) for (const r of [d.primary, ...d.metrics, ...d.diagnostics]) if (!refs.has(r.id)) refs.set(r.id, r);
   for (const lead of all) {
     const v = verdicts.get(lead.key); if (!v?.shown || !v.label || !lead.haDeviceId) continue;
-    const cards = all.filter(d => d.haDeviceId === lead.haDeviceId && (d.kind === 'switch' || d.kind === 'socket'));
+    const cards = all.filter(d => d.haDeviceId === lead.haDeviceId && (d.kind === 'switch' || d.kind === 'socket' || (d.kind === 'light' && verdicts.get(d.key)?.why === 'appliance with a light of its own')));
     // its power as the room page links it: its own meter, or the plug or meter named after it (model/room.ts, `poweredBy`)
     const room = rooms.get(lead.roomId) ?? rooms.set(lead.roomId, readRoom(reg, lead.roomId, roomName(lead.roomId), null, null)).get(lead.roomId)!;
     const thing = [...room.things, ...room.air].find(t => t.key === lead.haDeviceId), pid = thing?.powerIds[0];

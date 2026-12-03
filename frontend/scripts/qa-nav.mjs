@@ -20,8 +20,8 @@ const stop = async code => { console.log(`${passed} passed, ${fails.length} fail
 process.on('uncaughtException', e => { fails.push('script stopped: ' + e.message.slice(0, 300)); void stop(1); }); process.on('unhandledRejection', e => { fails.push('script stopped: ' + String(e?.message ?? e).slice(0, 300)); void stop(1); });
 const noise = t => /Failed to load resource: the server responded with a status of 404/.test(t);
 const TV = () => { const mm = window.matchMedia.bind(window); window.matchMedia = q => /any-hover:\s*none|any-pointer:\s*none/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q); };
-async function open({ card = 'security', scenario = 'disarmed', hash = '#home', w = 1070, h = 764, lang = 'ru', theme = 'light', touch, tv = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch ?? w < 1100, timezoneId: 'Europe/Chisinau' }); if (tv) await ctx.addInitScript(TV);
+async function open({ card = 'security', scenario = 'disarmed', hash = '#home', w = 1070, h = 764, lang = 'ru', theme = 'light', touch, tv = false, init = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch ?? w < 1100, timezoneId: 'Europe/Chisinau' }); if (tv) await ctx.addInitScript(TV); if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !noise(m.text())) errors.push(m.text()); });
   await page.goto(`${origin}/?card=${card}&scenario=${scenario}&theme=${theme}&lang=${lang}${hash}`); await page.waitForFunction(() => window.ready === true, null, { timeout: 20000 }); await page.waitForTimeout(500);
@@ -177,8 +177,9 @@ for (const [w, h] of [[568, 320], [320, 568]]) for (const lang of ['ru', 'ro', '
 }
 // ---- «Безопасность»: grouped, motion, the way to the cameras -----------------------------------------------------------------------------------
 for (const scenario of ['disarmed', 'armedOpen', 'triggered']) {
-  const { page, ctx, errors } = await open({ card: 'security', scenario, hash: '#security' });
-  const g = await page.evaluate(() => ({ groups: [...document.querySelectorAll('.at-osec-group-h')].map(h => h.textContent), cams: document.querySelector('.at-sec-cams')?.textContent ?? null, keys: [...document.querySelectorAll('.at-osec-key')].length }));
+  // the page's four tabs (1.48.0): the device groups stand on «Датчики», the cameras' way on «Обзор» — every tab's part at once, as qa-security sees them
+  const { page, ctx, errors } = await open({ card: 'security', scenario, hash: '#security', init: () => { window.__secAllTabs = true; } });
+  const g = await page.evaluate(() => ({ groups: [...document.querySelectorAll('.at-osec-group-h')].map(h => (h.querySelector(':scope > span') ?? h).textContent) /* the group's name; its summary («Всё закрыто · 10») stands beside it in <small> */, cams: document.querySelector('.at-sec-cams')?.textContent ?? null, keys: [...document.querySelectorAll('.at-osec-key')].length }));
   check(`security/${scenario}: the alarm's keys, the devices in groups, the way to the cameras`, g.keys === 2 && g.groups.includes('Двери и окна') && g.groups.includes('Вода') && g.groups.includes('Газ и дым') && /Камеры/.test(g.cams ?? ''), g);
   if (scenario === 'triggered') check('security/triggered: the group with the alarm comes first', g.groups[0] === 'Двери и окна', g.groups);
   await page.click('.at-sec-cams'); await page.waitForTimeout(400);
@@ -195,7 +196,7 @@ for (const theme of ['light', 'dark']) for (const scenario of ['eight', 'live', 
     const boxes = tiles.map(t => t.getBoundingClientRect()), fonts = [...g.querySelectorAll('.hm-room strong, .hm-room b, .hm-room small')].filter(e => e.offsetWidth > 0).map(e => parseFloat(getComputedStyle(e).fontSize));
     const out = tiles.filter(t => { const a = t.getBoundingClientRect(); return [...t.querySelectorAll('.hm-room-top strong, .hm-room-bottom b, .hm-room-bottom small, .hm-lit')].some(e => { const q = e.getBoundingClientRect(); return q.width > 0 && (q.bottom > a.bottom - 1 || q.right > a.right - 1 || q.top < a.top + 1 || q.left < a.left + 1); }); }).length;
     let top = 0; for (let n = g; n && n !== m; n = n.offsetParent) top += n.offsetTop; const fill = g.offsetHeight / (m.clientHeight - parseFloat(getComputedStyle(m).paddingBottom) - top);
-    return { fill: Math.round(fill * 100) / 100, n: tiles.length, scroll: m.scrollHeight - m.clientHeight, minH: Math.min(...boxes.map(b => b.height)) / z, minW: Math.min(...boxes.map(b => b.width)) / z, minFont: Math.min(...fonts), out, said: document.querySelector('.hm-head p')?.textContent ?? '', cols: g.dataset.cols, rows: g.dataset.rows }; });
+    return { fill: Math.round(fill * 100) / 100, n: tiles.length, scroll: m.scrollHeight - m.clientHeight, minH: Math.min(...boxes.map(b => b.height)) / z, minW: Math.min(...boxes.map(b => b.width)) / z, minFont: Math.min(...fonts), out, said: document.querySelector('.hm-head p')?.textContent ?? '', cols: g.dataset.cols, rows: g.dataset.rows, fitScroll: g.classList.contains('is-scroll') }; });
   // the drawn tile (1.27.0): no word — the name, the temperature, the readings, the lamps' badge — meets any drawn shape (each SVG element's own
   // box, not the picture's); the scene keeps its colours (its own opacity ≥ 0.85, no veil over it) and stays a picture, not a speck
   const art = await page.evaluate(() => { const z = parseFloat(getComputedStyle(document.querySelector('.hm-shell')).zoom || '1') || 1, meets = [], specks = [], faded = []; let shapes = 0, least = 1e9;
@@ -213,7 +214,9 @@ for (const theme of ['light', 'dark']) for (const scenario of ['eight', 'live', 
   check(`${tag}: no word lies on the drawing (${art.shapes} drawn shapes measured)`, art.shapes > 50 && art.meets.length === 0, art.meets.slice(0, 6));
   check(`${tag}: every scene keeps its colours and stays a picture (≥ 20×14 px and ≥ 14 % of its tile; smallest ${art.least} px tall)`, art.specks.length === 0 && art.faded.length === 0, { specks: art.specks.slice(0, 6), faded: art.faded.slice(0, 3) });
   // the only layout that may scroll: 12 rooms on a phone of 568×320 on its side (two rows of 88 px need six columns of 88 px: 578 > 548)
-  const mayScroll = scenario === 'twelve' && sz === '568x320';
+  // rooms-fit.ts: the page scrolls only when the rooms do not fit at the tiles' minimums (88 px) — then the grid says so (is-scroll) and its tiles stand
+  // at that minimum. Fourteen rooms on 320×568 and twelve on 568×320 cannot fit (the free box is 410 / 236 px tall); any other scroll is a fault.
+  const mayScroll = r.fitScroll && r.minH <= 88.5;
   check(`${tag}: every room on one screen (${r.n} rooms, ${r.cols}×${r.rows})`, mayScroll || r.scroll <= 0, r);
   check(`${tag}: the tiles use the height they have (${Math.round(r.fill * 100)} %)`, mayScroll || r.fill >= 0.85, r);
   check(`${tag}: tiles ≥ 88 px tall, words ≥ 13 px, nothing out of its tile`, r.minH >= 87.5 && r.minFont >= 13 && r.out === 0, r);

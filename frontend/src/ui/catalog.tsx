@@ -249,5 +249,5 @@ export function LostNote({ lost, profile, t, onFix }: { lost: string[]; profile:
   return <div className="hm-card at-cards-lostnote" role="status" data-lost={lost.join(' ')}><Icon name="warning" size={18} /><span>{ck(t, 'lostNote', { list: names.join(', ') })}</span>{onFix && <button type="button" className="hm-pill" data-action="fix-card" onClick={onFix}>{ck(t, 'fix')}</button>}</div>;
 }
 export function AddCardButton({ t, onClick }: { t: T; onClick: () => void }) {
-  return <button type="button" className="hm-pill at-add-card" data-action="open-catalog" onClick={onClick}><span aria-hidden="true">＋</span>{ck(t, 'add')}</button>;
+  return <button type="button" className="hm-pill at-add-card" data-action="open-catalog" title={ck(t, 'add')} onClick={onClick}><span aria-hidden="true">＋</span><span className="at-pill-word">{ck(t, 'add')}</span></button>;
 }

@@ -112,6 +112,10 @@ const measure = opts => {
   // 7. touch: the shared controls are at least 44 px where the finger is the pointer (the hit area is probed, so invisible extensions count)
   if (opts.touch) { const hit = (e, x, y) => { const at = document.elementFromPoint(x, y); return !!at && (at === e || e.contains(at)); };
     for (const e of scope.querySelectorAll('.hm-back, .hm-text-btn, .ah-segments button, .hm-range-tabs button, .hm-pill, .rm-tile-act, .rm-q, .hm-tabbar button, .hm-sidebar nav button, .hm-icon-btn, .at-search input, .at-heat-pm, .hm-chips > button')) { if (!vis(e) || e.disabled || !inView(e) || (!sheet && e.closest('.hm-sheet'))) continue; const r = e.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; if (!hit(e, cx, cy)) continue; /* covered: not reachable here anyway */
+      // a target only partly on screen is measured where the finger can reach it at once: a tab cut by its own scrolling row (the row's cue is checked
+      // under «tabs») and a control half under the tab bar (the page scrolls it up) are not small — they are elsewhere at this scroll
+      const row = e.closest('.ah-segments, .hm-range-tabs'), rr = row?.getBoundingClientRect(); if (rr && (r.left < rr.left - 1 || r.right > rr.right + 1)) continue;
+      const bar = document.querySelector('.hm-tabbar'), barTop = bar && vis(bar) && !bar.contains(e) ? bar.getBoundingClientRect().top : Infinity; if (r.bottom > barTop + 1) continue;
       let h = 0; for (let d = 0; d <= 30; d++) { if (hit(e, cx, cy - d)) h++; else break; } for (let d = 1; d <= 30; d++) { if (hit(e, cx, cy + d)) h++; else break; }
       if (h < 43 && cy - 22 > scope.getBoundingClientRect().top && cy + 22 < Math.min(H, scope.getBoundingClientRect().bottom)) issues.push(`target: ${label(e).slice(0, 44)} is ${h} px tall for a finger`); } }
   // 8. the focus ring is not cut off: it is inside the element, or nothing clips it

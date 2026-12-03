@@ -576,6 +576,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
       <header className="hm-head">
         {view.section === 'rooms' && view.room ? <button type="button" className="hm-back" onClick={() => leave({ section: 'rooms' })}><Icon name="back" size={20} />{t('section.rooms')}</button> : null}
         <div className="hm-head-title" key={pageKey}><h1 tabIndex={-1}>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+        {view.section === 'rooms' && !view.room && <RoomsHeadRow has={rooms.length + pageCards('rooms').length > 0} admin={host.admin} go={go} t={t} />}
         {accessBar && <div className="at-access-bar">{accessBar}</div>}
         {!wide && <span className="hm-head-time">{time}</span>}
         {!host.online && <span className="hm-badge tone-danger">{t('ui.offline')}</span>}
@@ -924,10 +925,17 @@ function RoomsGrid({ count, size, children }: { count: number; size: string; chi
   const low = !!fit && fit.tileH < 124, slim = !!fit && fit.tileW < 150, tiny = !!fit && fit.tileW < 120;
   return <div ref={ref} className={`hm-room-grid is-page ${fit ? 'is-fit' : ''} ${low ? 'is-low' : ''} ${slim ? 'is-slim' : ''} ${tiny ? 'is-tiny' : ''} ${fit?.scroll ? 'is-scroll' : ''}`} data-cols={fit?.cols} data-rows={fit?.rows} style={fit ? `--rg-cols:${fit.cols};--rg-w:${fit.tileW}px;--rg-h:${fit.tileH}px` : undefined}>{children}</div>;
 }
+/** «Комнаты»'s «Добавить карточку» and «Расставить» in the page's header, beside its title (audit 03.12.2026, qa-nav): above the grid they took a row
+ * (two on a phone) and the owner's rooms no longer fitted on one screen for an administrator. On a phone they are icons with their words for
+ * a screen reader and a tooltip. */
+function RoomsHeadRow({ has, admin, go, t }: { has: boolean; admin?: boolean; go: Nav; t: ReturnType<typeof translator> }) {
+  const lay = useLayout(), row = pageRow('rooms', has, admin, lay, go, t);
+  return row ? <div className="at-head-row">{row}</div> : null;
+}
 /** «Комнаты»: the rooms fitted to one screen as before; «Расставить» puts them (and the cards put on this page) in the device's own order and sizes.
  *  The two buttons stand above the rooms, so the fitted grid still ends at the bottom of the screen. */
 function RoomsPage({ rooms, cards, size, admin, go, t }: { rooms: LayItem[]; cards: LayItem[]; size: string; admin?: boolean; go: Nav; t: ReturnType<typeof translator> }) {
-  const lay = useLayout(), row = pageRow('rooms', rooms.length + cards.length > 0, admin, lay, go, t);
+  const lay = useLayout(), row = null; // the page's own buttons stand in its header (RoomsHeadRow): the fitted grid starts right under the title
   return <LayoutGrid scope={pageScope('rooms')} className="ah-grid ah-face at-page-arranged at-rooms-arranged" items={[...rooms, ...cards]} tail={row}
     fallback={mark => <>{row}<RoomsGrid count={rooms.length} size={`${size}:${row ? 1 : 0}`}>{rooms.map(mark)}</RoomsGrid>{cards.length > 0 && <div className="ah-grid ah-face at-page-cards">{cards.map(mark)}</div>}</>} />;
 }

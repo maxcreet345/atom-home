@@ -207,7 +207,7 @@ function DeviceName({ t, profiles, current, admin, onClose, onPick, onForget }: 
 /** «Расставить»: for everyone who uses the screen (the owner: «любой житель»). Hidden while the integration does not keep arrangements yet. */
 export function ArrangeButton({ scope }: { scope: string }) {
   const c = useLayout(); if (!c?.available || c.draft) return null;
-  return <button type="button" className="hm-pill at-arrange" data-action="arrange" title={lk(c.t, 'arrangeHint')} onClick={() => c.begin(scope)}><Icon name="grid" size={16} />{lk(c.t, 'arrange')}</button>;
+  return <button type="button" className="hm-pill at-arrange" data-action="arrange" title={lk(c.t, 'arrangeHint')} onClick={() => c.begin(scope)}><Icon name="grid" size={16} /><span className="at-pill-word">{lk(c.t, 'arrange')}</span></button>;
 }
 
 const FLIP_MS = 200;

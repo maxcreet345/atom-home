@@ -234,7 +234,9 @@ for (const shadow of [false, true]) { const { page, ctx, errors } = await open({
   // CODEX-011 (was: the arming alone): an emptied field is «no date» — written to the house as its «no date», then the arming
   check('an emptied field is «no date»: the house\'s «no date», then «Отпуск»', l.length === 2 && l[0].c === 'input_datetime.set_datetime' && l[0].data?.datetime === '2099-12-31 00:00:00' && l[1].c === 'alarm_control_panel.alarm_arm_vacation', l); check('errors l147', !errors.length, errors); await ctx.close(); }
 // l47: the helper's date is a calendar date of the house — «до 23 ноября» from a browser west of UTC too
-for (const tz of ['America/New_York', 'Pacific/Auckland']) { const { page, ctx } = await open({ scenario: 'vacation', tz }); const chip = await page.locator('.at-osec-group.is-btn >> nth=1').innerText();
+// the scenario's return date is 23.11.2026: the clock stands on 20.11 (a date already passed is rightly not shown — returnDay), so the check does not expire
+const before23 = `(() => { const R = Date, off = Date.UTC(2026, 10, 20, 12) - R.now(); class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } } window.Date = D; })()`;
+for (const tz of ['America/New_York', 'Pacific/Auckland']) { const { page, ctx } = await open({ scenario: 'vacation', tz, init: before23 }); const chip = await page.locator('.at-osec-group.is-btn >> nth=1').innerText();
   check(`«Отпуск до 23 ноября» in ${tz}`, /до 23 ноября/.test(chip), chip); await ctx.close(); }
 // l54: the delay's seconds do not depend on the device's clock — a tablet five minutes behind (or ahead) does not show 5:18 (or 0:00)
 for (const off of [-300000, 300000]) { const { page, ctx } = await open({ scenario: 'pending', init: `(() => { const R = Date, off = ${off}; class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } } window.Date = D; })()` });

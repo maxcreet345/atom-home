@@ -90,3 +90,15 @@ test('a house with no settings yet: the rule needs nothing but the devices', () 
   const cfg = defaultConfig('Casa');
   assert.ok(cfg.devices && listedDevices([]).length === 0);
 });
+
+test('an appliance whose own light is its only operated entity (a dryer\'s drum light) is the appliance, not a lamp (qa-nav, 03.12.2026)', () => {
+  const names: Record<string, string> = { dry: 'Ванная · Сушильная машина (Samsung DV8400D)', hood: 'Кухня · Вытяжка', lamp: 'Гостиная · Люстра' };
+  const cx = { deviceName: (id: string) => names[id] ?? null };
+  const drum = dev('light', 'Ванная · Сушильная машина (Samsung DV8400D) Подсветка барабана', { haDeviceId: 'dry' });
+  const hoodLight = dev('light', 'Вытяжка Подсветка', { haDeviceId: 'hood' }), hoodFan = dev('fan', 'Вытяжка', { haDeviceId: 'hood' });
+  const lamp = dev('light', 'Люстра', { haDeviceId: 'lamp' });
+  const v = new Map(deviceVerdicts([drum, hoodLight, hoodFan, lamp], cx).map(x => [x.device, x.verdict]));
+  assert.deepEqual({ ...v.get(drum) }, { shown: true, group: 'appliances', why: 'appliance with a light of its own', label: 'Ванная · Сушильная машина', toggle: false });
+  assert.equal(v.get(hoodLight)!.group, 'lights', 'a hood with a fan of its own: its light stays a light');
+  assert.equal(v.get(lamp)!.group, 'lights', 'a lamp stays a lamp');
+});

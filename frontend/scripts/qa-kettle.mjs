@@ -71,7 +71,7 @@ await sends('boil', ['.at-kt-mode-hit >> nth=1', '.at-kt-go'], 'boil with keep-w
 await sends('boil', ['.at-kt-mode-hit >> nth=0', '.at-kt-chips button >> nth=0', '.at-kt-go'], 'heat to 45 with keep-warm at 60: only the target and the switch', ['number.set_value target_temperature=45', 'switch.turn_on power']);
 // a mode with its own keep-warm writes exactly what its row promises, and says that the kettle's setting changes
 await sends('idle', ['.at-kt-mode-hit >> nth=2', '.at-kt-go'], 'warm water: target 45, keep 45 (not 44), 24 h, keep-warm on, power on', ['number.set_value target_temperature=45', 'number.set_value keep_warm_temperature=45', 'number.set_value keep_warm_time=1440', 'switch.turn_on auto_keep_warm', 'switch.turn_on power']);
-{ const { page, ctx } = await open({ scenario: 'idle' }); await page.locator('.at-kt-mode-hit').nth(2).click(); await page.waitForTimeout(200); const note = await page.locator('.at-kt-note').innerText(); check('warm water: the row says the keep-warm setting will change', /45 °C[\s\S]*45 °C[\s\S]*Настройка поддержания/.test(note), note); await ctx.close(); }
+{ const { page, ctx } = await open({ scenario: 'idle' }); await page.locator('.at-kt-mode-hit').nth(2).click(); await page.waitForTimeout(200); const note = await page.locator('.at-kt-note').innerText(); check('warm water: the row says the keep-warm setting will change', /45°[\s\S]*45°[\s\S]*Настройка поддержания/.test(note), note); await ctx.close(); }
 await sends('heating', ['.at-kt-stop'], 'stop presses the kettle\'s stop', ['button.press stop']);
 await sends('idle', ['.at-kt-gear', '.at-kt-set .at-kt-sw >> nth=0'], 'settings switch', ['switch.turn_on auto_keep_warm']);
 // one tap, one command: three taps in one frame start the mode once, and the sheet is free again afterwards
@@ -92,7 +92,7 @@ await sends('idle', ['.at-kt-gear', '.at-kt-set .at-kt-sw >> nth=0'], 'settings 
 // round 2, l43: with no connection to the house the socket's last figures are not «Сейчас 1 812 Вт»
 { const { page, ctx } = await open({ scenario: 'heating' }); const on = await page.evaluate(() => document.querySelector('.at-kt-energy')?.textContent ?? ''); await page.evaluate(() => window.atomPreview.setOnline(false)); await page.waitForTimeout(200);
   const off = await page.evaluate(() => ({ energy: document.querySelector('.at-kt-energy')?.textContent ?? '', status: document.querySelector('.at-kt-status')?.textContent ?? '', hero: document.querySelector('.at-kt-hero')?.innerText ?? '' }));
-  check('l43 kettle: online the hero says the power; offline it says «Нет связи с чайником» and no watts or kWh under it', /1[\s\u00a0]?812/.test(on) && off.status === 'Нет связи с чайником' && off.energy === '' && !/Вт|кВт/.test(off.hero), { on, off }); await ctx.close(); }
+  check('l43 kettle: online the hero says the power; offline it says «Нет связи с домом» (the house is gone, not the kettle — AP-08, audit 02.12.2026) and no watts or kWh under it', /1[\s\u00a0]?812/.test(on) && off.status === 'Нет связи с домом' && off.energy === '' && !/Вт|кВт/.test(off.hero), { on, off }); await ctx.close(); }
 // round 2, l44: a switch whose own entity says nothing is not «выкл»; the knob's choice is not «свободно» when the knob is unknown
 { const { page, ctx } = await open({ scenario: 'idle' }); await page.locator('.at-kt-gear').click(); await page.waitForTimeout(200);
   const before = await page.evaluate(() => !!document.querySelector('[data-kettle-switch="dnd"] [role=switch]'));
@@ -120,23 +120,23 @@ for (const scenario of ['offline', 'offlineBare']) {
   check(`${scenario}: keep-warm temperature is «—», its buttons are disabled, no duration and no knob mode is marked`, st.value === '—' && st.steps.every(Boolean) && st.chips === 0, st);
   await page.evaluate(() => document.querySelectorAll('.at-kt-set button:not(.at-kt-back)').forEach(b => b.click())); await page.waitForTimeout(900);
   const l = await calls(page); check(`${scenario}: nothing is sent`, l.length === 0, l); check(`${scenario}: errors`, !errors.length, errors);
-  const all = await page.locator('.at-kt-sheet').innerText(); check(`${scenario}: no invented numbers in the settings`, !/\b0\s*°C|NaN|undefined|null/.test(all), all.slice(0, 200)); await ctx.close();
+  const all = await page.locator('.at-kt-sheet').innerText(); check(`${scenario}: no invented numbers in the settings`, !/\b0\s*°(C)?(?!\d)|NaN|undefined|null/.test(all), all.slice(0, 200)); await ctx.close();
 }
 // the kettle is there but has reported nothing yet: an empty value is «—», never 0
 { const { page, ctx, errors } = await open({ scenario: 'bare' }); await page.evaluate(() => window.atomPreview.host.setAccept(true)); const text = await page.locator('.at-kt-sheet').innerText();
-  check('bare: the water temperature is «—», not 0', (await page.locator('.at-kt-temp').innerText()).trim() === '—'); check('bare: «heat to» falls back to 70, not 0', /до 70 °C/.test(text) && !/до 0 °C/.test(text), text.slice(0, 300));
+  check('bare: the water temperature is «—», not 0', (await page.locator('.at-kt-temp').innerText()).trim() === '—'); check('bare: «heat to» falls back to 70, not 0', /до 70°/.test(text) && !/до 0°/.test(text), text.slice(0, 300));
   await page.locator('.at-kt-mode-hit').nth(1).click(); await page.waitForTimeout(200); await page.locator('.at-kt-go').click(); await page.waitForTimeout(300);
   const l = await calls(page); check('bare: boiling asks for 99, never 0', l[0] === 'number.set_value target_temperature=99', l); check('bare: errors', !errors.length, errors); await ctx.close();
   const tile = await open({ scenario: 'bare', hash: '#rooms?room=kukhnia' }); const tt = await tile.page.locator('[data-module-card="kettle"]').innerText(); check('bare: the tile shows no «0°»', !/\b0°/.test(tt), tt); await tile.ctx.close(); }
 // «heat to» is the kettle's own value until the person picks another
 { const { page, ctx } = await open({ scenario: 'idle' }); await page.evaluate(() => window.atomPreview.host.setAccept(true)); await page.locator('.at-kt-mode-hit').first().click(); await page.waitForTimeout(200);
-  check('heat to: the kettle\'s own 70', (await page.locator('.at-kt-mode-body .at-kt-stepper b').innerText()).replace(/\s/g, '') === '70°C');
+  check('heat to: the kettle\'s own 70', (await page.locator('.at-kt-mode-body .at-kt-stepper b').innerText()).replace(/\s/g, '') === '70°');
   await page.locator('.at-kt-mode-body .at-kt-stepper button').last().click(); await page.waitForTimeout(150); check('heat to: the stepper sends nothing by itself', (await calls(page)).length === 0);
   await page.locator('.at-kt-go').click(); await page.waitForTimeout(300); const l = await calls(page); check('heat to: the chosen 75 goes out', l[0] === 'number.set_value target_temperature=75', l); await ctx.close(); }
 // the keep-warm temperature: a burst of taps is one intent and one command with the final value
 { const { page, ctx } = await open({ scenario: 'idle' }); await page.evaluate(() => window.atomPreview.host.setAccept(true)); await page.locator('.at-kt-gear').click(); await page.waitForTimeout(250);
   const plus = page.locator('.at-kt-set .at-kt-stepper button').last(); for (let i = 0; i < 4; i++) await plus.click();
-  check('keep-warm stepper: the number follows the taps', (await page.locator('.at-kt-set .at-kt-stepper b').innerText()).replace(/\s/g, '') === '60°C', await page.locator('.at-kt-set .at-kt-stepper b').innerText());
+  check('keep-warm stepper: the number follows the taps', (await page.locator('.at-kt-set .at-kt-stepper b').innerText()).replace(/\s/g, '') === '60°', await page.locator('.at-kt-set .at-kt-stepper b').innerText());
   check('keep-warm stepper: nothing goes out while the taps continue', (await calls(page)).length === 0, await calls(page)); await page.waitForTimeout(1100);
   const l = await calls(page); check('keep-warm stepper: four taps, one command with the final value', JSON.stringify(l) === JSON.stringify(['number.set_value keep_warm_temperature=60']), l); await ctx.close(); }
 { const { page, ctx } = await open({ scenario: 'idle' }); await page.evaluate(() => window.atomPreview.host.setAccept(true)); await page.locator('.at-kt-gear').click(); await page.waitForTimeout(250);
@@ -144,7 +144,7 @@ for (const scenario of ['offline', 'offlineBare']) {
   const l = await calls(page); check('keep-warm stepper: a sheet closed at once still sends the choice, once', JSON.stringify(l) === JSON.stringify(['number.set_value keep_warm_temperature=45']), l); await ctx.close(); }
 // cooling: said on the sheet and on the tile, even with the kettle's switch on; «Остановить» is there and works
 { const { page, ctx, errors } = await open({ scenario: 'cooling' }); await page.evaluate(() => window.atomPreview.host.setAccept(true)); const status = await page.locator('.at-kt-status').innerText();
-  check('cooling: the sheet says cooling, not boiling', /Остывает до 60 °C/.test(status), status); check('cooling: no heating progress bar', await page.locator('.at-kt-bar').count() === 0);
+  check('cooling: the sheet says cooling, not boiling', /Остывает до 60°/.test(status), status); check('cooling: no heating progress bar', await page.locator('.at-kt-bar').count() === 0);
   await page.locator('.at-kt-stop').click(); await page.waitForTimeout(300); const l = await calls(page); check('cooling: «Остановить» presses the kettle\'s stop', JSON.stringify(l) === JSON.stringify(['button.press stop']), l); check('cooling: errors', !errors.length, errors); await ctx.close();
   const tile = await open({ scenario: 'cooling', hash: '#rooms?room=kukhnia' }); const tt = await tile.page.locator('[data-module-card="kettle"]').innerText(); check('cooling: the tile says cooling with the temperature', /Остывает · 88°/.test(tt) && !/Ожидание|Кипятит/.test(tt), tt); await tile.ctx.close(); }
 { const tile = await open({ scenario: 'offline', hash: '#rooms?room=kukhnia' }); const tt = await tile.page.locator('[data-module-card="kettle"]').innerText(); check('offline: the tile says no link and no temperature', /Нет связи/.test(tt) && !/\d°/.test(tt), tt); await tile.ctx.close(); }

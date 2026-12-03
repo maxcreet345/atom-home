@@ -77,6 +77,16 @@ export function deviceVerdicts<T extends Dev>(all: readonly T[], cx: ListContext
     const size = (d: T) => (d.metrics?.length ?? 0) + (d.parameters?.length ?? 0) + (d.diagnostics?.length ?? 0), lead = list.reduce((a, b) => size(b) > size(a) ? b : a, list[0]);
     for (const d of list) judged.set(d, d === lead ? { shown: true, group: 'appliances', why: 'appliance on a plug or relay', label: relayIsAppliance({ name: own, model }) ? plain(own) : undefined, toggle: !relayIsAppliance({ name: own, model }) && list.length === 1 } : { shown: false, group: null, why: 'a setting of the appliance' });
   }
+  // an appliance whose only operated entity is a light of its own (a dryer's «Подсветка барабана»: discover makes that light the device's card and
+  // gives it the switches and readings) is the appliance, not a lamp named «Сушильная машина Подсветка барабана»: one entry under its own name,
+  // a tap opens it, the light stands among its settings (model/appliance.ts). Not when the device has another operated card (a hood's fan).
+  for (const d of all) {
+    if (!d.enabled || d.kind !== 'light' || !d.haDeviceId || judged.has(d)) continue;
+    const own = cx.deviceName?.(d.haDeviceId) ?? null;
+    if (!own || RELAY_WORDS.test(words(own)) || !APPLIANCE_WORDS.test(words(own))) continue;
+    if (all.some(o => o !== d && o.enabled && o.haDeviceId === d.haDeviceId && OPERATED_KINDS.includes(o.kind))) continue;
+    judged.set(d, { shown: true, group: 'appliances', why: 'appliance with a light of its own', label: plain(own), toggle: false });
+  }
   return all.map(d => ({ device: d, verdict: judged.get(d) ?? deviceVerdict(d, cx) }));
 }
 /** The devices «Устройства» lists. */
