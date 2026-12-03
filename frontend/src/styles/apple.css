@@ -451,6 +451,8 @@
 .hm-shell.is-offline .ah-tile:not(.ah-clock),.hm-shell.is-offline .hm-row,.hm-shell.is-offline .at-light-row{filter:saturate(.35);opacity:.72}.hm-shell.is-offline .hm-switch{opacity:.5}
 /* IA-1 / F12: Systems search and the «Внимание» filter */
 .hm-shell .at-sys-bar{gap:10px}.hm-shell .at-search-wrap{flex:1;min-width:0;display:block}.hm-shell .at-search-wrap input{width:100%}
+/* a finger's 44 px around the 38 px search field: the label (which focuses the field) reaches 3 px beyond it, the field is drawn as before */
+@media (any-pointer:coarse){.hm-shell .at-search-wrap{padding-block:3px;margin-block:-3px}}
 .hm-shell .at-sys-attn{flex:none;white-space:nowrap}.hm-shell .at-sys-attn.is-warn:not(.is-active){color:#8a4006}.hm-shell .at-sys-attn.is-active{background:var(--ah-accent-ink);color:#fff}
 /* AUTO-1: the confirming button carries the risk */
 .hm-shell .hm-confirm .is-primary.risk-security{background:#ff3b30;color:#fff}.hm-shell .hm-confirm .is-primary.risk-water{background:#32ade6;color:#fff}
