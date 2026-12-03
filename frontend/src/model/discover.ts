@@ -29,6 +29,13 @@ const makeRef = (e: EntityRow, s: StateRow | undefined, kind: Kind | null, nameO
 /** The same reference `discover` makes, for a card built from an installer's bindings (model/card-catalog.ts). */
 export const entityRefOf = makeRef;
 const deviceName = (d: DeviceRow) => d.name?.trim() || d.model || d.id;
+/** An entity named after its device plus a word the device's name already has («Кран горячей воды» + «Кран» → «Кран горячей воды Кран»)
+ *  is the device itself: the repeated word is dropped. Any other name stays as HA gives it. */
+export const withoutRepeat = (full: string, device: string | null | undefined): string => {
+  const dn = device?.trim(); if (!dn || !full.startsWith(dn + ' ')) return full;
+  const rest = full.slice(dn.length).trim().toLowerCase(), words = new Set(dn.toLowerCase().split(/[\s·()«»"—-]+/).filter(Boolean));
+  return rest && rest.split(/\s+/).every(w => words.has(w)) ? dn : full;
+};
 
 /** Build the household model from the HA registries, the live states and the house configuration. `claimed` entities belong to a module's card. Pure; safe to call on every state change. */
 export function discover(reg: Registry, config: HouseConfig, claimed: ReadonlySet<string> = new Set(), trace?: Trace): Home {
@@ -81,7 +88,7 @@ export function discover(reg: Registry, config: HouseConfig, claimed: ReadonlySe
       const mainLight = controls.find(x => x.kind === 'light');
       controls.forEach((c, i) => {
         const primary = ref(c.e, c.s, c.kind, entityName(c.e.entity_id));
-        cards.push({ key: `e:${c.e.entity_id}`, kind: c.kind!, name: primary.name, roomId: roomOf(c.e, d), icon: null, photo: null, art: null, favorite: false, order: 0, enabled: true, available: primary.available,
+        cards.push({ key: `e:${c.e.entity_id}`, kind: c.kind!, name: entityName(c.e.entity_id) ?? withoutRepeat(primary.name, d.name), roomId: roomOf(c.e, d), icon: null, photo: null, art: null, favorite: false, order: 0, enabled: true, available: primary.available,
           primary, controls: c === mainLight ? [primary, ...ambientRefs] : [primary], metrics: i === 0 ? sensorRefs : [], parameters: i === 0 ? parameters : [], diagnostics: i === 0 ? diagnostics : [],
           manufacturer: d.manufacturer ?? null, model: d.model ?? null, haDeviceId: deviceId, section: sectionOfKind(c.kind!) });
         trace?.own.set(`e:${c.e.entity_id}`, [c.e.entity_id]);

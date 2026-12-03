@@ -81,7 +81,13 @@ function History({ entity, host, t, lang }: { entity: EntityRef; host?: Host; t:
 /** Readings grid. Names like «Детская — расчётная температура» ×5 share a suffix: it becomes the grid caption, the cells keep only what differs. */
 /** UX-05 of the audit of 17.11.2026: the setting names Zigbee2MQTT and Tuya give in English («Power-on behavior», «Child lock», «Toggle») in the
  *  panel's language; a name the dictionary does not know stays as the owner or the integration wrote it. */
-const human = (name: string, t: T) => { const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); if (!slug) return name; const k = `hn.${slug}` as Key, v = t(k); return v === k ? name : v; };
+const human = (name: string, t: T) => {
+  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); if (!slug) return name;
+  const look = (x: string) => { const k = `hn.${x}` as Key, v = t(k); return v === k ? null : v; };
+  // a relay's channel («External trigger mode l2») is the same setting of one of its lines: the setting's name and the line
+  const line = /^(.+)_(l\d)$/.exec(slug), base = line ? look(line[1]) : null;
+  return look(slug) ?? (base ? `${base} · ${line![2].toUpperCase()}` : name);
+};
 /** A value that is a data structure or a schedule string («{'native_boot': 0, …}», «monday 00:00/16 07:00/19 …») is not a reading for a person. */
 const rawValue = (e: EntityRef) => { const v = String(e.state ?? '').trim(); return /^[[{(]/.test(v) || v.length > 48; };
 function Facts({ device, t, lang }: { device: HomeDevice; t: T; lang: Lang }) {
@@ -104,7 +110,13 @@ function Settings({ device, runner, t, lang, host, offline }: Common & { host?: 
   // The device's own settings («Detach relay mode», «Power-on behavior», a restart button) change how the device works, not what it does now:
   // an administrator's, and never by one stray tap (owner's rule, audit 2026-11-09). A robot's room buttons are everyday actions and stay as they were.
   const admin = host?.admin === true, everyday = device.kind === 'vacuum';
-  const rows = params.flatMap(p => entityActions(p).map(a => ({ p, a: { ...a, label: human(short(a.label, device), t), confirm: a.confirm || !(everyday && a.kind === 'button') } }))), readOnly = params.filter(p => entityActions(p).length === 0 && !rawValue(p));
+  // the settings of a device whose card is named otherwise («Вытяжка» over the relay «… (реле ZBMINIR2) Turbo mode») share the relay's name: it goes
+  const own = [...params, ...device.diagnostics].map(p => p.name.split(/\s+/)), lead: string[] = [];
+  while (own.length > 1 && own.every(w => w.length > lead.length && w[lead.length].toLowerCase() === own[0][lead.length].toLowerCase())) lead.push(own[0][lead.length].toLowerCase());
+  const opre = lead.length >= 2 ? lead.length : 0;
+  const bare = (name: string) => { const w = name.split(/\s+/); return opre && w.length > opre && lead.every((x, i) => w[i].toLowerCase() === x) ? w.slice(opre).join(' ') : name; };
+  const named = (name: string) => human(short(bare(name), device), t);
+  const rows = params.flatMap(p => entityActions(p).map(a => ({ p, a: { ...a, label: named(a.label), confirm: a.confirm || !(everyday && a.kind === 'button') } }))), readOnly = params.filter(p => entityActions(p).length === 0 && !rawValue(p));
   const buttons = rows.filter(r => r.a.kind === 'button' && (admin || everyday)), others = admin ? rows.filter(r => r.a.kind !== 'button') : [];
   const bpre = commonPrefix(buttons.map(b => b.p.name)), chip = (name: string) => human(short(name.split(/\s+/).slice(bpre).join(' '), device), t);
   const model = modelText(device.model);
@@ -113,11 +125,11 @@ function Settings({ device, runner, t, lang, host, offline }: Common & { host?: 
     {buttons.length > 0 && <div className="ah-group"><small className="ah-group-title">{device.kind === 'vacuum' ? t('ui.rooms') : t('ui.actions')}</small><div className="hm-chips at-actions">{buttons.map(({ p, a }) => <button type="button" className="hm-pill" {...held(runner.busy.has(device.key), offline)} disabled={!p.available || !device.primary.available} onClick={() => { if (!runner.busy.has(device.key)) void runner.run(device, a); }}>{chip(p.name)}</button>)}</div></div>}
     {(others.length > 0 || readOnly.length > 0) && <Fold title={admin ? `${t('ui.settings')} (${others.length + readOnly.length})` : t('ui.details') /* the family has readings here, not settings (critique 19.11.2026) */}>
       {others.map(({ p, a }) => <SettingRow device={device} action={a} runner={runner} t={t} lang={lang} icon={ICON[p.domain]} color={a.kind === 'toggle' ? (a.current === true ? '#30d158' : '#8e8e93') : '#7b74d8'} nameOf={namesOf(host)} offline={offline} />)}
-      {readOnly.map(p => <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{human(short(p.name, device), t)}</strong></span><small>{stateText(p, t, lang)}</small></div>)}
+      {readOnly.map(p => <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{named(p.name)}</strong></span><small>{stateText(p, t, lang)}</small></div>)}
     </Fold>}
     {/* the model as a person reads it; an integration's technical id («yeelink.light.ceila») is never printed */}
     {/* diagnostics are the installer's (critique 19.11.2026), like the settings above: the family's sheet ends with what it can use */}
-    {admin && (device.diagnostics.some(p => !rawValue(p)) || model) && <Fold title={`${t('ui.diagnostics')} (${device.diagnostics.filter(p => !rawValue(p)).length + (model ? 1 : 0)})`}>{model && <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{t('ui.model')}</strong></span><small>{device.manufacturer && !model.toLowerCase().startsWith(device.manufacturer.toLowerCase()) ? `${device.manufacturer} · ${model}` : model}</small></div>}{device.diagnostics.filter(p => !rawValue(p)).map(p => <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{human(short(p.name, device), t)}</strong></span><small>{stateText(p, t, lang)}</small></div>)}</Fold>}
+    {admin && (device.diagnostics.some(p => !rawValue(p)) || model) && <Fold title={`${t('ui.diagnostics')} (${device.diagnostics.filter(p => !rawValue(p)).length + (model ? 1 : 0)})`}>{model && <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{t('ui.model')}</strong></span><small>{device.manufacturer && !model.toLowerCase().startsWith(device.manufacturer.toLowerCase()) ? `${device.manufacturer} · ${model}` : model}</small></div>}{device.diagnostics.filter(p => !rawValue(p)).map(p => <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{named(p.name)}</strong></span><small>{stateText(p, t, lang)}</small></div>)}</Fold>}
     {host && device.kind !== 'camera' && [e(device)].filter(x => x.domain === 'sensor' && Number.isFinite(Number(x.state))).map(x => <History entity={x} host={host} t={t} lang={lang} />)}
   </>;
 }
