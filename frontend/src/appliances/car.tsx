@@ -5,7 +5,8 @@
  * car.profiles.ts `carBindings`; a command goes only where the installer bound it). Commands: one at a time, nothing while there is no link, a refusal said in words.
  * What cannot be taken back from afar asks first: unlocking, both trunks, letting the windows down, valet mode, the horn, keyless driving.
  * A screen that may not command the car (the access split) gets the readings and none of the controls. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { createContext } from 'preact';
 import type { ComponentChildren, JSX } from 'preact';
 import type { ApplianceSheetProps, ApplianceTileProps, AppliancePageProps, ApplianceUi } from './types.ts';
 import type { InstanceView } from '../model/card-catalog.ts';
@@ -126,8 +127,11 @@ function Do({ c, k, role, cls = 'hm-pill at-car-btn', primary, disabled, label, 
   return <button type="button" className={`${cls} ${primary ? 'is-primary' : ''}`} data-role={role} data-car-act={k} aria-label={label} aria-pressed={pressed} aria-busy={c.ui.busy === k || undefined} disabled={c.off || disabled} onClick={onClick}>{children}</button>;
 }
 const onOff = (v: boolean | null, t: T, yes = 'on', no = 'off') => v === null ? '—' : w(t, v ? yes : no);
+/** The level of a block's heading: h2 under the page's h1, h3 under the sheet's h2 (no level skipped). */
+const HeadLevel = createContext<'h2' | 'h3'>('h2');
 function Blk({ title, side, children, cls = '', role }: { title?: string; side?: ComponentChildren; children: ComponentChildren; cls?: string; role?: string }) {
-  return <section className={`at-car-blk ${cls}`} data-role={role}>{title && <h3>{title}{side !== undefined && side !== null && side !== '' && <small>{side}</small>}</h3>}{children}</section>;
+  const H = useContext(HeadLevel);
+  return <section className={`at-car-blk ${cls}`} data-role={role}>{title && <H>{title}{side !== undefined && side !== null && side !== '' && <small>{side}</small>}</H>}{children}</section>;
 }
 function Row({ title, sub, role, children }: { title: string; sub?: string | null; role?: string; children?: ComponentChildren }) {
   return <div className="at-car-row" data-role={role}><span className="at-car-row-tx"><strong>{title}</strong>{sub ? <small>{sub}</small> : null}</span>{children}</div>;
@@ -307,6 +311,7 @@ function Slide({ c, k, role, label, set, unit, presets }: { c: Ctx; k: string; r
   </div>;
 }
 function Charge({ c }: { c: Ctx }) {
+  const H = useContext(HeadLevel);
   const { r, t, lang, now } = c, viaRelay = r.kwSource === 'relay', rl = r.relay;
   const source = r.isCharging ? w(t, viaRelay ? 'chg.byRelay' : r.kwSource === 'car' ? (r.place?.kind === 'home' ? 'chg.byCarHome' : 'chg.byCar') : 'chg.noSpeed') : w(t, 'chg.idle');
   const presets = ([[80, 'limit.daily'], [90, 'limit.p'], [100, 'limit.trip']] as Array<[number, string]>).filter(([v]) => v >= r.limit.min && v <= r.limit.max).map(([v, k]): [number, string] => [v, w(t, k, { p: v })]);
@@ -318,7 +323,7 @@ function Charge({ c }: { c: Ctx }) {
     <Blk cls="at-car-stage">
       <div className="at-car-stage-pic"><CarPicture r={r} photos={c.photos} fallback={c.fallback} name={c.name} t={t} /></div>
       <div className="at-car-stage-info">
-        <h3><span data-role="charging">{chargingText(r, t)}</span>{c.can('cable') && <small data-role="cable">{r.cable === null ? '' : w(t, r.cable ? 'cable.in' : 'cable.out')}</small>}</h3>
+        <H><span data-role="charging">{chargingText(r, t)}</span>{c.can('cable') && <small data-role="cable">{r.cable === null ? '' : w(t, r.cable ? 'cable.in' : 'cable.out')}</small>}</H>
         <p className="at-car-kw" data-role={c.can('relayPower') ? 'chargerPower relayPower' : 'chargerPower'}>{carNum(r.kw ?? (r.isCharging ? null : 0), lang, 1, true)}<i>{unitText('kW', t)}</i></p>
         <p className="at-car-sub">{source}</p>
         <Bar r={r} t={t} lang={lang} />
@@ -544,7 +549,7 @@ export function CarSheet({ view, registry, host, t, lang, onClose, room, wide }:
   return <div className={`at-car-sheet ${wide ? 'is-wide' : ''}`}>
     <div className="hm-sheet-head at-car-sheet-head"><div><small>{t('cat.kind.car' as Key)}{room ? ` · ${room}` : ''}</small><h2>{view.device.name}</h2>{!host.online && <span className="hm-badge tone-danger at-sheet-offline" style="justify-self:start">{t('ui.offline')}</span>}</div>
       <button type="button" className="hm-icon-btn" aria-label={t('ui.closeSheet')} onClick={onClose}>×</button></div>
-    <CarBody view={view} registry={registry} host={host} t={t} lang={lang} wide={wide} tab={tab} onTab={setTab} />
+    <HeadLevel.Provider value="h3"><CarBody view={view} registry={registry} host={host} t={t} lang={lang} wide={wide} tab={tab} onTab={setTab} /></HeadLevel.Provider>
   </div>;
 }
 export const ui: ApplianceUi = { id: 'car', Sheet: CarSheet, Tile: CarTile, tileSpan: { w: 2, h: 2 }, Page: CarPage, section: 'car' };
