@@ -62,7 +62,7 @@ test('DM-07/DM-11 of the audit of 02.12.2026: a camera silent for over a day, an
   else { const lr = 'sensor.test_last_report'; reg.states[lr] = { entity_id: lr, state: new Date(at + 24 * 3600_000).toISOString(), attributes: {} } as Registry['states'][string]; assert.equal(readDashcam(reg, { ...b, lastReport: lr }, at + 25 * 3600_000).quietSince, null); }
   const old: Registry = structuredClone(live); old.states[b.tracker].attributes.last_update_time = Date.now() - 8 * 86_400_000; old.states[b.alarm].attributes.happen_time = Date.now() - 9 * 86_400_000;
   assert.match(family.tileLine!(old, inst(b), t, 'ru')!, /^Нет связи с /);
-  assert.match(family.tileLine!(old, inst(b), translator('ro'), 'ro')!, /^Fără legătură din /);
+  assert.match(family.tileLine!(old, inst(b), translator('ro'), 'ro')!, /^Fără semnal din /);
   // unavailable stays unavailable
   old.states[b.tracker].state = 'unavailable'; assert.equal(readDashcam(old, b).quietSince, null);
   // an alarm code the card has no word for is said in the house's language
