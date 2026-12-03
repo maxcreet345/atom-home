@@ -104,13 +104,16 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
   // SC-04 (audit 02.12.2026): a refusal is said where it was pressed — a valve's under that valve («Датчики»), the rest under the guard's buttons;
   // the valve's refusal stood only on «Охрана», and on «Датчики» the valve looked closed by a tap that did nothing
   const [err, setErrText] = useState(''), [errAt, setErrAt] = useState<Part | null>(null), setErr = (text: string, at: Part | null = null) => { setErrText(text); setErrAt(text ? at : null); }, seen = useRef<Record<string, string>>({}); seen.current = { alarm: `${st}|${s.vacation?.on}`, guests: String(guests), ...Object.fromEntries(s.valves.map(v => [`valve:${v.id}`, v.state])) };
+  // a refusal under the guard's buttons is about the state it was pressed in: once the house's guard state changes (from this screen or another),
+  // the old «Не получилось…» is gone (audit 02.12.2026, SC-08); a valve's refusal stays under its valve until that valve changes or is pressed again
+  const guardNow = `${st}|${s.vacation?.on}`; useEffect(() => { if (errAt === null || errAt === 'alarm' || errAt === 'guests') setErr(''); }, [guardNow]);
   // the newest reading of the house, for a command already on its way (ST-06: between the return date and the arming the alarm panel may go)
   const live = useRef(s); live.current = s;
   // a command waits for its own answer only: the alarm's three (arm, disarm, «Отпуск») for one another, «Гости» and the valve for themselves —
   // while the house is being armed the water can still be shut at once. A control that waits is not `disabled` (that would drop the keyboard's
   // and the remote's focus to nowhere): it is `aria-disabled` + `aria-busy` and ignores the press; `disabled` is for what cannot be done at all.
   const waits = (key: string) => commands.pending(`sec:${key}`), alarmBusy = waits('arm') || waits('disarm') || waits('vacation');
-  const send = (key: string, part: Part, work: () => Promise<unknown>) => { const was = seen.current[part]; setErr(''); void commands.run(`sec:${key}`, work, { onError: (text, e) => setErr(e instanceof AlarmGone ? sk(t, 'st.unknown') : text, part), until: () => seen.current[part] !== was }); };
+  const send = (key: string, part: Part, work: () => Promise<unknown>) => { const was = seen.current[part]; setErr(''); void commands.run(`sec:${key}`, work, { onError: (text, e) => setErr(e instanceof AlarmGone ? sk(t, 'st.unknown') : e instanceof CommandError && e.code === 'noEffect' ? sk(t, part.startsWith('valve:') ? 'noEffect.valve' : 'noEffect.alarm') : text, part), until: () => seen.current[part] !== was }); };
   const call = (domain: string, service: string, data: Record<string, unknown>) => () => host.call(domain, service, data);
   const left = useLeft(s.alarm, registry.states), total = s.alarm.delayEnds && s.alarm.since ? (s.alarm.delayEnds - s.alarm.since) / 1000 : 0;
   const [room, setRoom] = useState('all'), [open, setOpen] = useState<string | null>(null), [all, setAll] = useState<ReadonlySet<string>>(new Set());

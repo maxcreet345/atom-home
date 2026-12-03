@@ -4,7 +4,7 @@
  * custom_components/atom_home/layouts.py), so a replaced phone picks the name and gets it back. Nothing is arranged until someone does:
  * a screen without an arrangement is drawn exactly as before (`fallback`). */
 import { createContext } from 'preact';
-import { createPortal } from 'preact/compat';
+import { createPortal } from 'preact';
 import type { ComponentChildren, JSX } from 'preact';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Host } from '../runtime/host.ts';

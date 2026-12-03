@@ -165,6 +165,10 @@ test('arrows: only the four arrows are keys of it, and a field, a select and a s
   assert.deepEqual([DIR_OF.ArrowUp, DIR_OF.ArrowDown, DIR_OF.ArrowLeft, DIR_OF.ArrowRight, DIR_OF.Tab, DIR_OF.Enter], ['up', 'down', 'left', 'right', undefined, undefined]);
   const el = (hits: boolean) => ({ matches: () => hits }) as unknown as Element;
   assert.equal(keepsArrows(el(true)), true); assert.equal(keepsArrows(el(false)), false); assert.equal(keepsArrows(null), false);
+  // SYS-01 (audit 02.12.2026): a one-line field or a slider keeps ← → only; a text area or a number field keeps all four
+  const fld = (sel: string[]) => ({ matches: (q: string) => q.includes('input:not') ? true : sel.some(x => q.includes(x)) }) as unknown as Element;
+  assert.equal(keepsArrows(fld([]), 'down'), false); assert.equal(keepsArrows(fld([]), 'left'), true);
+  assert.equal(keepsArrows(fld(['textarea']), 'up'), true);
   const src = readFileSync(new URL('../src/ui/spatial-nav.ts', import.meta.url), 'utf8'), own = /const OWN_ARROWS = '([^']+)'/.exec(src)?.[1] ?? '';
   for (const part of ['textarea', 'select', '[role="slider"]', 'contenteditable', 'input:not([type="checkbox"]):not([type="radio"])']) assert.ok(own.includes(part), part);
   assert.match(src, /e\.defaultPrevented \|\| e\.altKey \|\| e\.ctrlKey \|\| e\.metaKey \|\| e\.shiftKey/, 'a handled key or one with a modifier is left alone');

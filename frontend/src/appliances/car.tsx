@@ -5,6 +5,7 @@
  * car.profiles.ts `carBindings`; a command goes only where the installer bound it). Commands: one at a time, nothing while there is no link, a refusal said in words.
  * What cannot be taken back from afar asks first: unlocking, both trunks, letting the windows down, valet mode, the horn, keyless driving.
  * A screen that may not command the car (the access split) gets the readings and none of the controls. */
+import { useRangeCommit } from '../ui/range-commit.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, JSX } from 'preact';
 import type { ApplianceSheetProps, ApplianceTileProps, AppliancePageProps, ApplianceUi } from './types.ts';
@@ -296,13 +297,17 @@ function Climate({ c }: { c: Ctx }) {
 
 // ---------------------------------------------------------------- Зарядка
 /** A slider of the car: the value follows the finger, one command goes out when it is let go. */
-function Slide({ c, k, role, label, set, unit, presets }: { c: Ctx; k: string; role: string; label: string; set: CarRead['limit']; unit: string; presets?: Array<[number, string]> }) {
+function Slide({ c, k, role, label, set: raw, unit, presets, floor }: { c: Ctx; k: string; role: string; label: string; set: CarRead['limit']; unit: string; presets?: Array<[number, string]>; floor?: number }) {
+  // EC-05 (audit 02.12.2026): a stray touch at the left of «Ток зарядки» set 0 A while charging. The slider starts at `floor` (5 A — what a car
+  // charges at, at the least); stopping the charge is the «Остановить» button's job, with its words.
+  const set = floor !== undefined && raw.max > floor ? { ...raw, min: Math.max(raw.min, floor) } : raw;
   const [draft, setDraft] = useState<number | null>(null), id = `at-car-${k}`;
   useEffect(() => { setDraft(null); }, [set.value]);
   const shown = draft ?? set.value, put = (v: number) => { setDraft(v); void c.send(k, role, 'number', 'set_value', { value: v }).then(ok => { if (!ok) setDraft(null); }); };
+  const commit = useRangeCommit(v => put(v));
   if (!c.can(role)) return null;
   return <div className="at-car-sl" data-role={role}><label for={id}>{label}<span>{shown === null ? '—' : `${carNum(shown, c.lang)}\u00a0${unit}`}</span></label>
-    {!c.ro && <input type="range" id={id} min={set.min} max={set.max} step={set.step} value={shown ?? set.min} disabled={c.off || set.value === null} aria-busy={c.ui.busy === k || undefined} aria-valuetext={shown === null ? undefined : `${carNum(shown, c.lang)} ${unit}`} onInput={e => setDraft(Number((e.target as HTMLInputElement).value))} onChange={e => put(Number((e.target as HTMLInputElement).value))} />}
+    {!c.ro && <input type="range" id={id} min={set.min} max={set.max} step={set.step} value={shown ?? set.min} disabled={c.off || set.value === null} aria-busy={c.ui.busy === k || undefined} aria-valuetext={shown === null ? undefined : `${carNum(shown, c.lang)} ${unit}`} onInput={e => setDraft(Number((e.target as HTMLInputElement).value))} {...commit} />}
     {!c.ro && presets && presets.length > 0 && <div className="at-car-btns">{presets.map(([v, text]) => <button type="button" className={`at-car-chip ${shown === v ? 'is-on' : ''}`} aria-pressed={shown === v} disabled={c.off || set.value === null} onClick={() => { if (set.value !== v) put(v); }}>{text}</button>)}</div>}
   </div>;
 }
@@ -356,7 +361,7 @@ function Charge({ c }: { c: Ctx }) {
     </div><div className="at-car-col">
       {(c.can('limit') || c.can('amps')) && <Blk>
         <Slide c={c} k="limit" role="limit" label={w(t, 'limit.title')} set={r.limit} unit="%" presets={presets} />
-        <Slide c={c} k="amps" role="amps" label={w(t, 'amps.title')} set={r.amps} unit={unitText(r.amps.unit ?? 'A', t)} />
+        <Slide c={c} k="amps" role="amps" label={w(t, 'amps.title')} set={r.amps} unit={unitText(r.amps.unit ?? 'A', t)} floor={5} />
         {c.can('amps') && <p className="at-car-sub">{w(t, 'amps.sub')}</p>}
       </Blk>}
     </div></div>
@@ -512,6 +517,8 @@ function Service({ c }: { c: Ctx }) {
 // ---------------------------------------------------------------- the body: tabs, the note, the tab's blocks
 export function CarBody({ view, registry, host, t, lang, wide, tab: placed, onTab, inert }: { view: InstanceView; registry: Registry; host: Host; t: T; lang: Lang; wide: boolean; tab: string | null; onTab: (tab: string) => void; inert?: boolean }) {
   const c = useCar(view, registry, host, t, lang, inert), { r, now } = c, tab = tabOf(placed);
+  // a refusal belongs to the tab it was pressed on: another tab starts clean (EC-07)
+  useEffect(() => { c.ui.clearErr(); }, [tab]);
   const note = r.link === 'offline' ? { tone: 'bad', text: w(t, host.online ? 'note.offline' : 'note.house') } : r.sentryState === 'panic' && r.link !== 'asleep' ? { tone: 'bad', text: w(t, 'note.sentryPanic') } /* EC-03 */ : r.link === 'asleep' ? { tone: '', text: w(t, c.ro ? 'note.asleepRo' : 'note.asleep') }
     : r.locked === false || r.open.length ? { tone: 'warn', text: [r.locked === false ? w(t, 'note.unlocked') : null, r.open.length ? w(t, 'note.open', { what: r.open.map(x => tagText(x, t).toLowerCase()).join(', ') }) : null].filter(Boolean).join(' ') } : null;
   const head = [w(t, `st.${statusWord(r)}`), placeText(r, t), r.soc !== null ? `${carNum(r.soc, lang)}\u00a0%` : null].filter(Boolean).join(' · ');

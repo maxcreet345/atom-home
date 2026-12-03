@@ -4,7 +4,7 @@ import type { Key } from '../i18n/index.ts';
 import { AMBIENT_COLORS, nearestColor } from '../model/lights.ts';
 import { stepCore } from '../model/heating-step.ts';
 
-export type Risk = 'normal' | 'water' | 'security' | 'custom';
+export type Risk = 'normal' | 'water' | 'security' | 'system' | 'custom';
 export interface Action {
   id: string; label: Key | string; kind: 'button' | 'toggle' | 'number' | 'select';
   domain: string; service: string; entityId: string; data?: Record<string, unknown>; confirm: boolean; risk: Risk;
@@ -25,7 +25,8 @@ export function vitalAsk(entityId: string, deviceWords: string): Key | null {
   if (/_(led|lock|child_lock|indicator|overcharge|cutoff|delay|protection|limit|in_use|detach|memory|buzzer)(_|$)/.test(id)) return null;
   if (/sonoff\s*spm|(^|[^a-z])spm([^a-z]|$)/.test(w)) return 'confirm.vital.mains';
   if (/(^|[^a-z])ups([^a-z]|$)|ибп/.test(w)) return 'confirm.vital.ups';
-  if (/boiler|котл|котёл|котел/.test(w)) return 'confirm.vital.boiler';
+  // CL-08 (audit 02.12.2026): the boiler's own switches stop one thing each — the hot water, or the heating; only its socket stops both
+  if (/boiler|котл|котёл|котел/.test(w)) return /_dhw(_|$)/.test(id) ? 'confirm.vital.boilerDhw' : /_(heating_enable|heat_relay)(_|$)/.test(id) ? 'confirm.vital.boilerHeat' : 'confirm.vital.boiler';
   if (/fridge|freezer|холодильн|морозил/.test(w)) return 'confirm.vital.fridge';
   if (/(plug|socket|розетк)/.test(w) && /(^|[^a-z])(nas|router|modem)([^a-z]|$)|роутер|модем|сервер/.test(w)) return 'confirm.vital.network';
   if (/(plug|socket|розетк)/.test(w) && /(^|[^a-z])(pc|computer)(?![ _-]?room)([^a-z]|$)|(^|[^а-яё])пк([^а-яё]|$)|компьютер(а|у|ом)?([^а-яё]|$)/.test(w)) return 'confirm.vital.pc'; // a running computer loses its work (DM-01, 02.12.2026)
@@ -115,7 +116,7 @@ export function actionsFor(device: HomeDevice): Action[] {
     case 'climate': {
       // CL-02 (audit 02.12.2026): the boiler's thermostat turned the whole house's heating off with one touch here, while the heating panel asks;
       // a radiator head, an air conditioner or the car's climate keep their one touch
-      const boiler = vitalAsk(id, `${device.name} ${device.model ?? ''} ${device.manufacturer ?? ''}`) === 'confirm.vital.boiler';
+      const boiler = vitalAsk(id, `${device.name} ${device.model ?? ''} ${device.manufacturer ?? ''}`)?.startsWith('confirm.vital.boiler') === true;
       const modes = list(a.hvac_modes); if (modes.length) push({ id: 'hvac_mode', label: 'action.hvac_mode', kind: 'select', domain: 'climate', service: 'set_hvac_mode', options: modes, current: e.state, ...(boiler ? { confirm: true, risk: 'custom' as Risk, ask: 'confirm.climate.mode' as Key, askYes: 'confirm.climate.modeYes' as Key } : {}) });
       if (supports(e, 1)) push({ id: 'temperature', label: 'action.temperature', kind: 'number', domain: 'climate', service: 'set_temperature', min: num(a.min_temp, 5), max: num(a.max_temp, 35), step: num(a.target_temp_step, 0.5), unit: '°C', current: a.temperature ?? null });
       const presets = list(a.preset_modes); if (presets.length && supports(e, 16)) push({ id: 'preset', label: 'action.preset', kind: 'select', domain: 'climate', service: 'set_preset_mode', options: presets, current: a.preset_mode ?? null });
@@ -167,13 +168,18 @@ export function mandatoryRisk(service: string, target: Record<string, unknown> =
   if ((domain === 'valve' && verb !== 'close_valve' && verb !== 'stop_valve') || (domain === 'homeassistant' && aims('valve') && opens.includes(verb))) return 'water';
   if (domain === 'lock' || domain === 'alarm_control_panel' || domain === 'alarmo') return 'security';
   if (domain === 'homeassistant' && (aims('lock') || aims('alarm_control_panel')) && verb !== 'update_entity') return 'security';
+  // SET-06 (audit 02.12.2026): restarting or stopping Home Assistant, or rebooting / switching off its server, stops the whole house at once
+  if (systemStop(service)) return 'system';
   return null;
 }
+/** The services that stop the house's brain: HA itself, or the machine it runs on (SET-06). */
+export const systemStop = (service: string) => /^homeassistant\.(restart|stop)$|^hassio\.host_(reboot|shutdown)$/.test(service);
 /** What an owner's button does, in a few words for its tile («9 ламп», «Весь дом», «Пылесос»); null when the panel cannot tell (the tile then says «Сценарий»). */
 export function buttonDoes(b: CustomButton, t: (k: string, p?: Record<string, string | number>) => string): string | null {
   const [domain, verb] = b.service.split('.'), raw = { ...(b.target ?? {}), ...(b.data ?? {}) }.entity_id as unknown;
   const ids = (Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : []).filter((x): x is string => typeof x === 'string').map(x => x.trim()).filter(Boolean);
   if (domain === 'vacuum') return starts(domain, verb) ? t('scene.does.wholeHome') : t('art.vacuum');
+  if (systemStop(b.service)) return t(verb === 'restart' || verb === 'host_reboot' ? 'scene.does.restart' : 'scene.does.stop'); // SET-06: not «Сценарий»
   // lamps: light.*, and the light's own relay (switch.*) on a button the owner drew as a light
   const lamps = ids.filter(x => x.startsWith('light.') || (b.icon === 'light' && x.startsWith('switch.'))).length;
   if (lamps && lamps === ids.length) return lamps === 1 ? t('kind.light') : t('scene.does.lamps', { n: lamps });

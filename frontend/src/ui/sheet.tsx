@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRangeCommit } from './range-commit.ts';
 import { stageFullscreen, type StageFullscreen } from '../modules/camera-state.ts';
 import type { ComponentChildren } from 'preact';
 import { Icon } from './primitives.tsx';
@@ -36,7 +37,7 @@ const DUP_BUTTON = /_(start_sweep|stop_sweeping|start_charge|identify|info|locat
 export type NameOf = (entityId: string) => string | undefined;
 const ENTITY_ID = /^[a-z_]+\.[a-z0-9_]+$/;
 export const optionLabel = (o: string, t: T, nameOf?: NameOf) => { const k = `mode.${o.toLowerCase().replace(/[\s-]+/g, '_')}` as Key, s = `state.${o}` as Key; if (t(k) !== k) return t(k); if (t(s) !== s) return t(s); if (!ENTITY_ID.test(o)) return o; const said = nameOf?.(o)?.trim(); if (said) return said; const w = o.slice(o.indexOf('.') + 1).replace(/_+/g, ' ').trim(); return w.charAt(0).toUpperCase() + w.slice(1); };
-const namesOf = (host?: Host): NameOf => id => { const n = host?.states?.()[id]?.attributes.friendly_name; return typeof n === 'string' ? n : undefined; };
+export const namesOf = (host?: Host): NameOf => id => { const n = host?.states?.()[id]?.attributes.friendly_name; return typeof n === 'string' ? n : undefined; };
 const MODE_ICON: Record<string, string> = { program: 'more', holiday: 'person', frost: 'air', antifrost: 'air', off: 'power', heat: 'flame', cool: 'air', auto: 'settings', heat_cool: 'settings', dry: 'water', fan_only: 'fan', silent: 'fan', basic: 'fan', standard: 'fan', strong: 'fan', turbo: 'fan', max: 'fan', full_speed: 'fan', day: 'light', night: 'motion', tv: 'media', hdmi: 'media', eco: 'air', comfort: 'home', boost: 'flame', away: 'person', home: 'home', sleep: 'motion', manual: 'settings', schedule: 'more', favorite: 'ok' };
 
 /** Row of round mode buttons (Xiaomi Home style): icon or first letter in a circle, label underneath, the active one tinted. */
@@ -54,8 +55,9 @@ export function SliderRow({ device, action, runner, t, lang, offline }: Common &
   // a slider streams its values (the runner never drops a number): it is not switched off while one is on its way, so the arrow keys keep the focus
   const value = draft ?? (typeof action.current === 'number' ? action.current : action.min ?? 0);
   const digits = action.step && action.step < 1 ? 1 : 0;
+  const commit = useRangeCommit(v => { setDraft(null); void runner.run(device, action, v); });
   return <div className="ah-row ah-slider has-hint hm-setting"><span className="ah-row-text"><strong>{label(action, t)}</strong><small>{num(value, lang, digits)} {action.unit ?? ''}</small></span>
-    <input type="range" min={action.min} max={action.max} step={action.step ?? 1} value={value} {...held(false, offline)} disabled={!device.primary.available} aria-label={label(action, t)} onInput={e => setDraft(Number((e.target as HTMLInputElement).value))} onChange={e => { setDraft(null); void runner.run(device, action, Number((e.target as HTMLInputElement).value)); }} />
+    <input type="range" min={action.min} max={action.max} step={action.step ?? 1} value={value} {...held(false, offline)} disabled={!device.primary.available} aria-label={label(action, t)} onInput={e => setDraft(Number((e.target as HTMLInputElement).value))} {...commit} />
   </div>;
 }
 /** List row with a coloured icon circle: toggle, select or button (Xiaomi Home settings style). */

@@ -4,6 +4,7 @@ import type { ModuleDef, ModuleEntities, ModuleOptions } from './types.ts';
 import { airfryerSpec } from './catalog.ts';
 import { HOLD_MS, onOffOf, useRun } from './kettle.tsx';
 import { Icon } from '../ui/primitives.tsx';
+import { Ask } from '../ui/office-security.tsx';
 import { ProductPhoto, usePhoto } from '../ui/photo.tsx';
 import type { Host } from '../runtime/host.ts';
 import type { Registry } from '../model/registry.ts';
@@ -137,6 +138,7 @@ const TIME_CHIPS = [5, 10, 15, 20, 30, 45, 60];
 export function FryerSheet(props: Props & { room?: string; onClose: () => void; wide?: boolean }) {
   const { entities: E, t, lang, room, onClose, wide, host } = props;
   const photo = usePhoto(E.status), f = read(props), ui = useRun(host, t), steps = useSteps(E, ui, host);
+  const [asking, setAsking] = useState(false); // AP-12 (audit 02.12.2026): cancelling a running cook asks, as the washer and the dryer do
   const [view, setView] = useState<'main' | 'settings' | 'program'>('main'), [progKey, setProgKey] = useState('manual'), [choice, setChoice] = useState<Choice | null>(null);
   useEffect(() => { ui.seen(); }, [f.phase]); // the fryer answered: the button that waited for it is free again
   // the fryer says what was chosen: the draft has done its work
@@ -161,7 +163,7 @@ export function FryerSheet(props: Props & { room?: string; onClose: () => void; 
   // the big figure is what is left, and only while something runs
   const shown = running || warm ? f.left ?? time : null, big = shown === null ? null : Math.max(0, Math.round(shown));
   const progress = running && f.left !== null && f.time ? Math.max(0, Math.min(1, 1 - f.left / f.time)) : null;
-  const act = (role: string, label: string, busyLabel: string, cls = '') => E[role] ? <button type="button" className={`hm-pill at-kt-stop ${cls}`} aria-busy={ui.busy === role} disabled={busy} onClick={() => void press(role)}>{ui.busy === role ? busyLabel : label}</button> : null;
+  const act = (role: string, label: string, busyLabel: string, cls = '') => E[role] ? <button type="button" className={`hm-pill at-kt-stop ${cls}`} aria-busy={ui.busy === role} disabled={busy} onClick={() => { if (role === 'cancel' && running) setAsking(true); else void press(role); }}>{ui.busy === role ? busyLabel : label}</button> : null;
   const hero = <section className={`at-kt-hero at-af-hero is-${f.phase} ${big === null ? 'is-calm' : ''}`}>
     <ProductPhoto src={photo} className="at-kt-hero-pic" eager />
     <small>{locked && modeText ? modeText : kk(t, 'title')}</small>
@@ -173,6 +175,7 @@ export function FryerSheet(props: Props & { room?: string; onClose: () => void; 
       {(f.phase === 'paused' || f.phase === 'turn' || f.phase === 'keepPaused') && act('resume', kk(t, 'resume'), kk(t, 'resuming'))}
       {act('cancel', kk(t, warm ? 'finish' : 'cancel'), kk(t, 'cancelling'), 'is-quiet')}
     </div>}
+    {asking && running && <Ask text={kk(t, 'cancelAsk')} yes={kk(t, 'cancelYes')} no={kk(t, 'cancelNo')} danger onYes={() => { setAsking(false); void press('cancel'); }} onNo={() => setAsking(false)} />}
     {f.watts !== null && (f.watts > 5 || f.today !== null) && <small className="at-kt-energy">{f.watts > 5 ? kk(t, 'watts', { w: num(f.watts, lang, 0) }) : ''}{f.watts > 5 && f.today !== null ? ' · ' : ''}{f.today !== null ? kk(t, 'today', { kwh: num(f.today, lang, 2) }) : ''}</small>}
   </section>;
   const stepperOf = (label: string, value: number | null, r: { min: number; max: number; step: number }, unit: string, onSet: (v: number) => void, no: boolean) => <div className="at-kt-stepper" role="group" aria-label={label}>

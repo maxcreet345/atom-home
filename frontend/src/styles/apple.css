@@ -291,6 +291,9 @@
 .hm-shell .ah-tile.is-pending,.hm-shell .hm-row.is-pending{animation:ah-breathe 1.2s ease-in-out infinite}
 @keyframes ah-breathe{0%,100%{opacity:1}50%{opacity:.6}}
 .hm-shell .ah-tile-stack .ah-tile.is-pending{opacity:1;animation:ah-breathe 1.2s ease-in-out infinite}
+/* a button whose command is on its way breathes like a tile (audit 02.12.2026, RL-03 / RL-04 / SC-07 / RL-14): `aria-busy` alone was invisible */
+.hm-shell :is(.rm-q,.rm-tile-act,.ah-power,.at-sec-valve-btn,.at-lights-bar .hm-pill)[aria-busy="true"]{animation:ah-breathe 1.2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.hm-shell :is(.rm-q,.rm-tile-act,.ah-power,.at-sec-valve-btn,.at-lights-bar .hm-pill)[aria-busy="true"]{opacity:.7}}
 /* switches */
 .hm-shell .hm-switch{transition:background-color .22s ease}.hm-shell .hm-switch .hm-switch-knob{transition:transform .28s var(--ah-spring),width .15s ease}.hm-shell .hm-switch:active:not(:disabled) .hm-switch-knob{width:32px}.hm-shell .hm-switch.is-on:active:not(:disabled) .hm-switch-knob{transform:translateX(15px)}
 /* sheets & dialogs: from their origin, scrim separately */
@@ -451,12 +454,22 @@
 .hm-shell .at-sys-bar{gap:10px}.hm-shell .at-search-wrap{flex:1;min-width:0;display:block}.hm-shell .at-search-wrap input{width:100%}
 .hm-shell .at-sys-attn{flex:none;white-space:nowrap}.hm-shell .at-sys-attn.is-warn:not(.is-active){color:#8a4006}.hm-shell .at-sys-attn.is-active{background:var(--ah-accent-ink);color:#fff}
 /* AUTO-1: the confirming button carries the risk */
-.hm-shell .hm-confirm .is-primary.risk-security{background:#ff3b30;color:#fff}.hm-shell .hm-confirm .is-primary.risk-water{background:#32ade6;color:#fff}
+.hm-shell .hm-confirm .is-primary.risk-security{background:#ff3b30;color:#fff}.hm-shell .hm-confirm .is-primary.risk-water{background:#32ade6;color:#fff}.hm-shell .hm-confirm .is-primary.risk-system{background:#ff3b30;color:#fff}
 /* WDG: balanced headings */
 .hm-shell .hm-head h1,.hm-shell .hm-section-head h2,.hm-shell .hm-sheet-head h2,.hm-shell .hm-confirm h2{text-wrap:balance}
 .hm-shell .hm-head h1{white-space:nowrap} /* the balance above resets the wrap mode: the page title stays on one line */
 /* F5: Windows high-contrast / forced colours keep the surfaces visible */
 @media (forced-colors:active){.hm-shell .ah-tile,.hm-shell .hm-card,.hm-shell .hm-sheet,.hm-shell .hm-confirm,.hm-shell .hm-row,.hm-shell .hm-pill{border:1px solid CanvasText;background:Canvas;color:CanvasText;box-shadow:none;backdrop-filter:none}.hm-shell .hm-switch{border:1px solid ButtonText}.hm-shell .hm-switch.is-on{background:Highlight}.hm-shell .hm-switch-knob{background:ButtonText}.hm-shell .hm-nav-ind{outline:2px solid Highlight}.hm-shell .ah-wallpaper{display:none}}
+/* Coloured and selected text has its own shade in each theme (audit 02.12.2026, RL-01/02, SYS-03…07): one colour for both themes fell to 1,8–3,9:1 */
+.hm-shell.ah-shell[data-theme="dark"] :is(button.at-light-level.is-on,button.at-temp-preset.is-on){color:#1c1c1e}
+.hm-shell.ah-shell:not([data-theme="dark"]) :is(button.at-light-level.is-on,button.at-temp-preset.is-on){background:var(--ah-accent-ink)}
+.hm-shell button.at-temp-preset.is-on small{opacity:1}
+.hm-shell.ah-shell[data-theme="dark"] button.at-light-level.is-off{color:#ff9f6e}.hm-shell.ah-shell:not([data-theme="dark"]) button.at-light-level.is-off{color:#a3390f}
+.hm-shell.ah-shell:not([data-theme="dark"]) .at-cards-ok{color:#0b6b47!important}
+.hm-shell.ah-shell:not([data-theme="dark"]) .ah-hero-climate.is-on .ah-hero-main b{color:#b35c00}
+.hm-shell.ah-shell[data-theme="dark"] .at-field-err{color:#ffb0a8}.hm-shell.ah-shell:not([data-theme="dark"]) .at-field-err{color:#b3261e}
+.hm-shell.ah-shell:is([data-look="glass-clear"],[data-look="aurora"]):not([data-theme="dark"]) :is(header.hm-head .hm-head-title p,p.at-car-headline,.at-lights-bar span){color:#4a4a50}
+@media (forced-colors:active){.hm-shell :is(.ah-segments,.hm-range-tabs) :is(button.is-active,[aria-pressed="true"],[aria-current]){outline:2px solid Highlight;outline-offset:-2px}}
 /* UI-1: a television is laid out as a 960×540 screen and drawn enlarged (ui/panel-size.ts, `is-tv`): every size grows together, the rail and its labels included */
 /* A11Y-1 (random sample #climate): the boiler module's captions on the inset tile and its amber warning text reach 4.5:1 */
 .hm-shell.ah-shell:not([data-theme="dark"]) .at-boiler-tile{--hm-muted:#525257}.hm-shell.ah-shell:not([data-theme="dark"]) .at-boiler-tile.is-warning strong,.hm-shell.ah-shell:not([data-theme="dark"]) .at-boiler-tile.is-warning>span{color:#8a4006}

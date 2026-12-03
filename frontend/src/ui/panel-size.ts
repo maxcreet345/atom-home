@@ -27,7 +27,7 @@ export function panelScale(width: number, height: number, input: PanelInput): nu
 export function panelLayout(outer: { width: number; height: number }, input: PanelInput): PanelLayout {
   const scale = panelScale(outer.width, outer.height, input), tv = isTv(outer.width, input);
   const width = Math.floor(outer.width / scale), height = Math.floor(outer.height / scale);
-  const wide = width >= 600, landscape = width > height, short = height <= 700, compact = wide && width < 760;
+  const wide = width >= 600, landscape = width > height, short = landscape && height <= 700 /* HOME-01 (audit 02.12.2026): a phone held upright with a short screen (375×667) is not a phone on its side */, compact = wide && width < 760;
   const classes = [wide ? 'is-wide' : 'is-narrow', compact ? 'is-compact' : '', landscape ? 'is-landscape' : 'is-portrait', short ? 'is-short' : '', tv ? 'is-tv' : '',
     ...WIDTH_STEPS.filter(n => width >= n).map(n => `pw-${n}`), ...HEIGHT_STEPS.filter(n => height >= n).map(n => `ph-${n}`)].filter(Boolean).join(' ');
   return { scale, width, height, wide, landscape, short, compact, tv, classes };

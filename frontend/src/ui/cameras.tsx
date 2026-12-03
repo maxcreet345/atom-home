@@ -15,6 +15,28 @@ export function useShown(views: CamView[], /** a page with no players of its own
   useEffect(() => playerDown.subscribe(() => bump(n => n + 1)), []);
   return views.map(v => v.online && v.state?.closed !== true && (remembered ? playerDown.lately(v.device.primary.id) : playerDown.has(v.device.primary.id)) ? { ...v, online: false } : v);
 }
+/** SC-05 (audit 02.12.2026), in full: a page with no players of its own («Безопасность») asks each camera for its still once a minute — a
+ *  camera whose HA picture does not load is not «на связи» there, even when nobody has opened «Камеры» before. */
+export function useStillProbe(views: CamView[], host: Host): CamView[] {
+  const [dark, setDark] = useState<ReadonlySet<string>>(new Set()), ids = views.filter(v => v.online).map(v => v.device.primary.id).join(',');
+  useEffect(() => {
+    let alive = true; const imgs: HTMLImageElement[] = [];
+    const probe = () => {
+      if (document.hidden) return;
+      for (const v of views) {
+        const id = v.device.primary.id, pic = v.device.primary.attributes.entity_picture;
+        if (!v.online || host.previewFrame?.(id) || typeof pic !== 'string' || !pic) continue;
+        const img = new Image(); imgs.push(img);
+        const mark = (bad: boolean) => { if (alive) setDark(d => d.has(id) === bad ? d : bad ? new Set([...d, id]) : new Set([...d].filter(x => x !== id))); };
+        img.onload = () => mark(false); img.onerror = () => mark(true);
+        img.src = `${pic}${pic.includes('?') ? '&' : '?'}probe=${Date.now()}`;
+      }
+    };
+    probe(); const i = setInterval(probe, 60_000);
+    return () => { alive = false; clearInterval(i); for (const img of imgs) { img.onload = img.onerror = null; } };
+  }, [ids]);
+  return dark.size ? views.map(v => v.online && dark.has(v.device.primary.id) ? { ...v, online: false } : v) : views;
+}
 /** One camera of the house as the Cameras card and panel see it: its card, a short name, what it reports now, the sensors behind it. */
 export interface CamView { device: HomeDevice; name: string; state: TileState | null; events: CamEvent[]; sensors: CamSensor[]; online: boolean }
 type Player = (dev: HomeDevice, mode: 'tile' | 'stage') => JSX.Element | null;

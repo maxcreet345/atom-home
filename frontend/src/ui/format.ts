@@ -15,6 +15,7 @@ export function errorText(e: unknown, t: T): string {
   const inner = typeof e === 'object' && e !== null && typeof (e as { error?: unknown }).error === 'object' && (e as { error?: unknown }).error !== null ? (e as { error: unknown }).error : e;
   const o = (typeof inner === 'object' && inner !== null ? inner : {}) as { code?: unknown; message?: unknown };
   const code = typeof e === 'number' ? e : o.code;
+  if (e instanceof CommandError && e.code === 'noEffect') return t('ui.noEffect');
   if (e instanceof CommandError || code === 'offline' || code === 1 || code === 3) return t('ui.offline'); // 1 / 3: cannot connect / connection lost (home-assistant-js-websocket)
   if (code === 'access_view_only') return t('access.viewOnly' as Key); // this screen's role does not press it (model/access.ts): nothing was sent
   if (code === 'unauthorized' || code === 'not_allowed' || code === 2) return t('error.unauthorized');

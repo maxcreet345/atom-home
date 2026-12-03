@@ -1,3 +1,4 @@
+import { thermostatAlive } from './heating.ts';
 /* «Отопление · Центральный термостат и комнаты» from the catalog (model/card-catalog.ts): the heating screen of Criuleni (model/heating.ts) read
  * through the installer's bindings instead of the house's own entity names. What is not bound is a function the card does not have: no mode
  * switch without a mode list, no «Вернуть к общей» without the room's timer, no scenarios, no boiler (a card of its own, later). Pure. */
@@ -51,7 +52,7 @@ export function readHeatingLayout(reg: Registry, now: number, L: HeatLayout): He
   const weather = Object.keys(S).find(id => id.startsWith('weather.') && !unavailable(S[id].state));
   const none = { home: target, sleep: null, away: null, eco: null, vacation: null };
   return {
-    system, systemKnown, scenarioKnown: true, thermostat: L.central, thermostatOnline: !unavailable(th.state), mode, scenario: 'home', scenarioRaw: 'Дома', target, temps: none,
+    system, systemKnown, scenarioKnown: true, thermostat: L.central, thermostatOnline: thermostatAlive(th), thermostatModeKnown: !unavailable(th.state), mode, scenario: 'home', scenarioRaw: 'Дома', target, temps: none,
     sleep: { from: '23:00', to: '06:00' }, guests: false, eco: false, vacation: false, vacationReturn: null, vacationReturnId: null, scenarioOverride: false, hyst: null, security: null, rooms,
     boiler: { online: true, flame: null, flow: null, flowTarget: null, ret: null, dhw: null, dhwTarget: null, name: null, pressure: null, pressureLow: false, pressureHigh: false, relay: false, state: null },
     outdoor: { temp: weather && typeof S[weather].attributes.temperature === 'number' ? S[weather].attributes.temperature as number : null, state: weather ? S[weather].state : null },

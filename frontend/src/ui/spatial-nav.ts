@@ -36,7 +36,14 @@ export function nearest(from: Box, boxes: ReadonlyArray<Box>, dir: Dir): number 
 const FOCUSABLE = 'button, a[href], input, select, textarea, summary, [tabindex]';
 /** A control that needs the arrows for itself. */
 const OWN_ARROWS = 'textarea, select, [contenteditable=""], [contenteditable="true"], [role="slider"], [role="spinbutton"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"])';
-export const keepsArrows = (el: Element | null): boolean => !!el && typeof el.matches === 'function' && el.matches(OWN_ARROWS);
+/** SYS-01 (audit 02.12.2026): on a TV the first ↓ on «Устройства» went into the search field and stayed there — the menu and the tabs were out
+ *  of the remote's reach. A one-line field, a slider and a closed list keep only ← → (the cursor, the value); ↑ ↓ walk on. A text area, a
+ *  number field and a spin button use ↑ ↓ themselves and keep all four. */
+const ALL_ARROWS = 'textarea, [contenteditable=""], [contenteditable="true"], [role="spinbutton"], input[type="number"]';
+export const keepsArrows = (el: Element | null, dir?: Dir): boolean => {
+  if (!el || typeof el.matches !== 'function' || !el.matches(OWN_ARROWS)) return false;
+  return dir === undefined || dir === 'left' || dir === 'right' || el.matches(ALL_ARROWS);
+};
 
 const shown = (el: HTMLElement) => { const r = el.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return null; const cs = getComputedStyle(el); return cs.visibility === 'hidden' || cs.display === 'none' ? null : r; };
 /** What the arrows can reach now: focusable, enabled, visible, not under `inert`, not the skip link (it shows only when focused). */
@@ -60,7 +67,7 @@ export function arrowNav(win: Window, shell: () => HTMLElement | null, o: { tv: 
     const root = shell(); if (!root) return;
     if (pointer && !o.tv()) return;
     const target = (e.composedPath?.()[0] ?? e.target) as Element | null;
-    if (keepsArrows(target)) return;
+    if (keepsArrows(target, dir)) return;
     const scope = root.getRootNode() as Document | ShadowRoot, at = scope.activeElement as HTMLElement | null;
     const list = candidates(root); if (!list.length) return;
     let to: HTMLElement | null = null;

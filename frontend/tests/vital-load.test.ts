@@ -15,7 +15,8 @@ test('vital loads: which entities ask, by their id and the installer\'s words', 
   assert.equal(vitalAsk('switch.hall_ups_plug', 'Розетка ИБП'), 'confirm.vital.ups');
   assert.equal(vitalAsk('switch.any_thing', 'Розетка ИБП'), 'confirm.vital.ups', 'the name alone is enough');
   assert.equal(vitalAsk('switch.entrance_spm_apt8', 'SPM-Main'), 'confirm.vital.mains'); assert.equal(vitalAsk('switch.x', 'Ввод Sonoff SPM-4Relay'), 'confirm.vital.mains');
-  assert.equal(vitalAsk('switch.kitchen_boiler_plug', 'Розетка котла'), 'confirm.vital.boiler'); assert.equal(vitalAsk('switch.kitchen_boiler_dhw_enable', 'Котёл'), 'confirm.vital.boiler');
+  assert.equal(vitalAsk('switch.kitchen_boiler_plug', 'Розетка котла'), 'confirm.vital.boiler'); assert.equal(vitalAsk('switch.kitchen_boiler_dhw_enable', 'Котёл'), 'confirm.vital.boilerDhw');
+  assert.equal(vitalAsk('switch.kitchen_boiler_heating_enable', 'Котёл'), 'confirm.vital.boilerHeat'); assert.equal(vitalAsk('switch.kitchen_boiler_heat_relay', 'Отопление (сухой контакт котла)'), 'confirm.vital.boilerHeat');
   assert.equal(vitalAsk('switch.kitchen_fridge_plug', 'Розетка холодильника'), 'confirm.vital.fridge');
   assert.equal(vitalAsk('switch.hall_nas_plug', 'Розетка NAS'), 'confirm.vital.network'); assert.equal(vitalAsk('switch.office_router_socket', 'Розетка роутера'), 'confirm.vital.network');
   // not vital: ordinary sockets, words that only contain the letters, a Zigbee «router» switch, a socket's own settings

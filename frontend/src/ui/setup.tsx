@@ -383,7 +383,7 @@ function HomeTab({ config, fresh, patch, ask, onImport, t, lock, onReorder }: { 
     // a price dated after the house's today is what the tariff editor itself refuses: a pasted text does not bring it in either, and it is counted among the skipped
     const kept = normaliseTariffs(r.config.energy.tariffs, dayKey(houseDate())), future = r.config.energy.tariffs.length - kept.length, next = future ? { ...r.config, energy: { tariffs: kept } } : r.config, dropped = r.warnings.length + future;
     setErr(''); const was = configCounts(config), will = configCounts(next), sent = version.current;
-    ask({ text: `${t('setup.import.ask', { r0: was.rooms, r1: will.rooms, d0: was.devices, d1: will.devices, b0: was.buttons, b1: will.buttons, a0: was.alarms, a1: will.alarms, t0: was.tariffs, t1: will.tariffs })}${dropped ? ' ' + t('setup.import.dropped', { n: dropped }) : ''}${accessChange(config, next, t)}`, yes: t('setup.import.yes'), run: () => send(next, sent) });
+    ask({ text: `${t('setup.import.ask', { r0: was.rooms, r1: will.rooms, d0: was.devices, d1: will.devices, b0: was.buttons, b1: will.buttons, a0: was.alarms, a1: will.alarms, t0: was.tariffs, t1: will.tariffs, c0: was.cards, c1: will.cards })}${dropped ? ' ' + t('setup.import.dropped', { n: dropped }) : ''}${accessChange(config, next, t)}`, yes: t('setup.import.yes'), run: () => send(next, sent) });
   };
   const logo = (v: string) => { const url = v.trim(); if (url && !/^(data:image\/(png|jpeg|webp);base64,|\/local\/|https?:\/\/)/.test(url)) return t('setup.err.logo'); patch(c => { c.home.logo = url || null; }); };
   return <div className="at-setup-home" inert={lock}>

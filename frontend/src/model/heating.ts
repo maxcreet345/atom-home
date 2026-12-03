@@ -7,6 +7,10 @@ import { readHeatingLayout, type HeatLayout } from './heating-layout.ts';
  * the Tuya thermostat in the living room only switches the system and sets the common temperature;
  * five SONOFF heads follow that temperature by the room sensors; the MINI-D relay asks the boiler for heat while any head heats;
  * a room's own change holds three hours in «Авто»; an open window stops its room's head after a minute. */
+/** A thermostat is on the link unless HA says `unavailable`. `unknown` after a restart of HA, while it still sends the room's temperature, is a
+ * thermostat whose MODE is not known yet — not one without a link (audit 02.12.2026, CL-01: it turned the heating tile red and hid the boiler's
+ * pressure). `unknown` with no reading at all says nothing about it, and is taken as lost. */
+export const thermostatAlive = (th: StateRow | undefined) => !!th && th.state !== 'unavailable' && !(th.state === 'unknown' && (th.attributes.current_temperature ?? null) === null);
 export type HeatAction = 'heating' | 'idle' | 'off' | 'window' | 'offline';
 /** `known: false` — the window's sensor does not answer: it is not a closed window (audit 09.11.2026) */
 export interface HeatWindow { id: string; name: string; open: boolean; known: boolean; since: number | null }
@@ -30,7 +34,7 @@ export interface Boiler {
 }
 export type Scenario = 'home' | 'sleep' | 'away' | 'eco' | 'vacation';
 export interface Heating {
-  system: boolean; systemKnown: boolean; scenarioKnown: boolean; thermostat: string; thermostatOnline: boolean; mode: 'auto' | 'manual';
+  system: boolean; systemKnown: boolean; scenarioKnown: boolean; thermostat: string; thermostatOnline: boolean; /** false while HA has not heard its mode (`unknown` after a restart) though it still reports the room */ thermostatModeKnown: boolean; mode: 'auto' | 'manual';
   scenario: Scenario; scenarioRaw: string; target: number | null; temps: Record<Scenario, number | null>;
   sleep: { from: string; to: string }; guests: boolean; eco: boolean; vacation: boolean;
   /** the day the house is warm again (YYYY-MM-DD), only while it is today or ahead: a date left from the last trip is not a return date, nor is
@@ -117,7 +121,7 @@ export function readHeating(reg: Registry, now = Date.now(), layout?: HeatLayout
   const pLow = helper('binary_sensor.kitchen_boiler_pressure_low'), pHigh = helper('binary_sensor.kitchen_boiler_pressure_high');
   const weather = ['weather.forecast_home', ...Object.keys(S).filter(id => id.startsWith('weather.'))].find(id => S[id] && !unavailable(S[id].state));
   return {
-    system: on('input_boolean.heating_system'), systemKnown: ['on', 'off'].includes(s('input_boolean.heating_system')?.state ?? ''), scenarioKnown: scenarioRaw in SCENARIO, thermostat: 'climate.living_thermostat', thermostatOnline: !!th && !unavailable(th.state),
+    system: on('input_boolean.heating_system'), systemKnown: ['on', 'off'].includes(s('input_boolean.heating_system')?.state ?? ''), scenarioKnown: scenarioRaw in SCENARIO, thermostat: 'climate.living_thermostat', thermostatOnline: thermostatAlive(th), thermostatModeKnown: !!th && !unavailable(th.state),
     mode: s('input_select.heating_mode')?.state === 'Ручной' ? 'manual' : 'auto',
     scenario: SCENARIO[scenarioRaw] ?? 'home', scenarioRaw, target: n(s('sensor.heating_target_temp')),
     temps: { home: v('home'), sleep: v('sleep'), away: v('away'), eco: v('eco'), vacation: v('vacation') },

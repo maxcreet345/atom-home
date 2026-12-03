@@ -69,10 +69,13 @@ export const onOffOf = (state: string | undefined): boolean | null => state === 
  * kettle answers through its cloud a few seconds later, and in that gap the sheet still said «Ожидание» with a live «Включить»: a second tap sent
  * the target and the switch again. */
 export const HOLD_MS = 6000;
+const ERR_MS = 10000;
 export function useRun(host: Host, t: T) {
   const [busy, setBusy] = useState<string | null>(null), [err, setErr] = useState(''), running = useRef(false), held = useRef<ReturnType<typeof setTimeout> | null>(null);
   const release = () => { if (held.current) clearTimeout(held.current); held.current = null; running.current = false; setBusy(null); };
   useEffect(() => () => { if (held.current) clearTimeout(held.current); }, []);
+  // a refusal is about that press: it is gone after 10 s, not left red on every tab until the next command (audit 02.12.2026, EC-07)
+  useEffect(() => { if (!err) return; const id = setTimeout(() => setErr(''), ERR_MS); return () => clearTimeout(id); }, [err]);
   const run = async (key: string, steps: Array<[string, string, Record<string, unknown>]>, holdMs = 0): Promise<boolean> => {
     if (running.current || !steps.length) return false;
     if (!host.online) { setErr(t('ui.offline')); return false; }
@@ -81,7 +84,7 @@ export function useRun(host: Host, t: T) {
     if (holdMs > 0) held.current = setTimeout(release, holdMs); else release();
     return true;
   };
-  return { busy, err, run, running: () => running.current, /** the state the command asked for has arrived */ seen: () => { if (held.current) release(); } };
+  return { busy, err, run, running: () => running.current, /** forget the last refusal (a tab changed) */ clearErr: () => setErr(''), /** the state the command asked for has arrived */ seen: () => { if (held.current) release(); } };
 }
 const STEP_SEND_MS = 600;
 export function KettleSheet(props: Props & { room?: string; onClose: () => void; wide?: boolean }) {

@@ -14,7 +14,7 @@ export function toastLife(text: string, ms = 6000): number {
 /** The shell's question before a command: what is asked and what the two buttons say (the first one is the one that changes nothing).
  *  Opening the water while a leak sensor is wet takes the Security panel's own words — from a room page and from the valve's sheet alike —
  *  the leak is named and the safe choice («Оставить закрытым») is the prominent one (docs/SECURITY.md, «Кран: открыть»). */
-export function confirmWords(a: Action, device: string, t: T, security: Security | null): { text: string; no: string; yes: string; leak: boolean } {
+export function confirmWords(a: Action, device: string, t: T, security: Security | null, value?: unknown, valueText?: (v: string) => string): { text: string; no: string; yes: string; leak: boolean } {
   // an owner's button that opens the water (`valve.*`, or `homeassistant.turn_on` at a valve: `mandatoryRisk`) names the leak the same way (CODEX-001)
   if (((a.domain === 'valve' && a.service === 'open_valve') || (a.risk === 'water' && a.id.startsWith('custom:'))) && security) {
     const ask = valveOpenAsk(security, t);
@@ -22,10 +22,19 @@ export function confirmWords(a: Action, device: string, t: T, security: Security
   }
   // a clean started from an owner's button asks the vacuum's own question («Начать уборку всего дома? Робот поедет сразу»)
   if (a.domain === 'vacuum' && a.id.startsWith('custom:') && starts(a.domain, a.service)) return { text: t('module.vac.startAskAll' as Key), no: t('confirm.no'), yes: t('module.vac.startYes' as Key), leak: false };
+  // SET-06: an owner's button that restarts or stops HA (or its server) says what the house loses meanwhile
+  if (a.risk === 'system') { const v = a.service === 'restart' ? 'restart' : a.service === 'stop' ? 'stop' : a.service === 'host_reboot' ? 'reboot' : 'shutdown'; return { text: t(`confirm.system.${v}` as Key), no: t('confirm.no'), yes: t(`confirm.system.${v}Yes` as Key), leak: false }; }
   if (a.ask) return { text: t(a.ask, { device }), no: t('confirm.no'), yes: t(a.askYes ?? 'ui.turnOff'), leak: false };
   if (a.question) { const yes = a.yes ?? (t(a.label as Key) === a.label ? a.label : t(a.label as Key)); return { text: a.question, no: t('confirm.no'), yes, leak: false }; }
   const special = `confirm.${a.domain === 'alarm_control_panel' ? 'alarm' : a.domain}.${a.id}` as Key, hasSpecial = t(special) !== special;
   const label = t(a.label as Key) === a.label ? a.label : t(a.label as Key);
+  // a device's own setting (CL-07, DM-09 of the audit of 02.12.2026): the verb and the chosen value, not «Выполнить «Защита от детей» для …»
+  if (!hasSpecial && a.id !== 'all_off' && ((a.kind === 'toggle' && typeof value === 'boolean') || ((a.kind === 'select' || a.kind === 'number') && value !== undefined && value !== null))) {
+    const what = (t(a.label as Key) === a.label ? a.label : t(a.label as Key)).trim(), one = what === device;
+    if (a.kind === 'toggle') return { text: t(value ? (one ? 'confirm.set.on1' : 'confirm.set.on') : (one ? 'confirm.set.off1' : 'confirm.set.off'), { action: what, device }), no: t('confirm.no'), yes: t(value ? 'action.on' : 'action.off'), leak: false };
+    const v = a.kind === 'select' && valueText ? valueText(String(value)) : `${String(value)}${a.unit ? ` ${a.unit}` : ''}`;
+    return { text: t(one ? 'confirm.set.value1' : 'confirm.set.value', { action: what, device, value: v }), no: t('confirm.no'), yes: t('confirm.set.yes'), leak: false };
+  }
   const text = a.id === 'all_off' ? t('confirm.lightsOff', { n: a.entityId.split(',').length }) : hasSpecial ? t(special, { device }) : label === device ? t('confirm.text.one', { action: label }) : t('confirm.text', { action: label, device });
   return { text, no: t('confirm.no'), yes: hasSpecial ? label : t('confirm.yes'), leak: false };
 }

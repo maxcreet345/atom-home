@@ -3,8 +3,10 @@ import type { Host } from './host.ts';
 
 /** A command the panel itself did not send: the house is unreachable. `errorText` turns it into «Нет связи с домом». */
 export class CommandError extends Error {
-  readonly code: 'offline';
-  constructor(code: 'offline' = 'offline') { super(code); this.code = code; this.name = 'CommandError'; }
+  /** `noEffect`: the house took the command, but the state it should have changed did not change (a lamp that did not answer, Alarmo that did
+   * not arm): told, not taken for success (audit 02.12.2026, RL-21 / SC-06) */
+  readonly code: 'offline' | 'noEffect';
+  constructor(code: 'offline' | 'noEffect' = 'offline') { super(code); this.code = code; this.name = 'CommandError'; }
 }
 export interface RunOptions {
   /** A slider that streams values: a newer value may overlap the one still on its way (no «already pending» drop). */
@@ -12,6 +14,8 @@ export interface RunOptions {
   /** After the house accepted the command the key stays pending until this says the new state has arrived, or `untilMs` (4 s) passed. */
   until?: () => boolean;
   untilMs?: number;
+  /** How long after the command the new state may still come before the panel says it did not (default 8 s; the key is released at `untilMs`). */
+  noEffectMs?: number;
   /** The caller shows the refusal in its own place (a line in its card): it gets the ready sentence and no toast is shown. */
   onError?: (text: string, error: unknown) => void;
 }
@@ -46,8 +50,9 @@ export function createCommands(deps: CommandDeps): Commands {
   // the shell is told (and redraws) only when the SET of keys changes: a slider that streams overlapping values is one «busy», not one per value
   const hold = (key: string) => { const n = counts.get(key) ?? 0; counts.set(key, n + 1); if (!n) publish(); };
   const release = (key: string) => { const n = (counts.get(key) ?? 1) - 1; if (n > 0) counts.set(key, n); else { counts.delete(key); publish(); } };
-  const settle = (until: () => boolean, ms: number) => new Promise<void>(done => {
-    const t0 = Date.now(), look = () => { let ok = false; try { ok = until(); } catch { ok = true; } if (ok || Date.now() - t0 >= ms) done(); else setTimeout(look, 100); };
+  /** true when `until` came true within `ms`, false when the time ran out */
+  const settle = (until: () => boolean, ms: number, t0 = Date.now()) => new Promise<boolean>(done => {
+    const look = () => { let ok = false; try { ok = until(); } catch { ok = true; } if (ok) done(true); else if (Date.now() - t0 >= ms) done(false); else setTimeout(look, 100); };
     look();
   });
   // refusals go to the house's log once each (runtime/report.ts): a call that failed inside a `run` is told by the call, not again by the run
@@ -60,7 +65,12 @@ export function createCommands(deps: CommandDeps): Commands {
       if (!o.stream && counts.has(key)) return false;
       if (!deps.host().online) { refuse(new CommandError('offline'), o, key); return false; }
       hold(key);
-      try { await work(); if (o.until && !o.stream) await settle(o.until, o.untilMs ?? 4000); return true; }
+      try {
+        await work(); const t0 = Date.now();
+        // the key is free again at `untilMs`; the state may still come a little later — if it does not, the command did nothing, and that is said
+        if (o.until && !o.stream && !await settle(o.until, o.untilMs ?? 4000, t0)) { const until = o.until; void settle(until, Math.max(o.noEffectMs ?? 8000, o.untilMs ?? 4000), t0).then(came => { if (!came) refuse(new CommandError('noEffect'), o, key); }); }
+        return true;
+      }
       catch (e) { refuse(e, o, key); return false; }
       finally { release(key); }
     },

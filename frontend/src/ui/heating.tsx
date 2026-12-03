@@ -49,6 +49,8 @@ export function useAct(t: T) {
 /** After the common temperature changed the automation puts it on every head: for that half a minute a room's own − / + would be undone, so they wait. */
 const HOLD_MS = 30000; let commonAt = 0; const holdSubs = new Set<() => void>();
 const markCommon = () => { commonAt = Date.now(); holdSubs.forEach(f => f()); };
+/** the common temperature was refused: nothing is being applied, the rooms are free at once (they stood «Применяю…» and locked for 30 s: CL-03) */
+const dropCommon = () => { commonAt = 0; holdSubs.forEach(f => f()); };
 function useCommonHold(): boolean {
   const [, tick] = useState(0), left = commonAt + HOLD_MS - Date.now();
   useEffect(() => { const f = () => tick(x => x + 1); holdSubs.add(f); return () => { holdSubs.delete(f); }; }, []);
@@ -96,6 +98,8 @@ function roomWord(r: HeatRoom, t: T, now: number) {
 function sentence(h: Heating, t: T, lang: Lang): string {
   if (!h.systemKnown) return tk(t, 'noState');
   if (!h.system) return tk(t, 'offSentence');
+  // the boiler's pressure is something to do now («подпитайте»): it is said before a thermostat that does not answer
+  if (h.boiler.pressureLow || h.boiler.pressureHigh) return tk(t, h.boiler.pressureLow ? 'pressureLow' : 'pressureHigh', { v: h.boiler.pressure === null ? '—' : h.boiler.pressure.toLocaleString(LOC[lang], { maximumFractionDigits: 2 }) });
   if (!h.thermostatOnline) return tk(t, 'screenOff');
   // a boiler whose bus is silent, or whose relay does not answer, is said on the tile too, after a lost head and beside the rooms' state
   const off = h.rooms.filter(r => r.action === 'offline'), tail = !partsOf(h).boiler ? '' : !h.boiler.online ? tk(t, 'boilerSilent') : h.boiler.relay === null ? tk(t, 'relaySilent') : '';
@@ -156,7 +160,7 @@ function Chip({ r, t, lang, now }: { r: HeatRoom; t: T; lang: Lang; now: number 
 /** The house's − / + : the value goes out with the mode and scenario of the tap, and the rooms' own steppers wait while the automation applies it. */
 function useHouse(h: Heating, host: Host, t: T, lang: Lang) {
   const act = heatingActions(h, host), hv = houseValue(h, lang), ui = useAct(t);
-  const st = useStepper(hv.value, v => { markCommon(); return act.house(v); }, e => ui.fail('house', e), () => ui.ok('house'), 8, 24, hv.lo);
+  const st = useStepper(hv.value, v => { markCommon(); return act.house(v); }, e => { dropCommon(); ui.fail('house', e); }, () => ui.ok('house'), 8, 24, hv.lo);
   return { act, hv, ui, st, text: st.pending && st.shown !== null ? setT(st.shown, lang) : hv.text };
 }
 /** One room in the short list of a small card (sizes t, and a narrow 2×2): its short name and its reading; a heating room glows, a window or a lost head says so to a reader. */
@@ -297,7 +301,7 @@ export function HeatingPanel({ h, host, t, lang, now, sensors }: { h: Heating; h
         {h.system || !h.systemKnown ? <div className="at-heat-hero-temp"><Stepper value={st.shown} text={text} onStep={st.step} t={t} label={tk(t, 'houseTemp')} wait={offline} onWait={() => ui.refuse('house')} atMin={st.atMin} atMax={st.atMax} pending={st.pending} /><small className="at-heat-cap">{caption(h, t)}</small></div> : <div className="at-heat-hero-temp"><b className="at-heat-offword">{tk(t, 'offWord')}</b><small className="at-heat-cap">{tk(t, 'offHint')}</small></div>}
         <ul className="at-heat-hero-facts">
         {partsOf(h).boiler && <li className={(m => m ? `is-${m}` : '')(boilerMark(h.boiler))}><Icon name={!h.boiler.online || h.boiler.relay === null ? 'warning' : 'flame'} size={15} />{!h.boiler.online ? tk(t, 'f.boilerOff') : h.boiler.relay === null ? tk(t, 'b.relayLost') : h.boiler.flame ? tk(t, 'f.burning', { v: setT(h.boiler.flow === null ? null : Math.round(h.boiler.flow), lang) }) : h.boiler.flame === null ? tk(t, 'b.flameUnknown') : tk(t, 'f.rest')}</li>}
-        <li><Icon name="thermo" size={15} />{h.thermostatOnline ? tk(t, 'f.screen') : tk(t, 'f.screenOff')}</li>
+        <li><Icon name="thermo" size={15} />{!h.thermostatOnline ? tk(t, 'f.screenOff') : h.thermostatModeKnown ? tk(t, 'f.screen') : tk(t, 'f.screenModeUnknown')}</li>
         <li className={openN || deafN ? 'is-warn' : ''}><Glyph d={WIN} />{[openN ? tk(t, 'f.winOpen', { n: openN }) : '', deafN ? tk(t, 'f.winSilent', { n: deafN }) : ''].filter(Boolean).join(' · ') || tk(t, 'f.winClosed')}</li>
       </ul>
         <div className="at-heat-hero-side">{(h.system || !h.systemKnown) && partsOf(h).mode && <ModeSwitch h={h} t={t} busy={ui.pending('mode')} stale={offline} onStale={() => ui.refuse('mode')} onMode={m => ui.run('mode', () => act.mode(m))} />}{partsOf(h).mode && <small className="at-heat-modehint">{h.mode === 'manual' ? tk(t, 'manualHint') : tk(t, 'autoHint')}</small>}

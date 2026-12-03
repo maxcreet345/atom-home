@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRangeCommit } from './range-commit.ts';
 import { readOnlyClass } from '../runtime/actions.ts';
 import type { HomeDevice, EntityRef } from '../model/discover.ts';
 import type { Runner } from './sheet.tsx';
@@ -52,11 +53,14 @@ function VSlider({ pct, on, kelvin, disabled, offline, label, offText, onChange,
 /** Colour temperature strip: warm → cold, drag or tap, commits on release. */
 function TempStrip({ value, min, max, disabled, offline, label, onCommit }: { value: number; min: number; max: number; disabled: boolean; offline?: boolean; label: string; onCommit: (k: number) => void }) {
   const ref = useRef<HTMLDivElement>(null); const [draft, setDraft] = useState<number | null>(null);
+  // arrow keys move the strip at once and send one command when they rest (each press was its own command, and the knob stayed put: audit RL-10)
+  const [keyed, setKeyed] = useState<number | null>(null), keyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => { setKeyed(null); }, [value]);
   const at = (e: PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return clampKelvin(min + (max - min) * Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), min, max); };
-  const k = draft ?? value, x = max > min ? (100 * (k - min) / (max - min)) : 50;
+  const k = draft ?? keyed ?? value, x = max > min ? (100 * (k - min) / (max - min)) : 50;
   return <div ref={ref} className={`at-temp-strip ${disabled ? 'is-disabled' : ''}`} role="slider" aria-orientation="horizontal" aria-valuemin={min} aria-valuemax={max} aria-valuenow={k} aria-valuetext={`${k} K`} aria-disabled={disabled || offline || undefined} aria-label={label} tabIndex={disabled ? -1 : 0} style={`--x:${x.toFixed(1)}%`}
     onPointerDown={e => { if (disabled) return; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); setDraft(at(e)); }} onPointerMove={e => { if (draft !== null) setDraft(at(e)); }} onPointerUp={e => { if (draft === null) return; const v = at(e); setDraft(null); onCommit(v); }} onPointerCancel={() => setDraft(null)}
-    onKeyDown={e => { const v = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? k + 100 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? k - 100 : e.key === 'PageUp' ? k + 500 : e.key === 'PageDown' ? k - 500 : e.key === 'Home' ? min : e.key === 'End' ? max : null; if (v !== null && !disabled) { e.preventDefault(); onCommit(clampKelvin(v, min, max)); } }}><i /></div>;
+    onKeyDown={e => { const v = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? k + 100 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? k - 100 : e.key === 'PageUp' ? k + 500 : e.key === 'PageDown' ? k - 500 : e.key === 'Home' ? min : e.key === 'End' ? max : null; if (v !== null && !disabled) { e.preventDefault(); const c = clampKelvin(v, min, max); setKeyed(c); if (keyTimer.current) clearTimeout(keyTimer.current); keyTimer.current = setTimeout(() => { keyTimer.current = null; onCommit(c); }, 600); } }}><i /></div>;
 }
 /** The dimmable lamp: slider, quick levels, temperature with presets, effects, the ambient light. A relay lamp gets the big bulb and the power row instead. */
 export function LightBody({ device, runner, t, lang, host, sleepAt }: Common & { host?: Host; sleepAt?: string | null }) {
@@ -105,6 +109,7 @@ type Turn = (action: Action, value?: unknown) => void;
 function AmbientRows({ device, ambient, runner, turn, t, lang, offline }: Common & { ambient: EntityRef; turn: Turn }) {
   const a = ambient.attributes, on = isOn(ambient), avail = ambient.available, pct = brightnessPct(a) ?? 0, cur = nearestColor(a.rgb_color), hex = ambientHex(a), k = kelvinOf(a), range = kelvinRange(a);
   const colour = cur ? t(`light.color.${cur}` as Key) : k !== null && !Array.isArray(a.rgb_color) ? (k <= 3500 ? t('light.white.warm') : t('light.white.cold')) : '';
+  const ambCommit = useRangeCommit(v => void runner.run(device, act(ambient.id, 'brightness', { transition: 0.3 }), v));
   return <div className="ah-rows at-amb">
     <div className="ah-row"><span className="ah-row-icon" style={`--tile:${on && avail ? hex : '#8e8e93'}`}><Icon name="sun" size={18} /></span><span className="ah-row-text"><strong>{t('light.ambient')}</strong><small>{!avail ? t('state.unavailable') : on ? [colour, `${pct} %`].filter(Boolean).join(' · ') : t('state.off')}</small></span>
       <Switch on={on} disabled={!avail} offline={offline} label={t('light.ambient')} onToggle={() => turn(act(ambient.id, 'toggle', undefined, 'toggle', 'toggle'), !on)} /></div>
@@ -113,7 +118,7 @@ function AmbientRows({ device, ambient, runner, turn, t, lang, offline }: Common
         {hasColor(a) && AMBIENT_COLORS.map(c => <button type="button" className={`at-amb-dot ${cur === c.key ? 'is-on' : ''}`} aria-pressed={cur === c.key} style={`--c:${rgbHex(c.rgb)}`} aria-label={t(`light.color.${c.key}` as Key)} {...held(false, offline)} onClick={() => turn(act(ambient.id, 'color', undefined, 'turn_on', 'select'), c.rgb)} />)}
         {hasColorTemp(a) && <><button type="button" className={`at-amb-dot is-white ${!cur && k !== null && k <= 3500 ? 'is-on' : ''}`} style={`--c:${kelvinColor(2700)}`} aria-label={t('light.white.warm')} {...held(false, offline)} onClick={() => void runner.run(device, act(ambient.id, 'color_temp'), clampKelvin(2700, range.min, range.max))} /><button type="button" className={`at-amb-dot is-white ${!cur && k !== null && k > 3500 ? 'is-on' : ''}`} style={`--c:${kelvinColor(6000)}`} aria-label={t('light.white.cold')} {...held(false, offline)} onClick={() => void runner.run(device, act(ambient.id, 'color_temp'), clampKelvin(6000, range.min, range.max))} /></>}
       </div>
-      {isDimmable(a) && <input type="range" className="at-amb-range" min={1} max={100} step={1} value={pct} aria-label={`${t('light.ambient')} · ${t('action.brightness')}`} {...held(false, offline)} style={`--c:${hex}`} onChange={ev => void runner.run(device, act(ambient.id, 'brightness', { transition: 0.3 }), Number((ev.target as HTMLInputElement).value))} />}
+      {isDimmable(a) && <input type="range" className="at-amb-range" min={1} max={100} step={1} value={pct} aria-label={`${t('light.ambient')} · ${t('action.brightness')}`} {...held(false, offline)} style={`--c:${hex}`} {...ambCommit} />}
     </div>}
   </div>;
 }
@@ -127,6 +132,7 @@ function StripRows({ device, strip, powered, runner, turn, t, lang, offline }: C
   const sceneName = (o: string) => { const key = `light.scene.${o}` as Key; return t(key) !== key ? t(key) : o.replace(/_/g, ' '); };
   const colour = cur ? t(`light.color.${cur}` as Key) : k !== null && !Array.isArray(a.rgb_color) ? (k <= 3500 ? t('light.white.warm') : t('light.white.cold')) : '';
   const line = !powered ? t('light.stripOff') : !strip.available ? t('state.unavailable') : [on && scene && scenes.includes(scene.state) ? sceneName(scene.state) : null, on ? colour : null, on && pct !== null ? `${pct} %` : null].filter(Boolean).join(' · ') || t('light.stripReady');
+  const stripCommit = useRangeCommit(v => void runner.run(device, act(strip.id, 'brightness', { transition: 0.3 }), v));
   return <div className="ah-group at-strip">
     <div className="ah-row"><span className="ah-row-icon" style={`--tile:${avail && on ? hex : '#8e8e93'}`}><Icon name="sun" size={18} /></span><span className="ah-row-text"><strong>{t('light.strip')}</strong><small>{line}</small></span></div>
     <div className={`at-amb-row at-strip-body ${avail ? '' : 'is-off'}`} aria-disabled={!avail || undefined}>
@@ -134,7 +140,7 @@ function StripRows({ device, strip, powered, runner, turn, t, lang, offline }: C
         {hasColor(a) && AMBIENT_COLORS.map(c => <button type="button" className={`at-amb-dot ${on && cur === c.key ? 'is-on' : ''}`} style={`--c:${rgbHex(c.rgb)}`} {...held(false, offline)} disabled={!avail} aria-label={t(`light.color.${c.key}` as Key)} onClick={() => turn(act(strip.id, 'color', undefined, 'turn_on', 'select'), c.rgb)} />)}
         {hasColorTemp(a) && <><button type="button" className={`at-amb-dot is-white ${on && !cur && k !== null && k <= 3500 ? 'is-on' : ''}`} style={`--c:${kelvinColor(2700)}`} {...held(false, offline)} disabled={!avail} aria-label={t('light.white.warm')} onClick={() => void runner.run(device, act(strip.id, 'color_temp'), clampKelvin(2700, range.min, range.max))} /><button type="button" className={`at-amb-dot is-white ${on && !cur && k !== null && k > 3500 ? 'is-on' : ''}`} style={`--c:${kelvinColor(6000)}`} {...held(false, offline)} disabled={!avail} aria-label={t('light.white.cold')} onClick={() => void runner.run(device, act(strip.id, 'color_temp'), clampKelvin(6000, range.min, range.max))} /></>}
       </div>
-      <input type="range" className="at-amb-range" min={1} max={100} step={1} value={pct ?? 100} {...held(false, offline)} disabled={!avail} aria-label={`${t('light.strip')} · ${t('action.brightness')}`} style={`--c:${hex}`} onChange={ev => void runner.run(device, act(strip.id, 'brightness', { transition: 0.3 }), Number((ev.target as HTMLInputElement).value))} />
+      <input type="range" className="at-amb-range" min={1} max={100} step={1} value={pct ?? 100} {...held(false, offline)} disabled={!avail} aria-label={`${t('light.strip')} · ${t('action.brightness')}`} style={`--c:${hex}`} {...stripCommit} />
       {scene && scenes.length > 0 && <><small className="at-light-title">{t('light.scenes')}</small><div className="hm-chips at-strip-scenes">{scenes.map(o => <button type="button" className={`hm-pill ${on && scene.state === o ? 'is-on' : ''}`} aria-pressed={on && scene.state === o} {...held(false, offline)} disabled={!avail} onClick={() => turn(act(scene.id, 'option', undefined, 'select_option', 'select'), o)}>{sceneName(o)}</button>)}</div></>}
     </div>
   </div>;

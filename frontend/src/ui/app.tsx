@@ -16,7 +16,7 @@ import { FryerSheet } from '../modules/airfryer.tsx';
 import { AirSheet } from '../modules/air.tsx';
 import type { Alarm } from '../model/config.ts';
 import { Guard } from './guard.tsx';
-import { DeviceSheet, heatOn, stepTarget, type Runner } from './sheet.tsx';
+import { DeviceSheet, heatOn, stepTarget, optionLabel, namesOf, type Runner } from './sheet.tsx';
 import { stateText, isOn, num, co2Level, withRoom, errorText, nameUnderRoom, wattsText, powerWatts } from './format.ts';
 import { createCommands, guardHost } from '../runtime/commands.ts';
 import { metricLabel, modelText, held } from './cards.tsx';
@@ -36,7 +36,7 @@ import { HeadTools } from './head-tools.tsx';
 import { panelLayout, panelInput, peopleChips } from './panel-size.ts';
 import { setHouseZone, houseDate, dateFormat } from '../runtime/zone.ts';
 import { meterName } from '../model/energy-load.ts';
-import { CamerasTile, CamerasPanel, useShown, type CamView } from './cameras.tsx';
+import { CamerasTile, CamerasPanel, useShown, useStillProbe, type CamView } from './cameras.tsx';
 import { HeatingTile, HeatingPanel } from './heating.tsx';
 import { climateSensors } from '../model/climate-sensors.ts';
 import { street } from '../model/street.ts';
@@ -174,7 +174,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   // the cards the installer added from the catalog (model/card-catalog.ts): each its own device of the house, drawn by the panel's own tile and
   // sheet; a card whose required fields are not bound is not drawn for the residents. The heating scheme is drawn by the heating screen.
   const cardViews = useMemo<InstanceView[]>(() => config.profileInstances ? instanceViews(registry, config.profileInstances, a => found.rooms.find(r => r.id === a)?.name ?? null, undefined, k => t(k as Key)).filter(v => !selfDrawn(v.profile) /* a module or the panel's own card draws itself */ && (!deviceFilter || deviceFilter(v.device))) : [], [registry, config.profileInstances, found.rooms, t, deviceFilter]);
-  const home = useMemo(() => { const own = cardViews.filter(v => !v.incomplete.length && v.profile.renderer !== 'heatingRooms').map(v => ({ ...v.device, photo: config.devices[`d:${v.device.haDeviceId}`]?.photo ?? (v.instance.legacyKey ? config.devices[v.instance.legacyKey]?.photo : null) ?? null, ...(v.profile.renderer === 'appliance' ? { tileLine: (() => { try { return familyOf(v.profile.card)?.tileLine?.(registry, v.instance, t, lang) ?? null; } catch { return null; } })() } : {}) }));
+  const home = useMemo(() => { const own = cardViews.filter(v => !v.incomplete.length && v.profile.renderer !== 'heatingRooms').map(v => ({ ...v.device, photo: config.devices[`d:${v.device.haDeviceId}`]?.photo ?? (v.instance.legacyKey ? config.devices[v.instance.legacyKey]?.photo : null) ?? null, ...(v.profile.renderer === 'appliance' ? { tileLine: (() => { try { return quietCard(v) ? t('state.unknown') : familyOf(v.profile.card)?.tileLine?.(registry, v.instance, t, lang) ?? null; } catch { return null; } })() } : {}) }));
     // one HA weather device may carry two entities with its first silent (Met.no: «Home Assistant» unavailable, «Home» alive): the tile AND the sheet
     // read the one that answers; the device's key and its settings stay the same (audit 22.11.2026, H-1)
     const silent = (e: { available: boolean; state: string }) => !e.available || e.state === 'unknown' || e.state === 'unavailable';
@@ -204,7 +204,10 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
       else if (encode(decode(navigationWindow.location.hash)) !== encode(viewNow.current) && backLayer()) { stayOn(navigationWindow, viewNow.current); return; }
       leavePage(); arrival.current = 'back'; setConfirm(null); const hash = navigationWindow.location.hash, v = decode(hash); if (hash.length > 1 && encode(v) !== hash) replaceView(navigationWindow, v); /* «#nonsense» is Home and says so */ setView(v); }; navigationWindow.addEventListener('popstate', pop); navigationWindow.addEventListener('hashchange', pop); return () => { navigationWindow.removeEventListener('popstate', pop); navigationWindow.removeEventListener('hashchange', pop); }; }, [navigationWindow]);
   useEffect(() => { const hash = navigationWindow.location.hash; if (hash.length > 1 && encode(decode(hash)) !== hash) replaceView(navigationWindow, decode(hash)); /* a cold «#nonsense» is Home and says so at once, not after the first tap */ }, [navigationWindow]);
-  const full = (next: Partial<View>) => ({ section: viewNow.current.section, room: null, device: null, filter: null, ...next }) as View;
+  // a sheet opened on a page keeps the page's tab under it (1.48 review: «Журнал» of «Безопасность» fell back to «Охрана» when a sheet opened,
+  // and closing the sheet showed the other tab)
+  const full = (next: Partial<View>) => { const cur = viewNow.current, keep = !!next.device && !('filter' in next) && (next.section ?? cur.section) === cur.section;
+    return ({ section: cur.section, room: null, device: null, filter: keep ? cur.filter : null, ...next }) as View; };
   const show = (v: View) => { leavePage(); arrival.current = 'new'; setConfirm(null); setView(v); };
   /** Opens a page or a sheet: a new history entry. */
   const go = (next: Partial<View>) => { const v = full(next); if (pushView(navigationWindow, v)) show(v); };
@@ -422,7 +425,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const rooms = home.rooms.filter(r => !r.hidden && (r.id === NO_ROOM ? host.admin : (!!r.photo || enabled.some(d => d.roomId === r.id && LIVING.includes(d.kind)))));
   const roomName = (id: string) => home.rooms.find(r => r.id === id)?.name || t('room.none');
   const secMotion: MotionSensor[] = secDevices.filter(isMotion).map(d => ({ id: d.primary.id, name: inRoomName(d, roomName(d.roomId)), room: roomName(d.roomId), on: !d.primary.available || !['on', 'off'].includes(d.primary.state) ? null : d.primary.state === 'on', since: Date.parse(d.primary.lastChanged) || null }));
-  const camLink = <CamerasLink views={camViews} t={t} onOpen={() => pages.includes('camera') ? go({ section: 'camera' }) : camViews[0] && go({ section: 'security', device: camViews[0].device.key })} />;
+  const camLink = <CamerasLink views={camViews} t={t} host={host} onOpen={() => pages.includes('camera') ? go({ section: 'camera' }) : camViews[0] && go({ section: 'security', device: camViews[0].device.key })} />;
   // «Всё ли в порядке?» — the house status strip above Home's cards (model/house-status.ts; release «classic», from design 2026 phase 2)
   const boilerMod = modules.find(m => m.def.id === 'boiler_ebus'), boilerP = boilerMod?.entities.pressure ? Number(registry.states[boilerMod.entities.pressure]?.state) : NaN;
   // the catalog's cards put on a page (model/card-catalog.ts PAGE_PLACES): the appliance's tile there, opening its own sheet on that page
@@ -499,7 +502,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     const placeSec = pages.includes('security') ? { section: 'security' as const } : { section: 'systems' as const, filter: 'attention' };
     const show: TakeAct = { label: t('take.show'), icon: 'shield', onClick: () => go(placeSec) };
     const at = wet.length ? wet[0].since : st === 'pending' ? null /* the countdown says it */ : security.alarm.since, since = at ? t('take.since', { t: dateFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(at) }) : '';
-    let main = show, second: TakeAct | undefined;
+    let main = show, second: TakeAct | undefined, link: TakeAct | undefined;
     if (leak && toShut.length) { const devsToShut = toShut.map(valve => enabled.find(d => d.primary.id === valve.id) ?? ({ key: `e:${valve.id}`, name: valve.name ?? valve.id, primary: { id: valve.id, available: true, state: valve.state, attributes: {} } } as unknown as HomeDevice));
       main = { label: t('take.closeWater'), icon: 'water', busy: devsToShut.some(dev => runner.busy.has(dev.key)), onClick: () => { for (const dev of devsToShut) void runner.run(dev, { id: 'close', label: 'action.close', kind: 'button', domain: 'valve', service: 'close_valve', entityId: dev.primary.id, confirm: false, risk: 'water' }); } }; second = show; }
     const alarmOn = st === 'triggered' || st === 'pending', disarmDev = { key: 'sec:disarm', name: sk(t, 'title'), primary: { id: security.alarm.id, available: true, state: st, attributes: {} } } as unknown as HomeDevice;
@@ -507,8 +510,8 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     if (!wet.length && alarmOn) { main = disarm; second = show; }
     // SC-02 (audit 02.12.2026): water or gas while the alarm went off too — the hazard keeps the main action, «Снять с охраны» is the other one
     // (it was not there at all: the siren could not be stopped from this card)
-    else if (wet.length && alarmOn) second = disarm;
-    return <Takeover key="alarm" tone="danger" kind="alarm" glyph="danger" title={alarmShown.text} sub={[alarmShown.sub, since].filter(Boolean).join(' · ')} left={alarmShown.counting ? () => secLeft(security.alarm, statesNow.current) : null} main={main} second={second} className="is-alarm" />;
+    else if (wet.length && alarmOn) { if (second === show) link = show; /* both buttons are actions: the way to the place stays, as words (1.48 review) */ second = disarm; }
+    return <Takeover key="alarm" tone="danger" kind="alarm" glyph="danger" title={alarmShown.text} sub={[alarmShown.sub, since].filter(Boolean).join(' · ')} left={alarmShown.counting ? () => secLeft(security.alarm, statesNow.current) : null} main={main} second={second} link={link} className="is-alarm" />;
   })() : null;
   // l1: a banner that appears is where the keyboard goes next — it takes the focus when nothing has it (keyboard or remote), else the next Tab leads to it; a field being typed in keeps the focus
   const bannersKey = [alarmShown ? `a:${alarmShown.id}` : '', banner ? `b:${banner.id}` : '', ringBanner ? `r:${ringBanner.key}` : ''].filter(Boolean).join('|'), bannersSeen = useRef(''), bannerNext = useRef(false);
@@ -633,7 +636,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
       </section></div>;
     })()}
     {confirm && (() => { // AUTO-1 of the audit: the question names the consequence («Вода пойдёт сразу»), the button carries the verb and the risk colour
-      const a = confirm.action, ask = confirmWords(a, confirm.device.name, t, security), text = ask.text; // ui/shell-logic.ts: with a leak sensor wet, opening the water names the leak and offers «Оставить закрытым» first
+      const a = confirm.action, ask = confirmWords(a, confirm.device.name, t, security, confirm.value, v => optionLabel(v, t, namesOf(host))), text = ask.text; // ui/shell-logic.ts: with a leak sensor wet, opening the water names the leak and offers «Оставить закрытым» first
       return <div className="hm-scrim is-top" key="confirm" onClick={e => { if (e.target === e.currentTarget) setConfirm(null); }}><div className={`hm-confirm risk-${a.risk}`} role="alertdialog" aria-modal="true" aria-labelledby={`${uid}-ask`} aria-describedby={`${uid}-what`} ref={confirmRef}><h2 id={`${uid}-ask`}>{t('confirm.title')}</h2><p id={`${uid}-what`}>{text}</p><div><button type="button" className={`hm-pill at-confirm-no ${ask.leak ? 'is-primary' : ''}`} onClick={() => setConfirm(null)}>{ask.no}</button><button type="button" className={ask.leak ? 'hm-pill at-confirm-yes' : `hm-pill at-confirm-yes is-primary risk-${a.risk}`} aria-busy={asking || undefined} onClick={() => void runner.run(confirm.device, a, confirm.value)}>{ask.yes}</button></div></div></div>; })()}
     <Banners key="banners" onHeight={setBannersH}>
       {alarmTake}
@@ -678,6 +681,10 @@ function useSwipeClose() {
 }
 type Common = { runner: Runner; go: Nav; t: ReturnType<typeof translator>; lang: 'ru' | 'ro' | 'en'; admin?: boolean };
 // an appliance's card (a TV, a humidifier, a station) opens with a tap — its power is the card's first button; a lamp or a relay still switches
+/** A player, a speaker or a NAS whose own entity is `unknown` has said nothing about itself: «Нет данных», dimmed like one without a link — not
+ * «Нет связи» at full brightness (audit 02.12.2026, DM-05). */
+const QUIET_FAMILIES = new Set(['media', 'speaker', 'nas']);
+const quietCard = (v: InstanceView) => QUIET_FAMILIES.has(v.profile.card ?? '') && v.device.primary.state === 'unknown';
 const canToggle = (d: HomeDevice) => d.tileLine === undefined && actionsFor(d).some(a => a.id === 'toggle');
 /** − / + of a plain thermostat tile (Home and «Климат» alike): `send` is the target itself, and a thermostat that is off gets `ask` — the tap
  * becomes the confirmed «Включить нагрев до N°», never a silent new target for a heating that stays off. */
@@ -773,7 +780,7 @@ function Overview({ ownTile, home, registry, config, modules, player, tileState,
     { id: 'cleaning', section: 'cleaning', icon: 'vacuum', color: '#5e5ce6', kinds: ['vacuum'] },
     { id: 'systems', section: 'systems', icon: 'systems', color: '#30d158', kinds: ['switch', 'socket', 'fan', 'cover', 'lock', 'valve', 'media', 'alarm_panel', 'environment', 'measurement', 'leak', 'opening', 'motion', 'alarm'] },
   ];
-  const groups = groupDefs.filter(g => !((heating || office) && g.id === 'climate') && !(vacuum && g.id === 'cleaning')).map(g => { const list = d.filter(x => g.kinds.includes(x.kind) && !x.favorite && x !== climate); return { ...g, count: g.id === 'systems' ? listedCount : list.length, on: g.on ? list.filter(g.on).length : undefined, /* audit 22.11.2026, H-3: lamps off the line are not «0 вкл» */ dead: g.on ? list.filter(x => !x.primary.available).length : 0, label: t(`section.${g.section}` as Key) }; }).filter(g => g.count > 0 && !config.sections[g.section]?.hidden);
+  const groups = groupDefs.filter(g => !((heating || office) && g.id === 'climate') && !(vacuum && g.id === 'cleaning')).map(g => { const list = d.filter(x => g.kinds.includes(x.kind) && !x.favorite && x !== climate); return { ...g, count: g.id === 'systems' ? listedCount : list.length, on: g.on ? list.filter(g.on).length : undefined, /* audit 22.11.2026, H-3: lamps off the line are not «0 вкл» */ dead: g.on ? list.filter(x => !x.primary.available || x.primary.state === 'unknown' /* a lamp that said nothing is not «выкл» either (RL-07) */).length : 0, label: t(`section.${g.section}` as Key) }; }).filter(g => g.count > 0 && !config.sections[g.section]?.hidden);
   const openings = d.filter(x => x.kind === 'opening' && x.primary.available), opened = openings.filter(x => x.primary.state === 'on').length; // H4: windows and doors instead of «104 devices»
   const temp = climate ? (typeof climate.primary.attributes.temperature === 'number' ? climate.primary.attributes.temperature : null) : null, cur = climate ? (airOf(climate) ?? (typeof climate.primary.attributes.current_temperature === 'number' ? climate.primary.attributes.current_temperature : null)) : null;
   const tempAction = climate ? actionsFor(climate).find(a => a.id === 'temperature') : undefined;
@@ -887,12 +894,15 @@ function RoomsPage({ rooms, cards, size, admin, go, t }: { rooms: LayItem[]; car
     fallback={mark => <>{row}<RoomsGrid count={rooms.length} size={`${size}:${row ? 1 : 0}`}>{rooms.map(mark)}</RoomsGrid>{cards.length > 0 && <div className="ah-grid ah-face at-page-cards">{cards.map(mark)}</div>}</>} />;
 }
 /** The Lights section: lamps grouped by room (room title, tiles named without the room), «N on» and «all off» on top. */
-function LightsPage({ devices, rooms, runner, toggle, go, t, lang, roomName, admin, cards }: Common & { /** the cards put on this page */ cards: LayItem[]; devices: HomeDevice[]; rooms: Room[]; toggle: (d: HomeDevice) => void; roomName: (id: string) => string }) {
+function LightsPage({ devices, rooms, runner: runnerIn, toggle, go, t, lang, roomName, admin, cards }: Common & { /** the cards put on this page */ cards: LayItem[]; devices: HomeDevice[]; rooms: Room[]; toggle: (d: HomeDevice) => void; roomName: (id: string) => string }) {
   // «Выключить весь свет» switches off only the lamps this screen may switch (docs/ACCESS.md); none — no button
+  // «Выключить весь свет» is one command for every lamp: while it is on its way each of those lamps is waiting, and the button too (RL-14)
+  const [allKeys, setAllKeys] = useState<string[]>([]), allBusy = allKeys.length > 0 && runnerIn.busy.has(allKeys[0]);
+  const runner: Runner = allBusy ? { ...runnerIn, busy: new Set([...runnerIn.busy, ...allKeys]) } : runnerIn;
   const on = devices.filter(d => isOn(d.primary)), onFree = on.filter(d => mayControl(d.primary.id, d.kind)), lay = useLayout(), row = pageRow('lights', devices.length + cards.length > 0, admin, lay, go, t);
   if (!devices.length) return <><Empty go={go} t={t} admin={admin} /><PageCards page="lights" cards={cards} admin={admin} go={go} t={t} /></>;
   const order = [...rooms.map(r => r.id), NO_ROOM], groups = [...new Set(devices.map(d => d.roomId))].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
-  return <div className="hm-light-page"><div className="hm-toolbar at-lights-bar"><span>{on.length ? t('overview.lights.on', { n: on.length }) : devices.every(d => !d.primary.available || ['unknown', 'unavailable'].includes(d.primary.state)) ? t('state.unavailable') /* not one lamp answers: that is not «Всё выключено» */ : t('overview.lights.off')}</span>{onFree.length > 0 && <button type="button" className="hm-pill" onClick={() => void runner.run(onFree[0], { id: 'all_off', label: t('ui.lightsOff'), kind: 'button', domain: 'homeassistant', service: 'turn_off', entityId: onFree.map(d => d.primary.id).join(','), confirm: true, risk: 'normal' })}>{t('ui.lightsOff')}</button>}</div>
+  return <div className="hm-light-page"><div className="hm-toolbar at-lights-bar"><span>{on.length ? t('overview.lights.on', { n: on.length }) : devices.every(d => !d.primary.available || ['unknown', 'unavailable'].includes(d.primary.state)) ? t('state.unavailable') /* not one lamp answers: that is not «Всё выключено» */ : t('overview.lights.off')}</span>{onFree.length > 0 && <button type="button" className="hm-pill" aria-busy={allBusy || undefined} onClick={() => { if (allBusy) return; setAllKeys(onFree.map(d => d.key)); void runner.run(onFree[0], { id: 'all_off', label: t('ui.lightsOff'), kind: 'button', domain: 'homeassistant', service: 'turn_off', entityId: onFree.map(d => d.primary.id).join(','), confirm: true, risk: 'normal' }); }}>{t('ui.lightsOff')}</button>}</div>
     {/* «Расставить»: every lamp is a card of the page — arranged, they stand in one grid, each saying its room; not arranged, room by room as before */}
     <LayoutGrid scope={pageScope('lights')} className="ah-grid ah-face at-page-arranged" tail={row}
       items={[...order.flatMap(roomId => { const room = roomName(roomId); return tileItems({ devices: devices.filter(d => d.roomId === roomId), section: 'lights', runner, toggle, go, t, lang, nameOf: d => { const n = canToggle(d) ? plainLamp(inRoomName(d, room), room, t) : d.name; return n === room || n.includes(room) ? n : `${n} · ${room}`; }, roomOf: () => room }); }), ...tileItems({ devices: devices.filter(d => !order.includes(d.roomId)), section: 'lights', runner, toggle, go, t, lang }), ...cards]}
@@ -985,8 +995,8 @@ function SecurityDevices({ devices, runner, toggle, go, t, lang, roomName, rooms
   return <div className="hm-systems at-sec-devices">{after}{groups.map(([title, has]) => { const list = sorted.filter(has); return list.length ? <Block title={title}><Tiles devices={list} section="security" runner={runner} toggle={toggle} go={go} t={t} lang={lang} nameOf={d => inRoomName(d, roomName(d.roomId))} roomOf={d => roomName(d.roomId)} /></Block> : null; })}</div>;
 }
 /** The way from «Безопасность» to the cameras: how many there are and whether they answer; the «Камеры» panel, or the one camera's own sheet. */
-function CamerasLink({ views: all, t, onOpen }: { views: CamView[]; t: ReturnType<typeof translator>; onOpen: () => void }) {
-  const views = useShown(all, true); // a camera with no picture is not «на связи» here either: one truth with its tile (critique 19.11.2026)
+function CamerasLink({ views: all, t, onOpen, host }: { views: CamView[]; t: ReturnType<typeof translator>; onOpen: () => void; host: Host }) {
+  const views = useStillProbe(useShown(all, true), host); // a camera with no picture is not «на связи» here either: one truth with its tile (critique 19.11.2026)
   if (!views.length) return null;
   const online = views.filter(v => v.online).length, sub = [t('cams.count', { n: views.length }), online === views.length ? t('cams.allOnline') : t('cams.someOnline', { n: online, all: views.length })].join(' · ');
   return <button type="button" className={`hm-card at-sec-cams ${online < views.length ? 'is-warn' : ''}`} onClick={onOpen}><span className="ah-glyph at-sec-cams-glyph"><Icon name="video" size={24} /></span><span className="at-sec-cams-text"><strong>{t('cams.title')}</strong><small>{sub}</small></span><Icon name="next" size={20} /></button>;
