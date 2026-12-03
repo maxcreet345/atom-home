@@ -32,18 +32,19 @@ const r = await page.evaluate(async () => {
   // Since 1.27.0 «Устройства» lists devices only: a sensor is found by its search, as a person finds it there («датчик» is a sensor's kind)
   location.hash = '#systems'; await sleep(500);
   const search = root.querySelector('.at-search'); if (search) { search.value = 'датчик'; search.dispatchEvent(new Event('input', { bubbles: true })); await sleep(400); }
-  const sensorKey = [...root.querySelectorAll('[data-device-key]')].find(x => /°C/.test(x.textContent))?.dataset.deviceKey; location.hash = `#home?device=${encodeURIComponent(sensorKey)}`; await sleep(800);
+  const tileOf = [...root.querySelectorAll('[data-device-key]')].find(x => /\d°/.test(x.textContent)), sensorKey = tileOf?.dataset.deviceKey; // a sensor that reads a temperature (the tile says «19,9°», no «C» since the readings went short)
+  (tileOf?.querySelector('button') ?? tileOf)?.click(); await sleep(800); // opened as a person opens it, by its tile
   const open = { ...calls }; let flips = 0, last = null; const heights = new Set(); const iv = setInterval(() => { const on = !!root.querySelector('.ah-history svg path'); if (on !== last) { flips++; last = on; } const s = root.querySelector('.hm-sheet,[role=dialog]'); if (s) heights.add(Math.round(s.getBoundingClientRect().height)); }, 20);
   for (let n = 0; n < 25; n++) { tick(100 + n); await sleep(200); } clearInterval(iv);
   const sheet = root.querySelector('.hm-sheet,[role=dialog]');
-  return { tileValue, idle, history: (calls['history/history_during_period'] ?? 0) - (open['history/history_during_period'] ?? 0), autoOpen: (calls['atom_home/automations'] ?? 0) - (open['atom_home/automations'] ?? 0), flips, heights: [...heights], chart: !!root.querySelector('.ah-history svg path'), sheet: sheet ? sheet.innerText.split('\n').slice(0, 3).join(' / ') : null, value: /624/.test(root.querySelector('.at-shell').textContent) };
+  return { tileValue, idle, history: (calls['history/history_during_period'] ?? 0) - (open['history/history_during_period'] ?? 0), autoOpen: (calls['atom_home/automations'] ?? 0) - (open['atom_home/automations'] ?? 0), flips, heights: [...heights], chart: !!root.querySelector('.ah-history svg path'), sheet: sheet ? sheet.innerText.split('\n').slice(0, 3).join(' / ') : null, value: /624/.test(root.querySelector(".at-shell").textContent), sensorKey, hash: location.hash, search: !!search };
 });
 check('home screen: no automations re-query during 25 updates', r.idle === 0, { queries: r.idle });
 check('home screen: the Air tile shows the fresh CO₂', r.tileValue, { sought: 524 });
 check('open sheet: no history re-query during 25 updates', r.history === 0, { queries: r.history });
 check('open sheet: no automations re-query during 25 updates', r.autoOpen === 0, { queries: r.autoOpen });
 check('open sheet: the chart stays on screen, no blinking', r.chart && r.flips <= 1, { flips: r.flips, chart: r.chart });
-check('open sheet: the height does not jump', r.heights.length === 1, { heights: r.heights, sheet: r.sheet });
+check('open sheet: the height does not jump', r.heights.length === 1, { heights: r.heights, sheet: r.sheet, key: r.sensorKey, hash: r.hash, search: r.search });
 check('fresh values still reach the screen through the same host', r.value, { sought: 624 });
 
 // ===== Audit 2026-11-09: the settings guard, the loads that retry by themselves, one render per burst, the registry by events =====
