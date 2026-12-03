@@ -211,6 +211,8 @@ export function entityActions(e: EntityRef): Action[] {
       return [{ id: 'toggle', label: e.name, kind: 'toggle', domain: e.domain, service: 'toggle', entityId: id, confirm: !!svc?.ask, risk: svc?.ask ? 'custom' : 'normal', current: e.state === 'on', ...(svc?.ask ? { ask: svc.ask, askYes: svc.yes } : {}) }]; }
     case 'number': case 'input_number': return [{ id: 'value', label: e.name, kind: 'number', domain: e.domain, service: 'set_value', entityId: id, confirm: false, risk: 'normal', min: num(a.min, 0), max: num(a.max, 100), step: num(a.step, 1), unit: typeof a.unit_of_measurement === 'string' ? a.unit_of_measurement : undefined, current: Number.isFinite(Number(e.state)) ? Number(e.state) : null }];
     case 'select': case 'input_select': { const options = list(a.options); return options.length ? [{ id: 'option', label: e.name, kind: 'select', domain: e.domain, service: 'select_option', entityId: id, confirm: false, risk: 'normal', options, current: options.includes(e.state) ? e.state : null }] : []; }
+    // a light that is a device's setting (a dryer's drum light, an indicator): switched like a setting switch (review 03.12.2026)
+    case 'light': return [{ id: 'toggle', label: e.name, kind: 'toggle', domain: 'light', service: 'toggle', entityId: id, confirm: false, risk: 'normal', current: e.state === 'on' }];
     case 'button': case 'input_button': return [{ id: 'press', label: e.name, kind: 'button', domain: e.domain, service: 'press', entityId: id, confirm: false, risk: 'normal' }];
     default: return [];
   }

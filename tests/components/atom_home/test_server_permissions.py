@@ -85,6 +85,28 @@ class AlarmPermissions(Surface):
             with self.subTest(who=who):
                 run(go(who, stored))
 
+    def test_emptying_someone_elses_alarm_needs_control_of_what_it_commanded(self):
+        async def go():
+            w = await self.configured()
+            guest = self.user(deny=[LAMP])
+            with self.assertRaises(Unauthorized, msg="emptied first (no light, no station), then removed as an alarm that commands nothing"):
+                await send(guest, type="atom_home/alarms/set", alarms=[{**OLD, "light": False, "alice": "off"}], expected_revision=7)
+            self.assertEqual(w.stored["atom_home.config"]["revision"], 7)
+            self.assertEqual(w.stored["atom_home.config"]["config"]["alarms"][0]["light"], True)
+        run(go())
+
+    def test_author_may_empty_own_alarm_after_losing_the_target(self):
+        async def go():
+            w = await self.configured({**BASE, "alarms": []})
+            guest = self.user()
+            await send(guest, type="atom_home/alarms/set", alarms=[{**OLD, "enabled": True}], expected_revision=7)
+            guest.deny.add(LAMP)
+            await send(guest, type="atom_home/alarms/set", alarms=[{**OLD, "enabled": True, "light": False}], expected_revision=8)
+            self.assertEqual(guest.errors, [])
+            self.assertEqual(w.stored["atom_home.config"]["config"]["alarms"][0]["light"], False)
+            await ah.async_unload_entry(w, self.entry)
+        run(go())
+
     def test_author_may_remove_own_alarm_after_losing_the_target(self):
         async def go():
             w = await self.configured({**BASE, "alarms": []})

@@ -68,7 +68,7 @@ export function createCommands(deps: CommandDeps): Commands {
       try {
         await work(); const t0 = Date.now();
         // the key is free again at `untilMs`; the state may still come a little later — if it does not, the command did nothing, and that is said
-        if (o.until && !o.stream && !await settle(o.until, o.untilMs ?? 4000, t0)) { const until = o.until; void settle(until, Math.max(o.noEffectMs ?? 8000, o.untilMs ?? 4000), t0).then(came => { if (!came) refuse(new CommandError('noEffect'), o, key); }); }
+        if (o.until && !o.stream && !await settle(o.until, o.untilMs ?? 4000, t0)) { const until = o.until; void settle(until, Math.max(o.noEffectMs ?? 8000, o.untilMs ?? 4000), t0).then(came => { if (!came && deps.host().online) refuse(new CommandError('noEffect'), o, key); /* offline meanwhile: the house's own banner says it, not «no effect» */ }); }
         return true;
       }
       catch (e) { refuse(e, o, key); return false; }

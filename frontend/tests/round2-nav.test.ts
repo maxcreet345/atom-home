@@ -172,7 +172,7 @@ test('arrows: only the four arrows are keys of it, and a field, a select and a s
   const src = readFileSync(new URL('../src/ui/spatial-nav.ts', import.meta.url), 'utf8'), own = /const OWN_ARROWS = '([^']+)'/.exec(src)?.[1] ?? '';
   for (const part of ['textarea', 'select', '[role="slider"]', 'contenteditable', 'input:not([type="checkbox"]):not([type="radio"])']) assert.ok(own.includes(part), part);
   assert.match(src, /e\.defaultPrevented \|\| e\.altKey \|\| e\.ctrlKey \|\| e\.metaKey \|\| e\.shiftKey/, 'a handled key or one with a modifier is left alone');
-  assert.match(src, /if \(!to\) return;[^\n]*\n\s*e\.preventDefault\(\)/, 'the key is taken only when the focus really moves');
+  assert.match(src, /if \(!to\) \{ if \(keepsArrows\(target\)\) e\.preventDefault\(\); return; \}\n\s*e\.preventDefault\(\)/, 'the key is taken only when the focus really moves — or when a slider / closed list would otherwise take ↑ ↓ as a value (review 03.12.2026)');
 });
 
 // ---- f0 / f69: the keyboard's place
@@ -356,4 +356,13 @@ test('ui/primitives.tsx carries no Russian label (the unused Tabs / Pager with h
 test('npm test has a timeout: a hanging test fails instead of stopping the gate for ever', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.match(pkg.scripts.test, /--test-timeout=\d{4,}/);
+});
+test('«no effect» is said when the state never came — but not when the house went offline meanwhile (review 03.12.2026)', async () => {
+  for (const drop of [false, true]) {
+    let online = true; const said: string[] = [];
+    const c = createCommands({ host: () => ({ online, async call() { if (drop) setTimeout(() => { online = false; }, 10); /* accepted, then the link drops */ } }), text: e => (e as { code?: string }).code ?? 'x', notify: t => { said.push(t); } });
+    await c.run('vac', () => c.call('vacuum', 'start', { entity_id: 'vacuum.r' }), { until: () => false, untilMs: 20, noEffectMs: 60 });
+    await sleep(250);
+    assert.deepEqual(said, drop ? [] : ['noEffect'], drop ? 'offline: the banner says it' : 'online: said once');
+  }
 });

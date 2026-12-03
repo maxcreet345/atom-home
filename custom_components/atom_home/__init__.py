@@ -69,11 +69,12 @@ def _alarm_auth_update(user):
     def update(before: list, after: list, authors: dict) -> dict:
         previous = {a["id"]: a for a in normalise_alarms(before)}
         kept = normalise_alarms(after)
+        me = getattr(user, "id", None)
         if not user.is_admin:
             # A removed alarm is checked like a changed one: deleting it needs control of every target it commands,
             # so a direct API call cannot clear alarms over entities this user may not control. Its recorded author
             # may always remove it (a removal commands nothing, and a revoked permission must not pin the alarm).
-            remaining, me = {a["id"] for a in kept}, getattr(user, "id", None)
+            remaining = {a["id"] for a in kept}
             for aid, alarm in previous.items():
                 if aid in remaining:
                     continue
@@ -92,7 +93,12 @@ def _alarm_auth_update(user):
                 continue
             targets = _alarm_targets(alarm)
             if not user.is_admin:
-                for entity_id in targets:
+                # changing someone else's alarm is checked against what it commanded before as well: otherwise it could be emptied
+                # of its targets (light off, no station), saved with no check, and then removed as an alarm that commands nothing
+                author = authors.get(aid)
+                own = me is not None and isinstance(author, dict) and author.get("user_id") == me
+                check = targets | (set() if own or aid not in previous else _alarm_targets(previous[aid]))
+                for entity_id in check:
                     if not user.permissions.check_entity(entity_id, "control"):
                         raise Unauthorized(entity_id=entity_id)
                 if targets:

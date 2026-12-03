@@ -82,7 +82,9 @@ export function arrowNav(win: Window, shell: () => HTMLElement | null, o: { tv: 
       const was = o.last();
       to = (was && list.find(c => c.el === was)?.el) ?? list.find(c => c.el.closest('.hm-confirm, .hm-sheet, .hm-page'))?.el ?? list[0].el;
     }
-    if (!to) return; // nothing that way: the browser's own scrolling stays
+    // nothing that way: the browser's own scrolling stays — except on a control that would take ↑ ↓ as a new value (the last slider of a sheet,
+    // a closed list on Android TV): handed to the walk, the key must not fall back to it and send a command (review 03.12.2026)
+    if (!to) { if (keepsArrows(target)) e.preventDefault(); return; }
     e.preventDefault();
     to.focus({ preventScroll: true });
     to.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
