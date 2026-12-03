@@ -357,6 +357,8 @@
 .hm-shell .at-setup-buttons .hm-row-text small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 
 .hm-shell .at-upload{position:relative;overflow:hidden;cursor:pointer}.hm-shell .at-upload input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+/* the file input is invisible over its pill: the pill shows its focus */
+.hm-shell .at-upload:has(input:focus-visible){outline:3px solid var(--ah-accent);outline-offset:2px}
 .hm-shell .at-photo-field{display:grid;gap:6px;font-size:.8125rem;color:var(--ah-muted)}
 
 /* v0.8.5 second pass */

@@ -989,6 +989,8 @@
 .hm-shell .at-osec-glance-row.is-bad small{color:#9a5200;font-weight:600}
 .hm-shell.ah-shell[data-theme="dark"] .at-osec-glance-row.is-bad small{color:#ffc266}
 .hm-shell .at-osec-glance-row svg{color:var(--ah-muted)}
+/* the rows sit flush in a clipped, rounded group: the focus ring is drawn inside the row, following the group's corners */
+.hm-shell .at-osec-glance-row:focus-visible{outline-offset:-3px;border-radius:18px}
 .hm-shell.is-wide.pw-980 .at-osec[data-tab="guard"]{grid-template-rows:auto auto 1fr;align-items:start}
 .hm-shell.is-wide.pw-980 .at-osec[data-tab="guard"]>.at-osec-control{grid-row:2 / span 2}
 .hm-shell.is-wide.pw-980 .at-osec[data-tab="guard"]>.at-sec-cams{grid-row:2}
