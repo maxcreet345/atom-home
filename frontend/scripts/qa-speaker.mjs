@@ -106,8 +106,8 @@ try {
       const sent2 = await log(); check(`${tag()}:kids-play-reaches-kids-only`, sent2.length === 1 && sent2[0].data.entity_id === CARDS.spkids.bindings.player, { sent2 });
       // 5. the socket asks before it cuts the station's power; «Отмена» sends nothing
       await open('#home?device=p:spmax', 'idle'); await page.evaluate(`${R}.querySelector('[data-speaker-switch="plug"] button').click()`); await page.waitForTimeout(200);
-      check(`${tag()}:plug-off-asks`, await page.evaluate(`!!${R}.querySelector('.at-sp-ask')`) && (await log()).length === 0); await page.screenshot({ path: resolve(out, `${tag('spmax-plug-ask')}.png`) });
-      await page.evaluate(`${R}.querySelector('.at-sp-ask .hm-pill:not(.at-sp-yes)').click()`); await page.waitForTimeout(150); check(`${tag()}:plug-cancel-sends-nothing`, (await log()).length === 0);
+      check(`${tag()}:plug-off-asks`, await page.evaluate(`!!${R}.querySelector('.at-setup-ask')`) && (await log()).length === 0); await page.screenshot({ path: resolve(out, `${tag('spmax-plug-ask')}.png`) });
+      await page.evaluate(`${R}.querySelector('.at-setup-ask [data-answer="no"]').click()`); await page.waitForTimeout(150); check(`${tag()}:plug-cancel-sends-nothing`, (await log()).length === 0);
       // «Сказать Алисе»: one play_media to this station
       await page.locator('.at-sp-field input').scrollIntoViewIfNeeded(); await page.fill('.at-sp-field input', 'включи джаз'); await page.evaluate(`${R}.querySelector('.at-sp-say-acts .hm-pill.is-primary').click()`); await page.waitForTimeout(300);
       const said = await log(); check(`${tag()}:say-alice`, said.length === 1 && said[0].service === 'play_media' && said[0].data.media_content_type === 'command' && said[0].data.entity_id === CARDS.spmax.bindings.player, { said });
@@ -134,7 +134,7 @@ try {
       // 6. the satellite's settings: an administrator's only
       await open('#home?device=p:spsat', 'idle', false); check(`${tag()}:sat-no-gear-for-resident`, !(await page.evaluate(`!!${R}.querySelector('[data-speaker] .at-kt-gear')`)));
       await open('#home?device=p:spsat', 'idle', true); await page.click('[data-speaker] .at-kt-gear'); await page.waitForTimeout(200); await page.screenshot({ path: resolve(out, `${tag('spsat-settings')}.png`) });
-      await page.evaluate(`${R}.querySelector('.at-sp-restart').click()`); await page.waitForTimeout(150); check(`${tag()}:restart-asks`, await page.evaluate(`!!${R}.querySelector('.at-sp-ask')`) && (await log()).length === 0);
+      await page.evaluate(`${R}.querySelector('.at-sp-restart').click()`); await page.waitForTimeout(150); check(`${tag()}:restart-asks`, await page.evaluate(`!!${R}.querySelector('.at-setup-ask')`) && (await log()).length === 0);
     }
     await ctx.close();
   }

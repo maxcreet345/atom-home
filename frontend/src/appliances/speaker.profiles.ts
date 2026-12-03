@@ -34,6 +34,7 @@ const station = (id: string, model: string, titleKey: string, terms: string[]): 
   id, version: '1.0.0', category: 'speakers', brand: 'Yandex', titleKey, descKey: `${titleKey}.desc`, models: [model],
   integration: { platform: 'yandex_station', name: 'Yandex.Station (HACS)' }, terms: ['яндекс', 'yandex', 'станция', 'stație', 'station', 'алиса', 'alice', 'колонка', 'boxă', 'speaker', ...terms],
   renderer: 'appliance', card: 'speaker', kind: 'media', icon: 'speaker', kindKey: 'cat.kind.speaker', anchor: 'player', places: ['home', 'room'], roles: stationRoles(),
+  dropMake: /^(Яндекс|Yandex)\s+(?=\S)/i, // «Яндекс Станция Макс» is «Станция Макс»: the kind («Умная колонка») already says whose
 });
 export const STATION_MAX = station('yandex.station_max', 'Станция Макс (2020)', 'cat.p.spMax', ['макс', 'max', 'yandexstation_2']);
 export const STATION_LITE = station('yandex.station_lite', 'Станция Лайт (2021)', 'cat.p.spLite', ['лайт', 'lite', 'yandexmicro']);
@@ -171,9 +172,10 @@ export function whenText(at: number, now: number, lang: Lang, t: T, timeZone?: s
   if (day(at) === day(now + 86_400_000)) return `${w(t, 'tomorrow')} ${time}`;
   return `${new Intl.DateTimeFormat(loc, { ...zone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(at))} ${time}`;
 }
-/** «Кино — Группа крови», «Пауза · Группа крови», «Алиса слушает», «Тишина», «Нет связи». */
+/** «Звонит будильник», «Кино — Группа крови», «Пауза · Группа крови», «Алиса слушает», «Тишина», «Нет связи». */
 export function speakerLine(r: SpeakerRead, t: T): string {
   if (r.phase === 'offline') return w(t, 'tile.offline');
+  if (r.alarm?.ringing) return w(t, 'tile.alarm'); // the station's alarm is ringing now: said first, not «Тишина»
   if (r.satellite) {
     if (r.hwMute === true || r.mics?.on === false) return w(t, 'tile.micsOff');
     if (r.assist === 'listening') return w(t, 'assist.listening');

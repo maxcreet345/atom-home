@@ -114,7 +114,7 @@ const padKeys = (b: Record<string, string>, reg: Registry) => !!b.remote && !!re
 // ---- commands: what each control sends, from the card's own bindings only ----
 export type Step = [string, string, Record<string, unknown>];
 export type MediaAction =
-  | { k: 'power'; on: boolean } | { k: 'pad'; key: PadKey } | { k: 'volume'; dir: 1 | -1 } | { k: 'mute' } | { k: 'playPause' } | { k: 'next' } | { k: 'prev' }
+  | { k: 'power'; on: boolean } | { k: 'pad'; key: PadKey } | { k: 'volume'; dir: 1 | -1; /** a TV that only sets its volume: the level a step counts from, when the last step sent is newer than its state */ from?: number } | { k: 'mute' } | { k: 'playPause' } | { k: 'next' } | { k: 'prev' }
   | { k: 'source'; id: string } | { k: 'soundMode'; mode: string } | { k: 'select'; role: string; option: string } | { k: 'number'; role: string; value: number } | { k: 'switch'; role: string; on: boolean };
 export function mediaCommands(reg: Registry, profile: Profile, inst: Pick<ProfileInstance, 'bindings'>, act: MediaAction): Step[] {
   const b = inst.bindings, tv = b.tv, tvS = st(reg, b, 'tv'), sibS = st(reg, b, 'smartthings'), sib = sibS && !DEAD.has(sibS.state) ? b.smartthings : undefined; // a silent SmartThings twin is asked nothing
@@ -127,7 +127,7 @@ export function mediaCommands(reg: Registry, profile: Profile, inst: Pick<Profil
     case 'pad': { const key = padKeysOf(profile)[act.key]; return b.remote && key ? [['remote', 'send_command', { entity_id: b.remote, command: key }]] : []; }
     case 'volume': {
       if (has(tvS, F.volumeStep)) return mp(act.dir > 0 ? 'volume_up' : 'volume_down');
-      const v = tvS?.attributes.volume_level;
+      const v = act.from ?? tvS?.attributes.volume_level;
       return has(tvS, F.volumeSet) && typeof v === 'number' ? mp('volume_set', { volume_level: Math.round(Math.max(0, Math.min(1, v + act.dir * 0.02)) * 100) / 100 }) : [];
     }
     case 'mute': return has(tvS, F.mute) ? mp('volume_mute', { is_volume_muted: tvS?.attributes.is_volume_muted !== true }) : [];

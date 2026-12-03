@@ -7,7 +7,7 @@ import type { HomeDevice, EntityRef } from '../model/discover.ts';
 import type { Host, AutomationRow } from '../runtime/host.ts';
 import type { T, Key } from '../i18n/index.ts';
 import { actionsFor, entityActions, stepTarget, type Action } from '../runtime/actions.ts';
-import { stateText, bigReading, powerWatts, wattsText, isOn, num, iconOfKind, roomBeside, type Lang } from './format.ts';
+import { stateText, bigReading, powerWatts, wattsText, isOn, num, iconOfKind, roomBeside, settingOption, type Lang } from './format.ts';
 import { metricLabel, Switch, artOf, tileColor, held, shownName, modelText, useTargetDraft, focusTwin } from './cards.tsx';
 import { DeviceArt } from './device-art.tsx';
 import { ProductPhoto, usePhoto } from './photo.tsx';
@@ -36,7 +36,7 @@ const DUP_BUTTON = /_(start_sweep|stop_sweeping|start_charge|identify|info|locat
  * never what a person reads. An id nobody can name is shown by its own words («gostinaia 3»); the command still carries the id. */
 export type NameOf = (entityId: string) => string | undefined;
 const ENTITY_ID = /^[a-z_]+\.[a-z0-9_]+$/;
-export const optionLabel = (o: string, t: T, nameOf?: NameOf) => { const k = `mode.${o.toLowerCase().replace(/[\s-]+/g, '_')}` as Key, s = `state.${o}` as Key; if (t(k) !== k) return t(k); if (t(s) !== s) return t(s); if (!ENTITY_ID.test(o)) return o; const said = nameOf?.(o)?.trim(); if (said) return said; const w = o.slice(o.indexOf('.') + 1).replace(/_+/g, ' ').trim(); return w.charAt(0).toUpperCase() + w.slice(1); };
+export const optionLabel = (o: string, t: T, nameOf?: NameOf, entityId?: string) => { const k = `mode.${o.toLowerCase().replace(/[\s-]+/g, '_')}` as Key, s = `state.${o}` as Key, own = settingOption(o, t, entityId); if (own) return own; if (t(k) !== k) return t(k); if (t(s) !== s) return t(s); if (!ENTITY_ID.test(o)) return o; const said = nameOf?.(o)?.trim(); if (said) return said; const w = o.slice(o.indexOf('.') + 1).replace(/_+/g, ' ').trim(); return w.charAt(0).toUpperCase() + w.slice(1); };
 export const namesOf = (host?: Host): NameOf => id => { const n = host?.states?.()[id]?.attributes.friendly_name; return typeof n === 'string' ? n : undefined; };
 const MODE_ICON: Record<string, string> = { program: 'more', holiday: 'person', frost: 'air', antifrost: 'air', off: 'power', heat: 'flame', cool: 'air', auto: 'settings', heat_cool: 'settings', dry: 'water', fan_only: 'fan', silent: 'fan', basic: 'fan', standard: 'fan', strong: 'fan', turbo: 'fan', max: 'fan', full_speed: 'fan', day: 'light', night: 'motion', tv: 'media', hdmi: 'media', eco: 'air', comfort: 'home', boost: 'flame', away: 'person', home: 'home', sleep: 'motion', manual: 'settings', schedule: 'more', favorite: 'ok' };
 
@@ -65,7 +65,7 @@ export function SettingRow({ device, action, runner, t, lang, icon, color, nameO
   const busy = runner.busy.has(device.key), name = label(action, t), off = !device.primary.available;
   const glyph = <span className="ah-row-icon" style={`--tile:${color ?? '#7b74d8'}`}><Icon name={icon ?? 'settings'} size={18} /></span>;
   if (action.kind === 'toggle') return <div className="ah-row hm-setting">{glyph}<span className="ah-row-text"><strong>{name}</strong></span><Switch on={action.current === true} pending={busy} disabled={off} offline={offline} label={name} onToggle={() => void runner.run(device, action, !action.current)} /></div>;
-  if (action.kind === 'select') return <div className="ah-row hm-setting">{glyph}<span className="ah-row-text"><strong>{name}</strong></span><select value={String(action.current ?? '')} {...held(busy, offline)} disabled={off} aria-label={name} onChange={e => { const el = e.target as HTMLSelectElement; if (busy) { el.value = String(action.current ?? ''); return; } /* a command is on its way: the list keeps the focus and what the house holds */ void runner.run(device, action, el.value); }}>{!(action.options ?? []).includes(String(action.current ?? '')) && <option value="">—</option>}{(action.options ?? []).map(o => <option value={o}>{optionLabel(o, t, nameOf)}</option>)}</select></div>;
+  if (action.kind === 'select') return <div className="ah-row hm-setting">{glyph}<span className="ah-row-text"><strong>{name}</strong></span><select value={String(action.current ?? '')} {...held(busy, offline)} disabled={off} aria-label={name} onChange={e => { const el = e.target as HTMLSelectElement; if (busy) { el.value = String(action.current ?? ''); return; } /* a command is on its way: the list keeps the focus and what the house holds */ void runner.run(device, action, el.value); }}>{!(action.options ?? []).includes(String(action.current ?? '')) && <option value="">—</option>}{(action.options ?? []).map(o => <option value={o}>{optionLabel(o, t, nameOf, action.entityId)}</option>)}</select></div>;
   if (action.kind === 'button') return <button type="button" className="ah-row hm-setting is-button" {...held(busy, offline)} disabled={off} onClick={() => { if (!busy) void runner.run(device, action); }}>{glyph}<span className="ah-row-text"><strong>{name}</strong></span><Icon name="next" size={18} /></button>;
   return <SliderRow device={device} action={action} runner={runner} t={t} lang={lang} offline={offline} />;
 }

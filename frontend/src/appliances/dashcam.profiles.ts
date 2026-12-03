@@ -41,7 +41,10 @@ export interface DashcamRead {
   /** volts of the car's battery, and what they mean for a 12 V lead-acid battery at rest */ volts: number | null; battery: 'charging' | 'good' | 'mid' | 'low' | null;
   alarm: { kind: string; at: number; fresh: boolean; picture: string | null } | null;
   lastReport: number | null; network: number | null; upload: boolean | null; simPower: boolean | null; firmware: string | null; parkingPhoto: string | null;
+  /** the camera has said nothing for over a day (its place and its last report are both older): when it last did; null while it reports */ quietSince: number | null;
 }
+/** A camera that has not reported for this long is no longer on the link: its place is the last one known, not where the car is. */
+export const QUIET_MS = 24 * 3600_000;
 const onOff = (s: string | undefined) => s === 'on' ? true : s === 'off' ? false : null;
 /** 12 V lead-acid at rest: ≥ 12,4 well charged, 12,0–12,4 half, under 12,0 low (the engine may not start); ≥ 13,2 the alternator is charging. */
 export const batteryOf = (v: number): DashcamRead['battery'] => v >= 13.2 ? 'charging' : v >= 12.4 ? 'good' : v >= 12 ? 'mid' : 'low';
@@ -57,25 +60,31 @@ export function readDashcam(reg: Registry, b: Record<string, string>, now = Date
   const kind = typeof ea.event_type === 'string' ? ea.event_type : typeof ea.alarm_name === 'string' ? ea.alarm_name : null;
   const pic = [ea.cover_url, ea.picture_url].find((x): x is string => typeof x === 'string' && /^https?:|^\//.test(x)) ?? null;
   const photo = st('parkingPhoto'), photoUrl = photo && !unavailable(photo.state) && typeof photo.attributes.entity_picture === 'string' ? photo.attributes.entity_picture : null;
-  const fw = st('firmware');
+  const fw = st('firmware'), lastReport = msOf(st('lastReport')?.state), network = numOf(st('network')?.state);
+  const heard = Math.max(place?.at ?? -Infinity, lastReport ?? -Infinity);
   return {
     available, place, volts, battery: volts === null ? null : batteryOf(volts),
     alarm: at !== null && kind ? { kind, at, fresh: now - at < 24 * 3600_000, picture: pic } : null,
-    lastReport: msOf(st('lastReport')?.state), network: numOf(st('network')?.state), upload: onOff(st('upload')?.state), simPower: onOff(st('simPower')?.state),
+    // the integration says a level below zero when it has none (its README does not give the scale): no reading, not «уровень -1»
+    lastReport, network: network !== null && network >= 0 ? network : null, upload: onOff(st('upload')?.state), simPower: onOff(st('simPower')?.state),
     firmware: fw && !unavailable(fw.state) ? fw.state : null, parkingPhoto: photoUrl,
+    quietSince: available && Number.isFinite(heard) && now - heard > QUIET_MS ? heard : null,
   };
 }
-export const alarmText = (kind: string, t: T) => (ALARM_KINDS as readonly string[]).includes(kind) ? dk(t, `alarm.${kind}`) : kind.replace(/_/g, ' ');
+/** a code the card has no word for is «Тревога регистратора», never the integration's English («abnormal vibration detected») */
+export const alarmText = (kind: string, t: T) => (ALARM_KINDS as readonly string[]).includes(kind) ? dk(t, `alarm.${kind}`) : dk(t, 'alarm.other');
 export const placeText = (p: Place, t: T) => p.kind === 'home' ? dk(t, 'home') : p.kind === 'away' ? dk(t, 'away') : p.zone!;
 export const voltsText = (v: number, lang: Lang, t: T) => `${num(v, lang, 1)} ${dk(t, 'v')}`;
 
 export const family: ApplianceFamily = {
   id: 'dashcam', profiles: DASHCAM_PROFILES,
-  // a fresh alarm first («Столкновение · сегодня, 09:28»); else where the car is and its battery («Дома · 12,6 В»)
+  // a fresh alarm first («Столкновение · сегодня, 09:28»); a camera silent for over a day says since when («Нет связи с 24 нояб.»), never its
+  // last place as if the car stood there now; else where the car is and its battery («Дома · 12,6 В»)
   tileLine(reg: Registry, inst: ProfileInstance, t: T, lang: Lang) {
     const d = readDashcam(reg, inst.bindings);
     if (!d.available) return t('state.unavailable');
     if (d.alarm?.fresh) return `${alarmText(d.alarm.kind, t)} · ${shortWhen(d.alarm.at, t, lang)}`;
+    if (d.quietSince !== null) return dk(t, 'quietSince', { when: shortWhen(d.quietSince, t, lang) });
     return [d.place ? placeText(d.place, t) : null, d.volts !== null ? voltsText(d.volts, lang, t) : null].filter(Boolean).join(' · ') || t('state.unknown');
   },
 };

@@ -8,3 +8,6 @@
 @import "./appliances/nas.css";
 @import "./appliances/gasmeter.css";
 @import "./appliances/car.css";
+/* A family's sheet in two columns (a tablet, a computer, a TV): as wide as the air sheet, so neither column is a narrow strip beside empty space.
+ * A split sheet (the kettle, the air fryer, a camera) keeps its own width. Below 800 px the family draws one column. */
+.hm-shell .hm-sheet:not(.is-split):has(.at-kt-sheet.is-wide,.at-md-sheet.is-wide,.at-nas-sheet.is-wide){width:min(860px,100%);max-width:860px}

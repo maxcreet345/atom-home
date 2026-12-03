@@ -18,6 +18,8 @@ export interface ApplianceFamily {
   profiles: Profile[];
   /** the second line of the card's tile («Идёт стирка · 42 мин», «Нетфликс · 34 %»); null: the generic state of its main field */
   tileLine?(registry: Registry, instance: ProfileInstance, t: T, lang: Lang): string | null;
+  /** a fault of the appliance that needs a person, for the house's status strip («NAS сообщает о сбое»); null when there is none */
+  alert?(registry: Registry, instance: ProfileInstance, t: T, lang: Lang): string | null;
 }
 export interface ApplianceSheetProps {
   view: InstanceView; registry: Registry; host: Host; t: T; lang: Lang; runner: Runner;

@@ -63,6 +63,7 @@ export interface Profile {
   /** the device module that draws it (`renderer: 'module'`), one per house */ module?: string;
   /** the appliance family that draws it (`renderer: 'appliance'`): src/appliances/<card>.tsx */ card?: string;
   /** the card's name when the installer gives none and its HA device's name would say another appliance (a reflashed Station Mini 2 is still «Яндекс Станция Мини 2» in HA) */ nameKey?: string;
+  /** the make's word the HA device's name starts with, dropped from the card's name: four «Яндекс Станция…» tiles on a phone all read «Яндекс Станция…», «Станция Макс» and «Станция Мини 2» tell themselves apart */ dropMake?: RegExp;
   /** the glyph of its tile and the word above its sheet's name («Очиститель воздуха», not the HA domain's «Вентилятор») */ icon?: string; kindKey?: string;
   /** the entity a device is found by (the purifier's `fan`); its role id */ anchor?: string;
   roles: RoleSpec[];
@@ -441,7 +442,7 @@ export function instanceView(reg: Registry, id: string, inst: ProfileInstance, r
   const roomId = inst.roomId ?? dev?.area_id ?? areaOf(reg, anchorEnt) ?? NO_ROOM;
   // an appliance is called by its own HA device («Ванная · Сушильная машина (Samsung DV8400D)» → «Сушильная машина»), never by its anchor entity
   // («Сушилка · Работает»): the room stands beside it, the model is the sheet's
-  const devName = profile.renderer === 'appliance' && dev ? stripRoom(((dev as { name_by_user?: string | null }).name_by_user ?? dev.name ?? '').replace(/\s*\([^)]*\)/g, '').trim(), roomName(roomId)) || null : null;
+  const devName = profile.renderer === 'appliance' && dev ? stripRoom(((dev as { name_by_user?: string | null }).name_by_user ?? dev.name ?? '').replace(/\s*\([^)]*\)/g, '').trim(), roomName(roomId)).replace(profile.dropMake ?? /^$/, '').trim() || null : null;
   const name = inst.name ?? (profile.nameKey && label ? label(profile.nameKey) : null) ?? devName ?? (typeof p.attributes.friendly_name === 'string' ? stripRoom(p.attributes.friendly_name, roomName(roomId)) : null) ?? dev?.name ?? id;
   const device: HomeDevice = {
     key: instanceKey(id), kind: profile.kind, name, roomId, icon: profile.icon ?? null, photo: null, art: null, favorite: inst.placement.includes('home'), order: 0, enabled: true,

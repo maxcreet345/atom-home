@@ -89,6 +89,9 @@ test('the tile line: silent, playing «артист — трек», paused, Alic
   const r = readSpeaker(reg, i); assert.equal(r.cover, 'https://avatars.yandex.net/cover/400x400'); assert.ok(r.can.next && r.can.prev && r.can.playPause && r.can.volume && r.can.say);
   reg.states[p] = { ...reg.states[p], state: 'paused' }; assert.equal(line(), 'Пауза · Кино — Группа крови');
   reg.states[p] = { ...reg.states[p], state: 'playing', attributes: { ...reg.states[p].attributes, alice_state: 'LISTENING' } }; assert.equal(line(), 'Алиса слушает');
+  // DM-15 of the audit of 02.12.2026: the station's alarm ringing is said on the tile first, over the music; offline still wins
+  if (i.bindings.alarms) { const al = i.bindings.alarms, was = reg.states[al]; reg.states[al] = { ...was, state: 'on' }; assert.equal(line(), 'Звонит будильник'); assert.equal(family.tileLine!(reg, i, translator('ro'), 'ro'), 'Sună alarma'); reg.states[al] = was; }
+  else assert.equal(speakerLine({ ...readSpeaker(reg, i), alarm: { id: 'calendar.x', available: true, ringing: true, next: null } }, t), 'Звонит будильник');
   reg.states[p] = { ...reg.states[p], state: 'unavailable', attributes: { friendly_name: 'x' } }; assert.equal(line(), 'Нет связи');
   assert.equal(readSpeaker(reg, i).cover, null);
   // the house offline: the card says no connection, never the last track as «now»
@@ -156,5 +159,8 @@ test('a calendar\'s zone-less time is the house\'s wall time', () => {
 
 test('names: the installer\'s doubled name is said once', () => {
   assert.equal(tidyName('Яндекс Станция Мини 2 Кухня · Яндекс Станция Мини 2'), 'Яндекс Станция Мини 2');
+  // DM-08 of the audit of 02.12.2026: four tiles «Яндекс Станция…» on a phone; the card is called without the make, the model stays
+  if (have) { for (const [p, want] of [[STATION_MAX, 'Станция Макс'], [STATION_MINI2, 'Станция Мини 2']] as const) { const d = devicesFor(live, p)[0]; assert.equal(instanceView(live, 'n', inst(p.id, d.id, suggestBindings(live, p, d.id)))!.device.name, want); }
+    const d = devicesFor(live, STATION_MAX)[0], named = { ...inst(STATION_MAX.id, d.id, suggestBindings(live, STATION_MAX, d.id)), name: 'Яндекс у дивана' }; assert.equal(instanceView(live, 'n', named)!.device.name, 'Яндекс у дивана'); /* the installer's own name stays whole */ }
   assert.equal(tidyName('Яндекс Станция Макс'), 'Яндекс Станция Макс'); assert.equal(tidyName('Мини Мини'), 'Мини');
 });

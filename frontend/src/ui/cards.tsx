@@ -4,7 +4,7 @@ import { Icon } from './primitives.tsx';
 import type { HomeDevice, EntityRef, Room } from '../model/discover.ts';
 import type { T } from '../i18n/index.ts';
 import { stepTarget, targetDraft, type Action, type TargetDraft } from '../runtime/actions.ts';
-import { stateText, isOn, num, iconOfKind, held, shownName, roomBeside, type Lang } from './format.ts';
+import { stateText, isOn, num, iconOfKind, held, shownName, roomBeside, plainName, type Lang } from './format.ts';
 import { roomType } from './art.ts';
 import { roomArtSvg, roomArtStyle } from './room-art.ts';
 import { DeviceArt, deviceArtType, DEVICE_ART_TYPES, type DeviceArtType } from './device-art.tsx';
@@ -116,7 +116,7 @@ export function AccessoryTile({ device, name, sub, room, pending, onToggle, onOp
   const switched = device.tileLine ? device.tileLine /* an appliance card says its own line («Включён · Apple TV», «Нет связи»), on or off alike */ : !e.available ? t('state.unavailable') : e.state === 'on' ? t('state.on') : e.state === 'off' ? t('state.off') : tileStatus(device, t, lang); // a tile says «Выключено»; «Выкл» is for small mode buttons (critique 19.11.2026)
   const line2 = sub ?? (device.kind === 'climate' || device.kind === 'light' ? tileStatus(device, t, lang) : onToggle ? [switched, roomShown].filter(Boolean).join(' · ') : [tileStatus(device, t, lang), roomShown].filter(Boolean).join(' · '));
   // where the page's heading carries the room («Свет» under «Ванная»), assistive tech gets the device's full name: eight buttons «Свет» tell nothing apart
-  const full = label !== ownName && ownName ? ownName : label;
+  const plain = plainName(ownName), full = label !== plain && plain ? plain : label; // the name without the model in brackets, said once (DM-12)
   // long press (500 ms) opens details, like a press-and-hold on a HomeView module
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null), longPress = useRef(false);
   const down = () => { longPress.current = false; hold.current = setTimeout(() => { longPress.current = true; onOpen(); }, 500); };

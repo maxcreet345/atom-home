@@ -50,7 +50,7 @@ const DXP2800: Profile = {
 
 // ---------------------------------------------------------------- reading
 export type Level = 'alert' | 'warn';
-export type IssueKind = 'house' | 'offline' | 'system' | 'hot' | 'diskGone' | 'disk' | 'pool' | 'volume' | 'full' | 'diskHot' | 'cpuHot' | 'fan';
+export type IssueKind = 'house' | 'offline' | 'system' | 'hot' | 'diskGone' | 'disk' | 'pool' | 'volume' | 'full' | 'diskHot' | 'cpuHot' | 'fan' | 'ups';
 export interface Issue { kind: IssueKind; level: Level; n?: number; t?: number; p?: number }
 export type DiskType = 'hdd' | 'ssd' | 'nvme' | null;
 export interface NasDisk { n: number; device: string | null; pool: number | null; type: DiskType; model: string | null; size: number | null; temp: number | null; status: string | null; ok: boolean; answers: boolean; hours: number | null; sleeping: boolean }
@@ -173,9 +173,19 @@ export function issuesOf(r: NasRead, sys: { status: string | null; code: boolean
   for (const d of r.disks) if (d.temp !== null && d.temp > (d.type ? HOT[d.type] : HOT.other)) out.push({ kind: 'diskHot', level: 'warn', n: d.n, t: Math.round(d.temp) });
   if (sys.temp !== true && r.cpuTemp !== null && r.cpuTemp > HOT.cpu) out.push({ kind: 'cpuHot', level: 'warn', t: Math.round(r.cpuTemp) });
   if (r.fanOk === false) out.push({ kind: 'fan', level: 'warn' });
+  if (r.ups !== null && r.ups < UPS_LOW) out.push({ kind: 'ups', level: 'warn', p: Math.round(r.ups) }); // the UPS the NAS runs on is running out: the card says so, not «Всё в порядке»
   return out;
 }
-const KEY: Record<IssueKind, string> = { house: 'nas.houseOffline', offline: 'nas.offline', system: 'nas.system', hot: 'nas.hot', diskGone: 'nas.diskGone', disk: 'nas.disk', pool: 'nas.pool', volume: 'nas.volume', full: 'nas.full', diskHot: 'nas.diskHot', cpuHot: 'nas.cpuHot', fan: 'nas.fan' };
+/** A UPS charge under this many percent is a problem of the NAS (it shuts down when the battery is empty). */
+export const UPS_LOW = 20;
+/** What the house's status strip says about this NAS: a fault of the NAS itself (the system, overheating, a drive gone), worst first; null when
+ *  there is none. A NAS out of reach is told as such elsewhere; what only needs a look stays on its card. */
+export function nasAlert(reg: Registry, inst: ProfileInstance, t: T): string | null {
+  const r = readNas(reg, inst), bad = r.issues.filter(i => i.level === 'alert' && i.kind !== 'house' && i.kind !== 'offline');
+  if (!bad.length) return null;
+  return bad.length > 1 ? t('nas.andMore' as Key, { text: issueText(bad[0], t), n: String(bad.length - 1) }) : issueText(bad[0], t);
+}
+const KEY: Record<IssueKind, string> = { house: 'nas.houseOffline', offline: 'nas.offline', system: 'nas.system', hot: 'nas.hot', diskGone: 'nas.diskGone', disk: 'nas.disk', pool: 'nas.pool', volume: 'nas.volume', full: 'nas.full', diskHot: 'nas.diskHot', cpuHot: 'nas.cpuHot', fan: 'nas.fan', ups: 'nas.upsLow' };
 export const issueText = (i: Issue, t: T) => t(KEY[i.kind] as Key, { n: i.n ?? '', t: i.t ?? '', p: i.p ?? '' });
 /** The one sentence: «Всё в порядке», or the worst thing and how many more there are. */
 export function sentence(r: NasRead, t: T): string {
@@ -202,4 +212,4 @@ export function nasTileLine(reg: Registry, inst: ProfileInstance, t: T, lang: La
   if (r.issues.length) return sentence(r, t);
   return r.freeTotal === null ? t('nas.ok' as Key) : `${t('nas.freeTile' as Key, { v: sizeText(r.freeTotal, t, lang) })} · ${t('nas.okTile' as Key)}`;
 }
-export const family: ApplianceFamily = { id: 'nas', profiles: [DXP2800], tileLine: nasTileLine };
+export const family: ApplianceFamily = { id: 'nas', profiles: [DXP2800], tileLine: nasTileLine, alert: (reg, inst, t) => nasAlert(reg, inst, t) };

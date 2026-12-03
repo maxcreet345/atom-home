@@ -131,3 +131,10 @@ test('EC-04 (audit 02.12.2026): a car\'s urgent tyre warning is a warning on the
   const both = houseStatus(input({ carTires: [{ id: 'c1', name: 'Tesla' }], carAlarms: [{ id: 'c1', name: 'Tesla' }] }), en);
   assert.deepEqual(both.items.map(i => i.kind), ['carAlarm', 'carTires']); assert.equal(both.tone, 'danger');
 });
+test('DM-06 of the audit of 02.12.2026: an appliance card\'s own fault is a warning on the strip, after the heating, with the card a tap opens', () => {
+  const s = houseStatus(input({ applianceAlerts: [{ id: 'nas1', text: 'NAS сообщает о сбое', place: { section: 'systems', device: 'p:nas1' } }], devices: [dev('e:light.a', 'light', 'unavailable')] }), ru);
+  assert.deepEqual(kinds(s), ['appliance', 'nolink']); assert.equal(s.tone, 'warn');
+  assert.equal(s.items[0].text, 'NAS сообщает о сбое'); assert.deepEqual(s.items[0].place, { section: 'systems', device: 'p:nas1' }); assert.equal(s.items[0].tone, 'warn');
+  assert.ok(KIND_ORDER.indexOf('appliance') > KIND_ORDER.indexOf('heating') && KIND_ORDER.indexOf('appliance') < KIND_ORDER.indexOf('nolink'));
+  assert.equal(houseStatus(input({ applianceAlerts: [] }), ru).tone, 'ok');
+});
