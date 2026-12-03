@@ -36,3 +36,16 @@ test('the relays\' English setting names are in all three dictionaries', () => {
     for (const [lang, d] of Object.entries({ ru, en, ro }) as Array<[string, Record<string, string>]>) assert.ok(d[k]?.trim(), `${lang} ${k}`);
   assert.notEqual((ru as Record<string, string>)['hn.turbo_mode'], 'Turbo mode');
 });
+
+test('a relay\'s setting is named in the panel\'s language, a line of a two-line relay keeps its line', async () => {
+  const { human } = await import('../src/ui/setting-name.ts');
+  const { translator } = await import('../src/i18n/index.ts');
+  const t = translator('ru');
+  assert.equal(human('Turbo mode', t), 'Усиленный радиосигнал');
+  assert.equal(human('Network indicator', t), 'Индикатор сети');
+  assert.equal(human('External trigger mode', t), 'Режим внешнего выключателя');
+  assert.equal(human('External trigger mode l2', t), 'Режим внешнего выключателя · L2');
+  assert.equal(human('Delayed power on state channel 1 l1', t), 'Включение с задержкой · L1');
+  assert.equal(human('Something new l1', t), 'Something new l1', 'a name the dictionary does not know stays');
+  assert.equal(human('Кран', t), 'Кран');
+});
