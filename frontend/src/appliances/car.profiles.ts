@@ -21,7 +21,8 @@ import type { Lang } from '../ui/format.ts';
 import { numberFormat, dateFormat, houseDate, zoneOption } from '../runtime/zone.ts';
 // format.ts's `num`, without its imports: this file is read by the catalog (model/card-catalog.ts → appliances/profiles.ts), and format.ts leads back there
 const LOCALE: Record<Lang, string> = { ru: 'ru-RU', ro: 'ro-RO', en: 'en-GB' };
-export const carNum = (v: number | null | undefined, lang: Lang, digits = 0, fixed = false) => v === null || v === undefined || !Number.isFinite(v) ? '—' : numberFormat(LOCALE[lang], { maximumFractionDigits: digits, minimumFractionDigits: fixed ? digits : 0 }).format(Number(v.toFixed(digits)) || 0);
+// a minus is the typographic «−», as the panel's other temperatures write it (EC-12 of the audit of 02.12.2026: «на улице -7,5°» beside the weather's «−7°»)
+export const carNum = (v: number | null | undefined, lang: Lang, digits = 0, fixed = false) => v === null || v === undefined || !Number.isFinite(v) ? '—' : numberFormat(LOCALE[lang], { maximumFractionDigits: digits, minimumFractionDigits: fixed ? digits : 0 }).format(Number(v.toFixed(digits)) || 0).replace('-', '\u2212');
 
 /** A field of the car itself. `fleeting`: the integration may take its entity away by itself (the other mode), which is no fault of the card. */
 const own = (id: string, domain: string, key: string, extra: Partial<RoleSpec> = {}): RoleSpec => ({ id, labelKey: `cat.r.car.${id}`, domains: [domain], suffix: new RegExp(`_${key}$`), required: false, source: 'own', as: 'parameter', fleeting: true, ...extra });
@@ -137,7 +138,7 @@ export interface CarRead {
   odometer: number | null; odometerUnit: string; software: { installed: string | null; latest: string | null; available: boolean; installing: boolean; percent: number | null }; dashcam: boolean | null; wifi: boolean | null; cellular: boolean | null;
   media: { state: string | null; title: string | null; artist: string | null; volume: number | null; features: number };
   /** the buttons the car has and that answer now */ buttons: Record<CarButton, boolean>; quota: number | null; credits: number | null;
-  /** one semantic colour at a time: the guard's alarm (EC-03), a warning (not locked, something open), else «on» (charging, the climate), else none; nothing while there is no link */ tone: 'danger' | 'warn' | 'on' | 'none';
+  /** one semantic colour at a time: the guard's alarm (EC-03), a warning (not locked, something open, the tyres' urgent warning — EC-04), else «on» (charging, the climate), else none; nothing while there is no link */ tone: 'danger' | 'warn' | 'on' | 'none';
 }
 const numberSet = (s: StateRow | undefined, d: { min: number; max: number; step: number }): NumberSet => { const a = s?.attributes ?? {}; return { value: numOf(s?.state), min: numOf(a.min) ?? d.min, max: numOf(a.max) ?? d.max, step: numOf(a.step) ?? d.step, unit: unitOf(s) }; };
 const heater = (role: string, s: StateRow | undefined): Heater => { const options = list(s?.attributes.options), value = text(s), steps = Math.max(0, options.filter(o => o !== 'off').length); return { role, value, options, level: value && value !== 'off' ? Math.max(0, options.filter(o => o !== 'off').indexOf(value) + 1) : 0, steps }; };
@@ -285,7 +286,7 @@ export function readCarBound(reg: Registry, bindings: Record<string, string>, no
     software: { installed: str(ua.installed_version), latest: str(ua.latest_version), available: up?.state === 'on', installing: ua.in_progress === true || typeof ua.in_progress === 'number', percent: numOf(ua.update_percentage) }, dashcam: f('dashcam'), wifi: f('wifi'), cellular: f('cellular'),
     media: { state: text(media), title: str(ma.media_title), artist: str(ma.media_artist), volume: numOf(ma.volume_level), features: Number(ma.supported_features) || 0 },
     buttons, quota: n('quota'), credits: n('credits'),
-    tone: link === 'offline' ? 'none' : sentryState === 'panic' && link !== 'asleep' ? 'danger' : locked === false || open.length ? 'warn' : isCharging || (climateOn === true && link === 'online') ? 'on' : 'none',
+    tone: link === 'offline' ? 'none' : sentryState === 'panic' && link !== 'asleep' ? 'danger' : locked === false || open.length || tireAlert === 'hard' ? 'warn' : isCharging || (climateOn === true && link === 'online') ? 'on' : 'none',
   };
 }
 
@@ -327,11 +328,12 @@ export const chargingText = (r: CarRead, t: T) => r.charging ? ck(t, `chg.${r.ch
 export const fullText = (r: CarRead, now: number, t: T, lang: Lang) => r.fullAt === null ? null : ck(t, 'fullAt', { p: carNum(r.limit.value, lang), when: whenText(r.fullAt, now, t, lang), in: spanText(r.fullAt - now, t) });
 export type StatusWord = 'offline' | 'asleep' | 'driving' | 'charging' | 'parked';
 export const statusWord = (r: CarRead): StatusWord => r.link === 'offline' ? 'offline' : r.link === 'asleep' ? 'asleep' : r.driving ? 'driving' : r.isCharging ? 'charging' : 'parked';
-/** The one line under «Машина»: no link · not locked / what is open · charging · driving · asleep · where it stands. */
+/** The one line under «Машина»: no link · the guard's alarm · the tyres' urgent warning · not locked / what is open · charging · driving · asleep · where it stands. */
 export function statusLine(r: CarRead, now: number, t: T, lang: Lang): string {
   const place = placeText(r, t), join = (...x: Array<string | null | false>) => x.filter(Boolean).join(' · ');
   if (r.link === 'offline') return join(ck(t, 'st.offline'), r.seen !== null && ck(t, 'dataAgo', { ago: agoText(r.seen, now, t) }));
   if (r.sentryState === 'panic' && r.link !== 'asleep') return join(ck(t, 'st.sentryPanic'), place); // EC-03 (audit 02.12.2026): the guard's alarm comes first, it was «Стоит»
+  if (r.tireAlert === 'hard') return join(ck(t, 'st.tires'), place); // EC-04 (audit 02.12.2026): the car's urgent tyre warning was told on «Сервис» only
   if (r.locked === false && !r.driving) return join(ck(t, 'st.unlocked'), r.open[0] ? tagText(r.open[0], t).toLowerCase() : null);
   if (r.open.length) return ck(t, 'st.open', { what: tagText(r.open[0], t).toLowerCase() }) + (r.open.length > 1 ? ` ${ck(t, 'more', { n: r.open.length - 1 })}` : '');
   if (r.isCharging) return join(ck(t, 'st.charging'), r.kw !== null && withUnit(r.kw, 'kW', t, lang, 1));
@@ -348,6 +350,15 @@ export function captionLine(r: CarRead, now: number, t: T, lang: Lang): { bolt: 
 /** low: under a fifth and not charging (the car's own «мало заряда») */
 export const LOW_SOC = 20;
 export const barTone = (r: CarRead): 'chg' | 'low' | 'ok' => r.isCharging ? 'chg' : r.soc !== null && r.soc < LOW_SOC ? 'low' : 'ok';
+/** The windows as one quick button (EC-08 of the audit of 02.12.2026): a window open by its own sensor is open, whatever the «vent» cover says;
+ * `n` — how many stand open by the sensors (0 when only the cover says so). null: neither the cover nor a sensor tells. */
+export function windowsState(r: Pick<CarRead, 'parts' | 'vent'>): { open: boolean | null; n: number } {
+  const ws = r.parts.filter(p => p.key.startsWith('window')), n = ws.filter(p => p.open === true).length;
+  return { open: n > 0 || r.vent === 'open' ? true : r.vent === 'closed' || (ws.length > 0 && ws.every(p => p.open === false)) ? false : null, n };
+}
+/** The home relay is off while the car stands at home with the cable in (EC-09 of the audit of 02.12.2026): «start charging» would wake the car
+ * and spend a command for no current. Only a relay that says «off» — one that says nothing does not stop anything — and only at home. */
+export const relayBlocks = (r: Pick<CarRead, 'relay' | 'cable' | 'isCharging' | 'place'>): boolean => r.relay.on === false && r.cable === true && !r.isCharging && r.place?.kind === 'home';
 
 /** The cars of the house that can be shown: every complete card of this family. */
 export const isCar = (profileId: string) => CAR_PROFILES.some(p => p.id === profileId);

@@ -90,7 +90,7 @@
 .hm-shell .at-car-q.is-open .at-car-q-ring{background:var(--car-warn-bg);color:var(--car-amber)}.hm-shell .at-car-q.is-open small{color:var(--car-amber);font-weight:700}
 .hm-shell .at-car-q:disabled .at-car-q-ring{background:transparent;color:var(--ah-muted);box-shadow:inset 0 0 0 1px var(--ah-line)}
 /* doors, windows, tyres */
-.hm-shell .at-car-body2{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px 18px;align-items:center}
+.hm-shell .at-car-body2{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px 18px;align-items:start}
 .hm-shell .at-car-topbox{position:relative}.hm-shell .at-car-top{display:block;width:100%;height:auto}
 .hm-shell .at-car-top-wheels rect{fill:var(--car-tyre)}.hm-shell .at-car-top-body{fill:var(--car-body);stroke:var(--car-edge);stroke-width:1.6}.hm-shell .at-car-top-glass :is(path,rect){fill:var(--car-glass)}
 .hm-shell .at-car-top-lid{fill:none;stroke:#c3c8d0;stroke-width:1.6}.hm-shell .at-car-top-lid.is-open{fill:var(--car-open);stroke:var(--car-open)}
@@ -151,7 +151,7 @@
 .hm-shell .at-car-grp{font-size:.75rem;font-weight:700;color:var(--ah-muted);margin:6px 0 0;letter-spacing:.03em;text-transform:uppercase}
 .hm-shell .at-car-srows{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr))}
 .hm-shell .at-car-srow{display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;padding:6px 12px;border-radius:12px;background:var(--car-fill);font-size:.8125rem;font-weight:600;min-width:0;color:var(--ah-ink)}
-.hm-shell .at-car-srow span{color:var(--ah-muted);font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm-shell .at-car-srow b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hm-shell .at-car-srow span{color:var(--ah-muted);font-weight:500;min-width:0;overflow:hidden;text-align:left;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}.hm-shell .at-car-srow b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .hm-shell .at-car-srow.is-on{background:var(--ah-tint);color:var(--ah-tint-ink)}.hm-shell .at-car-srow.is-on span{color:var(--ah-tint-sub)}
 .hm-shell .at-car-log{display:grid;margin:0;padding:0;list-style:none}.hm-shell .at-car-log li{display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--ah-line);font-size:.875rem;line-height:1.35}
 .hm-shell .at-car-log li:first-child{border-top:0}.hm-shell .at-car-log time{color:var(--ah-muted);font-variant-numeric:tabular-nums;flex:none;min-width:44px}
@@ -165,7 +165,7 @@
   .hm-shell .at-car-qa{grid-template-columns:repeat(6,minmax(0,1fr))}
   .hm-shell .at-car-body2{grid-template-columns:150px minmax(0,1fr)}.hm-shell .at-car-dl{grid-template-columns:repeat(3,minmax(0,1fr))}.hm-shell .at-car-kw{font-size:3.5rem}
 }
-@container carpage (max-width:440px){.hm-shell .at-car-tabs button{font-size:.75rem;padding:0 2px}}
+@container carpage (max-width:440px){.hm-shell .at-car-tabs button{font-size:.75rem;padding:0 4px;flex:1 0 auto}.hm-shell .at-car-body2{grid-template-columns:minmax(0,1fr)}.hm-shell .at-car-topbox{width:128px;justify-self:center}} /* a word is never narrower than itself (EC-18: «Prezentare» ran into «Climă» at 320 px); a row that still does not fit scrolls; on a phone the car from above stands over its list, which had a third of the width and broke words in two */
 .hm-shell.ah-shell[data-theme] button.at-car-btn.is-primary:disabled{background:transparent;color:var(--ah-muted)}
 .hm-shell .at-car-sub.at-car-alert{color:var(--car-amber);font-weight:600}
 .hm-shell .at-car-pcs{min-width:0}.hm-shell .at-car-pcs>span,.hm-shell .at-car-pcs>b{white-space:nowrap}.hm-shell .at-car-pcs .at-car-bolt{vertical-align:-2px;margin-right:5px}

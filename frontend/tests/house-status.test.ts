@@ -124,3 +124,10 @@ test('every status word exists in ru, en and ro and none is left as its key', ()
     const v = t(`status.${k}` as never, { n: 2, room: 'X', name: 'Y', what: 'Z' }); assert.ok(v && !v.startsWith('status.'), `${k}: ${v}`);
   }
 });
+
+test('EC-04 (audit 02.12.2026): a car\'s urgent tyre warning is a warning on the strip, opening the car\'s «Сервис»', () => {
+  const s = houseStatus(input({ carTires: [{ id: 'c1', name: 'Tesla' }], pages: new Set(['car']) }), ru);
+  assert.equal(s.tone, 'warn'); assert.equal(s.items[0].kind, 'carTires'); assert.equal(s.items[0].text, 'Шины · Tesla: низкое давление'); assert.deepEqual(s.items[0].place, { section: 'car', filter: 'service' });
+  const both = houseStatus(input({ carTires: [{ id: 'c1', name: 'Tesla' }], carAlarms: [{ id: 'c1', name: 'Tesla' }] }), en);
+  assert.deepEqual(both.items.map(i => i.kind), ['carAlarm', 'carTires']); assert.equal(both.tone, 'danger');
+});

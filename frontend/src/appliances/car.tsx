@@ -22,7 +22,7 @@ import { useRun } from '../modules/kettle.tsx';
 import { mayControl } from '../runtime/actions.ts';
 import { layoutX } from '../model/energy-report.ts';
 import { houseDate } from '../runtime/zone.ts';
-import { family, readCarBound, carBindings, depict, carPhotos, carNum, withUnit, unitText, unitSuffix, degrees, pressureText, clock, dayText, whenText, spanText, agoText, placeText, tagText, chargingText, fullText, statusWord, statusLine, captionLine, barTone, historyItems, journalOf, journalText,
+import { family, readCarBound, carBindings, depict, carPhotos, carNum, withUnit, unitText, unitSuffix, degrees, pressureText, clock, dayText, whenText, spanText, agoText, placeText, tagText, chargingText, fullText, statusWord, statusLine, captionLine, barTone, windowsState, relayBlocks, historyItems, journalOf, journalText,
   PICTURES, CORNERS, HIST_GROUPS, JOURNAL_ROLES, LOW_SOC, type CarRead, type Picture, type Corner, type Heater, type HistItem, type JournalRow, type PartKey, type CarButton } from './car.profiles.ts';
 
 const w = (t: T, k: string, p?: Record<string, string | number>) => t(`car.${k}` as Key, p);
@@ -100,18 +100,67 @@ interface Ctx {
   r: CarRead; /** what the card reads by (`carBindings`) */ B: Record<string, string>; t: T; lang: Lang; now: number; ui: Run; name: string; photos: Partial<Record<Picture, string>>; fallback: string | null;
   /** this screen may not command the car: readings only */ ro: boolean; /** no link: nothing is sent */ off: boolean; admin: boolean;
   ask: (q: Question) => void; /** one service call to the entity of a field */ send: (key: string, role: string, domain: string, service: string, data?: Record<string, unknown>) => Promise<boolean>;
+  /** the control `key` waits: its command is on its way, queued behind another one, or sent and the car has not answered with the new state yet */ busy: (key: string) => boolean;
   /** a field the card has and may show a control for */ can: (role: string) => boolean; /** `data-role` of what is drawn from several fields: those of them the card has */ roles: (...roles: string[]) => string | undefined;
   lock: () => void; climate: () => void; charge: () => void; port: () => void;
+}
+/** A command that sets what the control's own state tells (on/off, locked, open): its direction is read from that state, so the same control
+ * is not sent again until the car answers with the new state — a Tesla answers the house at once and changes its state a moment later, and a
+ * second tap in that gap sent «turn on» twice (EC-14 of the audit of 02.12.2026). Values (a temperature, an option) are not: the last one wins. */
+const TOGGLES = new Set(['turn_on', 'turn_off', 'lock', 'unlock', 'open_cover', 'close_cover', 'media_play', 'media_pause']);
+const WATCHED = new Set(['lock', 'climate', 'switch', 'cover']);
+export const CAR_HOLD_MS = 6000;
+/** «Last intent wins» (EC-13 of the audit of 02.12.2026): a tap while another command of the car is on its way was dropped without a word — the
+ * value blinked and went back. Now each control keeps its latest wish and it goes out as soon as the one before it is answered; a toggle tapped
+ * again while its own command waits is the same wish, not a second one. Nothing is sent after the page is closed or while the car is out of reach. */
+function useCarQueue(ui: Run, registry: Registry, off: boolean) {
+  type Wish = { key: string; steps: Array<[string, string, Record<string, unknown>]>; done: Array<(ok: boolean) => void> };
+  const wishes = useRef(new Map<string, Wish>()), timer = useRef<ReturnType<typeof setTimeout> | null>(null), alive = useRef(true), offRef = useRef(off); offRef.current = off;
+  const [held, setHeld] = useState<{ key: string; id: string; was: string | undefined; until: number } | null>(null), [, redraw] = useState(0), heldRef = useRef(held); heldRef.current = held;
+  const stateOf = (id: string) => registry.states[id]?.state;
+  // the car answered with another state (or the wait is over): the control is free again
+  useEffect(() => { if (held && stateOf(held.id) !== held.was) setHeld(null); }, [held && stateOf(held.id)]);
+  useEffect(() => { if (!held) return; const x = setTimeout(() => setHeld(h => h === held ? null : h), Math.max(0, held.until - Date.now())); return () => clearTimeout(x); }, [held]);
+  useEffect(() => () => { alive.current = false; if (timer.current) clearTimeout(timer.current); for (const x of wishes.current.values()) x.done.forEach(f => f(false)); wishes.current.clear(); }, []);
+  const control = (key: string) => key.split(':')[0];
+  const go = async (x: Wish) => {
+    const [domain, service, data] = x.steps[0], id = typeof data.entity_id === 'string' ? data.entity_id : '', was = stateOf(id);
+    const ok = await ui.run(x.key, x.steps);
+    if (ok && alive.current && TOGGLES.has(service) && WATCHED.has(domain) && id) setHeld({ key: x.key, id, was, until: Date.now() + CAR_HOLD_MS });
+    x.done.forEach(f => f(ok)); return ok;
+  };
+  const pump = () => {
+    timer.current = null; if (!alive.current) return;
+    if (ui.running()) { timer.current = setTimeout(pump, 300); return; }
+    const first = wishes.current.entries().next().value; if (!first) return;
+    const [k, x] = first; wishes.current.delete(k); redraw(n => n + 1);
+    if (offRef.current) { x.done.forEach(f => f(false)); if (wishes.current.size) timer.current = setTimeout(pump, 0); return; }
+    void go(x).then(() => { if (alive.current && wishes.current.size && !timer.current) timer.current = setTimeout(pump, 0); });
+  };
+  const send = (key: string, domain: string, service: string, data: Record<string, unknown>): Promise<boolean> => {
+    const steps: Wish['steps'] = [[domain, service, data]], toggle = TOGGLES.has(service), h = heldRef.current;
+    // the same toggle once more while the car has not answered the first: nothing new to send
+    if (toggle && ((h && h.key === key) || ui.busy === key || wishes.current.has(control(key)) && wishes.current.get(control(key))!.key === key)) return Promise.resolve(false);
+    if (!ui.running() && !wishes.current.size) return go({ key, steps, done: [] });
+    return new Promise<boolean>(done => {
+      const c = control(key), had = wishes.current.get(c);
+      wishes.current.delete(c); wishes.current.set(c, { key, steps, done: [...(had?.done ?? []), done] }); redraw(n => n + 1);
+      if (!timer.current) timer.current = setTimeout(pump, 300);
+    });
+  };
+  const busy = (key: string) => ui.busy === key || held?.key === key || [...wishes.current.values()].some(x => x.key === key);
+  return { send, busy };
 }
 function useCar(view: InstanceView, registry: Registry, host: Host, t: T, lang: Lang, inert = false): Ctx & { question: Question | null; closeAsk: () => void } {
   const now = useNow(), stored = view.instance.bindings, B = useMemo(() => carBindings(registry, stored), [registry, stored]), r = useMemo(() => readCarBound(registry, B, now, host.online), [registry, B, Math.floor(now / 20_000), host.online]);
   const ui = useRun(host, t), [question, setQuestion] = useState<Question | null>(null), fallback = usePhoto(stored.battery) ?? view.device.photo ?? null;
   const ro = inert || !mayControl(stored.lock ?? stored.battery, 'lock'), off = r.link === 'offline';
+  const q = useCarQueue(ui, registry, off);
   // a command goes to the entity the installer bound, never to one the card found by itself
-  const send: Ctx['send'] = (key, role, domain, service, data = {}) => stored[role] && stored[role] === B[role] && !ro ? ui.run(key, [[domain, service, { entity_id: stored[role], ...data }]]) : Promise.resolve(false);
+  const send: Ctx['send'] = (key, role, domain, service, data = {}) => stored[role] && stored[role] === B[role] && !ro ? q.send(key, domain, service, { entity_id: stored[role], ...data }) : Promise.resolve(false);
   const ask = (q: Question) => { if (!ro && !off) setQuestion(q); };
   return {
-    r, B, t, lang, now, ui, ro, off, admin: !!host.admin, ask, send, name: view.device.name, photos: carPhotos(view.instance), fallback, question, closeAsk: () => setQuestion(null),
+    r, B, t, lang, now, ui, ro, off, admin: !!host.admin, ask, send, busy: q.busy, name: view.device.name, photos: carPhotos(view.instance), fallback, question, closeAsk: () => setQuestion(null),
     can: role => r.has(role), roles: (...list) => list.filter(x => r.has(x)).join(' ') || undefined,
     // an unknown lock state is locked again, never opened
     lock: () => r.locked === true ? ask({ text: w(t, 'ask.unlock'), yes: w(t, 'ask.unlock.yes'), run: () => void send('lock', 'lock', 'lock', 'unlock') }) : void send('lock', 'lock', 'lock', 'lock'),
@@ -123,7 +172,7 @@ function useCar(view: InstanceView, registry: Registry, host: Host, t: T, lang: 
 /** A command's button. On a screen that may not command the car it is not drawn — or, when it carries a reading (`keep`), drawn as plain text. */
 function Do({ c, k, role, cls = 'hm-pill at-car-btn', primary, disabled, label, pressed, onClick, keep, children }: { c: Ctx; k: string; role: string | undefined; cls?: string; primary?: boolean; disabled?: boolean; label?: string; pressed?: boolean; onClick: () => void; keep?: boolean; children: ComponentChildren }) {
   if (c.ro) return keep ? <span className={`${cls} is-static`} data-role={role}>{children}</span> : null;
-  return <button type="button" className={`${cls} ${primary ? 'is-primary' : ''}`} data-role={role} data-car-act={k} aria-label={label} aria-pressed={pressed} aria-busy={c.ui.busy === k || undefined} disabled={c.off || disabled} onClick={onClick}>{children}</button>;
+  return <button type="button" className={`${cls} ${primary ? 'is-primary' : ''}`} data-role={role} data-car-act={k} aria-label={label} aria-pressed={pressed} aria-busy={c.busy(k) || undefined} disabled={c.off || disabled} onClick={onClick}>{children}</button>;
 }
 const onOff = (v: boolean | null, t: T, yes = 'on', no = 'off') => v === null ? '—' : w(t, v ? yes : no);
 function Blk({ title, side, children, cls = '', role }: { title?: string; side?: ComponentChildren; children: ComponentChildren; cls?: string; role?: string }) {
@@ -137,12 +186,12 @@ const Val = ({ children, tone }: { children: ComponentChildren; tone?: string })
 function Flip({ c, k, role, title, sub, value, onAsk }: { c: Ctx; k: string; role: string; title: string; sub?: string; value: boolean | null; /** turning it on asks first */ onAsk?: Question }) {
   if (!c.can(role)) return null;
   const turn = (on: boolean) => void c.send(k, role, 'switch', on ? 'turn_on' : 'turn_off');
-  return <Row title={title} sub={sub} role={role}>{c.ro ? <Val>{onOff(value, c.t)}</Val> : <Switch on={value === true} pending={c.ui.busy === k} disabled={c.off || value === null} label={title} onToggle={() => value !== true && onAsk ? c.ask({ ...onAsk, run: () => turn(true) }) : turn(value !== true)} />}</Row>;
+  return <Row title={title} sub={sub} role={role}>{c.ro ? <Val>{onOff(value, c.t)}</Val> : <Switch on={value === true} pending={c.busy(k)} disabled={c.off || value === null} label={title} onToggle={() => value !== true && onAsk ? c.ask({ ...onAsk, run: () => turn(true) }) : turn(value !== true)} />}</Row>;
 }
 /** One of several: the options of a mode as segments (a mode list of two to four). */
 function Opts({ c, k, role, label, items, current, onPick }: { c: Ctx; k: string; role: string; label: string; items: Array<[string, string]>; current: string | null; onPick: (v: string) => void }) {
   if (c.ro) return <p className="at-car-sub" data-role={role}>{label}: <b>{items.find(i => i[0] === current)?.[1] ?? '—'}</b></p>;
-  return <div className="at-car-opts" role="group" aria-label={label} data-role={role}>{items.map(([v, text]) => <button type="button" aria-pressed={current === v} className={current === v ? 'is-on' : ''} aria-busy={c.ui.busy === `${k}:${v}` || undefined} disabled={c.off} onClick={() => { if (current !== v) onPick(v); }}>{text}</button>)}</div>;
+  return <div className="at-car-opts" role="group" aria-label={label} data-role={role}>{items.map(([v, text]) => <button type="button" aria-pressed={current === v} className={current === v ? 'is-on' : ''} aria-busy={c.busy(`${k}:${v}`) || undefined} disabled={c.off} onClick={() => { if (current !== v) onPick(v); }}>{text}</button>)}</div>;
 }
 const Flag = ({ on, bad, role, children }: { on?: boolean; bad?: boolean; role: string | undefined; children: ComponentChildren }) => <span className={`at-car-flag ${on ? 'is-on' : ''} ${bad ? 'is-bad' : ''}`} data-role={role}>{children}</span>;
 /** A line of several things told with «·» between them: it breaks only after a «·», never inside one («через 24 ч» / «15 мин»). */
@@ -158,7 +207,7 @@ export function CarTile({ view, registry, host, t, lang, onOpen, inert }: Applia
   const line = statusLine(r, now, t, lang), cap = captionLine(r, now, t, lang);
   // on an arranged screen a slot of one cell, one row or one column has no room for the car: the plain tile with the same line
   if (slot && (slot.size === 's' || slot.size === 'w' || slot.size === 't')) return <AccessoryTile device={{ ...view.device, tileLine: family.tileLine?.(registry, view.instance, t, lang) ?? line }} name={c.name} pending={false} onOpen={onOpen} t={t} lang={lang} />;
-  const third: [string, string, string, boolean, () => void, boolean] = r.isCharging ? ['charge', 'charge', w(t, 'tile.stop'), true, c.charge, false] : r.cable === true && c.can('charge') ? ['charge', 'charge', w(t, 'tile.start'), false, c.charge, false] : ['port', 'port', w(t, 'tile.port'), r.port === 'open', c.port, r.port === null];
+  const third: [string, string, string, boolean, () => void, boolean] = r.isCharging ? ['charge', 'charge', w(t, 'tile.stop'), true, c.charge, false] : r.cable === true && c.can('charge') ? ['charge', 'charge', w(t, 'tile.start'), false, c.charge, relayBlocks(r)] : ['port', 'port', w(t, 'tile.port'), r.port === 'open', c.port, r.port === null];
   const act = (k: string, role: string, icon: string, text: string, on: boolean, label: string, run: () => void, dis = false) => c.can(role) ? <Do c={c} k={k} role={role} cls={`at-car-act ${on ? 'is-on' : ''}`} keep label={label} disabled={dis} onClick={run}><Icon name={icon} size={18} /><span>{text}</span></Do> : <span className="at-car-act is-none" aria-hidden="true" />;
   return <div className={`ah-tile hm-card at-car-tile tone-${r.tone} is-${r.link}`} data-device-key={view.device.key} data-car-tile={statusWord(r)}>
     <button type="button" className="at-car-open" aria-label={`${c.name}: ${line}. ${w(t, 'openPage')}`} onClick={onOpen} />
@@ -171,7 +220,7 @@ export function CarTile({ view, registry, host, t, lang, onOpen, inert }: Applia
     <div className="at-car-acts">
       {act('lock', 'lock', r.locked === false ? 'unlock' : 'lock', w(t, r.locked === false ? 'lock.open' : r.locked === true ? 'lock.closed' : 'lock.name'), r.locked === false, `${w(t, 'lock.name')}: ${w(t, r.locked === false ? 'lock.open' : 'lock.closed').toLowerCase()}. ${w(t, r.locked === false ? 'lock.do' : 'lock.undo')}`, c.lock)}
       {act('climate', 'climate', 'fan', r.climate.on && r.climate.target !== null ? degrees(r.climate.target, lang) : w(t, 'climate.name'), r.climate.on === true, `${w(t, 'climate.name')}: ${onOff(r.climate.on, t).toLowerCase()}. ${w(t, r.climate.on ? 'climate.off' : 'climate.on')}`, c.climate)}
-      {act(third[0], third[1], 'bolt', third[2], third[3], third[2], third[4], third[5])}
+      {act(third[0], third[1], 'bolt', third[2], third[3], third[0] === 'charge' && relayBlocks(r) ? `${third[2]}. ${w(t, 'chg.relayOff')}` : third[2], third[4], third[5])}
     </div>
     {c.question && <Ask q={c.question} t={t} onClose={c.closeAsk} />}
   </div>;
@@ -179,14 +228,18 @@ export function CarTile({ view, registry, host, t, lang, onOpen, inert }: Applia
 
 // ---------------------------------------------------------------- Обзор
 function Overview({ c }: { c: Ctx }) {
-  const { r, t, lang, now } = c, [all, setAll] = useState(false);
+  const { r, t, lang, now } = c, [all, setAll] = useState(false), list = useRef<HTMLDivElement>(null);
+  // EC-17: «Показать все» opens the list where the eye is — scrolled into view, not grown below the screen's edge with nothing seen to change
+  useEffect(() => { const el = list.current, tall = !!el && el.getBoundingClientRect().height > innerHeight * 0.8, to = tall ? el.closest('section') ?? el : el; if (!all || !to?.scrollIntoView) return; to.scrollIntoView({ block: tall ? 'start' : 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [all]);
   const opened = r.parts.filter(p => p.open === true), rows = all ? r.parts : opened, moving = r.driving || r.hasRoute;
   const say = r.isCharging ? null : r.link === 'offline' ? w(t, 'dataAgo', { ago: agoText(r.seen, now, t) }) : r.cable === true ? chargingText(r, t) : [w(t, r.soc !== null && r.soc < LOW_SOC ? 'lowSoc' : 'notCharging'), r.limit.value !== null ? w(t, 'chargeTo', { p: carNum(r.limit.value, lang) }) : null].filter(Boolean).join(' · ');
   const q = (k: string, role: string, icon: string, name: string, state: string, tone: '' | 'on' | 'open', run: () => void, dis = false, also: string[] = []) => c.can(role) ? <Do c={c} k={k} role={c.roles(role, ...also)} cls={`at-car-q ${tone ? `is-${tone}` : ''}`} keep label={`${name}: ${state}`} disabled={dis} onClick={run}><span className="at-car-q-ring"><Glyph name={icon} /></span><b>{name}</b><small>{state}</small></Do> : null;
+  // EC-08: the windows by their own sensors too — an open window is «Открыто: N» and the button closes them, never «Закрыты» that asks to let them down
+  const win = windowsState(r);
   const cover = (role: 'trunk' | 'frunk' | 'vent', state: 'open' | 'closed' | null, canClose: boolean) => () => state === 'open' ? (canClose ? void c.send(role, role, 'cover', 'close_cover') : undefined) : c.ask({ text: w(t, `ask.${role}`), yes: w(t, `ask.${role}.yes`), run: () => void c.send(role, role, 'cover', 'open_cover') });
   return <>
     <Blk cls="at-car-stage">
-      <div className="at-car-stage-pic"><CarPicture r={r} photos={c.photos} fallback={c.fallback} name={c.name} t={t} /></div>
+      <div className="at-car-stage-pic"><CarPicture r={r} photos={c.photos} fallback={c.fallback} name={c.name} compact t={t} /></div>
       <div className="at-car-stage-info"><Soc r={r} t={t} lang={lang} /><Bar r={r} t={t} lang={lang} />
         {r.isCharging ? <p className="at-car-kwline" data-role="chargerPower timeToFull charging"><Parts icon={<Bolt />} items={[r.kw !== null ? withUnit(r.kw, 'kW', t, lang, 1) : w(t, 'st.charging'), ...(fullText(r, now, t, lang) ?? '').split(' · ')]} /></p> : <p className="at-car-sub" data-role="charging timeToFull">{say}</p>}
         <div className="at-car-flags">
@@ -202,13 +255,13 @@ function Overview({ c }: { c: Ctx }) {
       {q('sentry', 'sentry', 'eye', w(t, 'sentry.name'), r.sentry === null ? '—' : r.sentry && r.sentryState ? w(t, `sentry.s.${r.sentryState}`) : w(t, r.sentry ? 'sentry.on' : 'off'), r.sentryState === 'panic' ? 'open' : r.sentry ? 'on' : '', () => void c.send('sentry', 'sentry', 'switch', r.sentry ? 'turn_off' : 'turn_on'), r.sentry === null, ['sentryState'])}
       {q('trunk', 'trunk', 'trunk', w(t, 'trunk.name'), r.trunk === null ? '—' : w(t, r.trunk === 'open' ? (r.canClose.trunk ? 'isOpen.m' : 'byHand') : 'isClosed.m'), r.trunk === 'open' ? 'open' : '', cover('trunk', r.trunk, r.canClose.trunk), r.trunk === null || (r.trunk === 'open' && !r.canClose.trunk))}
       {q('frunk', 'frunk', 'frunk', w(t, 'frunk.name'), r.frunk === null ? '—' : w(t, r.frunk === 'open' ? (r.canClose.frunk ? 'isOpen.m' : 'byHand') : 'isClosed.m'), r.frunk === 'open' ? 'open' : '', cover('frunk', r.frunk, r.canClose.frunk), r.frunk === null || (r.frunk === 'open' && !r.canClose.frunk))}
-      {q('vent', 'vent', 'window', w(t, 'vent.name'), r.vent === null ? '—' : w(t, r.vent === 'open' ? 'vent.open' : 'vent.closed'), r.vent === 'open' ? 'open' : '', cover('vent', r.vent, r.canClose.vent), r.vent === null || (r.vent === 'open' && !r.canClose.vent))}
+      {q('vent', 'vent', 'window', w(t, 'vent.name'), win.open === null ? '—' : win.n ? w(t, 'vent.openN', { n: win.n }) : w(t, win.open ? 'vent.open' : 'vent.closed'), win.open ? 'open' : '', cover('vent', win.open === null ? null : win.open ? 'open' : 'closed', r.canClose.vent), win.open === null || (win.open && !r.canClose.vent), CORNERS.map(c => `window${c}`))}
     </section>
     <div className="at-car-cols"><div className="at-car-col">
       <Blk title={w(t, 'parts.title')} side={opened.length ? w(t, 'parts.open', { n: opened.length }) : w(t, 'allClosed')}>
         <div className="at-car-body2">
           <div className="at-car-topbox"><TopCar r={r} t={t} />{r.tires.map(x => <span className={`at-car-tp is-${x.corner.toLowerCase()} ${x.warn ? 'is-bad' : ''}`} data-role={c.roles(`tire${x.corner}`, `tireWarn${x.corner}`)}>{pressureText(x.pressure, r.tireUnit, lang)}</span>)}</div>
-          <div className="at-car-parts" data-role={all ? r.parts.map(p => p.key).join(' ') : undefined}>
+          <div className="at-car-parts" ref={list} data-role={all ? r.parts.map(p => p.key).join(' ') : undefined}>
             {rows.length ? rows.map(p => <Row title={tagText(p.key, t)} role={p.key}><Val tone={p.open ? 'open' : ''}>{p.open === null ? '—' : w(t, p.open ? 'isOpen.n' : 'isClosed.n')}</Val></Row>)
               : <p className="at-car-sub">{w(t, r.tireWarn ? 'parts.calmTires' : 'parts.calm', { u: unitText(r.tireUnit, t) })}</p>}
             {r.parts.length > 0 && <button type="button" className="at-car-link" data-keep aria-expanded={all} onClick={() => setAll(v => !v)}>{all ? w(t, 'parts.onlyOpen') : w(t, 'parts.all', { n: r.parts.length })}</button>}
@@ -238,18 +291,21 @@ function Overview({ c }: { c: Ctx }) {
 
 // ---------------------------------------------------------------- Климат
 /** A value the person steps: quick taps add up into one command, sent when the taps stop; the house's value comes back once it answers. */
-function useStep(value: number | null, send: (v: number) => Promise<boolean>) {
-  const [draft, setDraft] = useState<number | null>(null), timer = useRef<ReturnType<typeof setTimeout> | null>(null), fn = useRef(send); fn.current = send;
+function useStep<V extends number | string>(value: V | null, send: (v: V) => Promise<boolean>) {
+  const [draft, setDraft] = useState<V | null>(null), timer = useRef<ReturnType<typeof setTimeout> | null>(null), fn = useRef(send); fn.current = send;
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   useEffect(() => { if (draft !== null && value === draft) setDraft(null); }, [value]);
-  const set = (v: number) => { setDraft(v); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => { timer.current = null; void fn.current(v).then(ok => { if (!ok) setDraft(null); else setTimeout(() => setDraft(d => d === v ? null : d), 8000); }); }, 700); };
+  const set = (v: V) => { setDraft(v); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => { timer.current = null; void fn.current(v).then(ok => { if (!ok) setDraft(null); else setTimeout(() => setDraft(d => d === v ? null : d), 8000); }); }, 700); };
   return { shown: draft ?? value, set, pending: draft !== null };
 }
+/** A heater's button: each tap is one step further (off → low → … → off). Quick taps add up on the button and one command goes out with where
+ * they stopped (EC-13 of the audit of 02.12.2026: three taps sent «Слабо» and the other two were lost). */
 function SeatBtn({ c, h, name }: { c: Ctx; h: Heater; name: string }) {
-  const next = h.options.length ? h.options[(Math.max(0, h.options.indexOf(h.value ?? '')) + 1) % h.options.length] : null;
-  const state = h.value === null ? '—' : opt(c.t, 'heat', h.value);
-  return <Do c={c} k={h.role} role={h.role} cls={`at-car-seat ${h.level ? 'is-on' : ''}`} keep label={`${name}: ${w(c.t, 'heat.level', { n: h.level, of: h.steps })}. ${next ? w(c.t, 'heat.next', { v: opt(c.t, 'heat', next) }) : ''}`} disabled={!next || h.value === null} onClick={() => { if (next) void c.send(h.role, h.role, 'select', 'select_option', { option: next }); }}>
-    <b>{name}</b><span className="at-car-lv" aria-hidden="true">{Array.from({ length: h.steps }, (_, i) => <i className={i < h.level ? 'is-f' : ''} />)}</span><small>{state}</small></Do>;
+  const step = useStep<string>(h.value, v => c.send(h.role, h.role, 'select', 'select_option', { option: v })), cur = step.shown;
+  const next = h.options.length ? h.options[(Math.max(0, h.options.indexOf(cur ?? '')) + 1) % h.options.length] : null;
+  const level = cur && cur !== 'off' ? Math.max(0, h.options.filter(o => o !== 'off').indexOf(cur) + 1) : 0, state = cur === null ? '—' : opt(c.t, 'heat', cur);
+  return <Do c={c} k={h.role} role={h.role} cls={`at-car-seat ${level ? 'is-on' : ''}`} keep label={`${name}: ${w(c.t, 'heat.level', { n: level, of: h.steps })}. ${next ? w(c.t, 'heat.next', { v: opt(c.t, 'heat', next) }) : ''}`} disabled={!next || h.value === null} onClick={() => { if (next) step.set(next); }}>
+    <b>{name}</b><span className="at-car-lv" aria-hidden="true">{Array.from({ length: h.steps }, (_, i) => <i className={i < level ? 'is-f' : ''} />)}</span><small>{state}</small></Do>;
 }
 function Climate({ c }: { c: Ctx }) {
   const { r, t, lang } = c, cl = r.climate;
@@ -307,7 +363,7 @@ function Slide({ c, k, role, label, set, unit, presets }: { c: Ctx; k: string; r
   </div>;
 }
 function Charge({ c }: { c: Ctx }) {
-  const { r, t, lang, now } = c, viaRelay = r.kwSource === 'relay', rl = r.relay;
+  const { r, t, lang, now } = c, viaRelay = r.kwSource === 'relay', rl = r.relay, noRelay = relayBlocks(r); // EC-09: the home relay is off — nothing would flow
   const source = r.isCharging ? w(t, viaRelay ? 'chg.byRelay' : r.kwSource === 'car' ? (r.place?.kind === 'home' ? 'chg.byCarHome' : 'chg.byCar') : 'chg.noSpeed') : w(t, 'chg.idle');
   const presets = ([[80, 'limit.daily'], [90, 'limit.p'], [100, 'limit.trip']] as Array<[number, string]>).filter(([v]) => v >= r.limit.min && v <= r.limit.max).map(([v, k]): [number, string] => [v, w(t, k, { p: v })]);
   const relayNow = [rl.watts !== null ? withUnit(rl.watts / 1000, 'kW', t, lang, 1) : null, rl.amps !== null ? withUnit(rl.amps, 'A', t, lang, 0) : null, rl.volts !== null ? withUnit(rl.volts, 'V', t, lang, 0) : null].filter(Boolean).join(' · ');
@@ -336,12 +392,13 @@ function Charge({ c }: { c: Ctx }) {
           {c.can('relayToday') && <Cell role="relayToday" value={withUnit(rl.today, 'kWh', t, lang, 1)} label={w(t, 'now.relayToday')} />}
         </div>
         <div className="at-car-btns">
-          {c.can('charge') && <Do c={c} k="charge" role="charge" primary={!r.isCharging} disabled={r.cable !== true && !r.isCharging} onClick={c.charge}>{w(t, r.isCharging ? 'chg.stop' : 'chg.start')}</Do>}
+          {c.can('charge') && <Do c={c} k="charge" role={c.roles('charge', 'relaySwitch')} primary={!r.isCharging && !noRelay} disabled={(r.cable !== true && !r.isCharging) || noRelay} onClick={c.charge}>{w(t, r.isCharging ? 'chg.stop' : 'chg.start')}</Do>}
           {c.can('port') && <Do c={c} k="port" role="port" disabled={r.isCharging || r.port === null || (r.port === 'open' && !r.canClose.port)} onClick={c.port}>{w(t, r.port === 'open' ? 'port.close' : 'port.open')}</Do>}
           {c.can('cableLock') && <Do c={c} k="cableLock" role="cableLock" disabled={r.cable !== true || r.cableLocked === false} onClick={() => void c.send('cableLock', 'cableLock', 'lock', 'unlock')}>{w(t, 'cable.release')}</Do>}
         </div>
         {c.ro && c.can('port') && <p className="at-car-sub" data-role="port cableLock charge">{w(t, 'part.port')}: <b>{r.port === null ? '—' : w(t, r.port === 'open' ? 'isOpen.m' : 'isClosed.m').toLowerCase()}</b></p>}
         {!c.ro && r.cable !== true && !r.isCharging && c.can('charge') && <p className="at-car-sub">{w(t, 'chg.needCable')}</p>}
+        {noRelay && <p className="at-car-sub at-car-alert" role="status" data-role="relaySwitch">{w(t, 'chg.relayOff')}</p>}
         {rl.bound && <Row title={w(t, 'relay.title')} sub={[relayNow, relayOther ? w(t, r.place?.kind === 'home' ? 'relay.other' : 'relay.away') : null].filter(Boolean).join(' · ') || null} role="relayPower relayCurrent relayVoltage relaySwitch">{c.can('relaySwitch') && <Val>{onOff(rl.on, t, 'relay.on', 'relay.off')}</Val>}</Row>}
         <div className="at-car-flags">
           {c.can('energyLeft') && <Flag role="energyLeft">{w(t, 'energyLeft', { v: withUnit(r.energyLeft, 'kWh', t, lang, 1) })}</Flag>}
@@ -512,8 +569,10 @@ function Service({ c }: { c: Ctx }) {
 // ---------------------------------------------------------------- the body: tabs, the note, the tab's blocks
 export function CarBody({ view, registry, host, t, lang, wide, tab: placed, onTab, inert }: { view: InstanceView; registry: Registry; host: Host; t: T; lang: Lang; wide: boolean; tab: string | null; onTab: (tab: string) => void; inert?: boolean }) {
   const c = useCar(view, registry, host, t, lang, inert), { r, now } = c, tab = tabOf(placed);
-  const note = r.link === 'offline' ? { tone: 'bad', text: w(t, host.online ? 'note.offline' : 'note.house') } : r.sentryState === 'panic' && r.link !== 'asleep' ? { tone: 'bad', text: w(t, 'note.sentryPanic') } /* EC-03 */ : r.link === 'asleep' ? { tone: '', text: w(t, c.ro ? 'note.asleepRo' : 'note.asleep') }
-    : r.locked === false || r.open.length ? { tone: 'warn', text: [r.locked === false ? w(t, 'note.unlocked') : null, r.open.length ? w(t, 'note.open', { what: r.open.map(x => tagText(x, t).toLowerCase()).join(', ') }) : null].filter(Boolean).join(' ') } : null;
+  const warned = [r.tireAlert === 'hard' ? w(t, 'tires.hard') : null, r.locked === false ? w(t, 'note.unlocked') : null, r.open.length ? w(t, 'note.open', { what: r.open.map(x => tagText(x, t).toLowerCase()).join(', ') }) : null].filter(Boolean).join(' ');
+  // the tyres' urgent warning (EC-04) is said over a sleeping car too: it was on «Сервис» only
+  const note = r.link === 'offline' ? { tone: 'bad', text: w(t, host.online ? 'note.offline' : 'note.house') } : r.sentryState === 'panic' && r.link !== 'asleep' ? { tone: 'bad', text: w(t, 'note.sentryPanic') } /* EC-03 */ : r.tireAlert === 'hard' ? { tone: 'warn', text: warned } : r.link === 'asleep' ? { tone: '', text: w(t, c.ro ? 'note.asleepRo' : 'note.asleep') }
+    : warned ? { tone: 'warn', text: warned } : null;
   const head = [w(t, `st.${statusWord(r)}`), placeText(r, t), r.soc !== null ? `${carNum(r.soc, lang)}\u00a0%` : null].filter(Boolean).join(' · ');
   return <div className={`at-car-page ${wide ? 'is-wide' : ''} is-${r.link}`} data-car-page={statusWord(r)} data-car-tab={tab} data-car-ro={c.ro || undefined}>
     <p className="at-car-headline" data-role="status location battery">{head}</p>
