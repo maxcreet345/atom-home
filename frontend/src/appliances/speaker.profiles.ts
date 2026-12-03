@@ -171,9 +171,10 @@ export function whenText(at: number, now: number, lang: Lang, t: T, timeZone?: s
   if (day(at) === day(now + 86_400_000)) return `${w(t, 'tomorrow')} ${time}`;
   return `${new Intl.DateTimeFormat(loc, { ...zone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(at))} ${time}`;
 }
-/** «Кино — Группа крови», «Пауза · Группа крови», «Алиса слушает», «Тишина», «Нет связи». */
+/** «Звонит будильник», «Кино — Группа крови», «Пауза · Группа крови», «Алиса слушает», «Тишина», «Нет связи». */
 export function speakerLine(r: SpeakerRead, t: T): string {
   if (r.phase === 'offline') return w(t, 'tile.offline');
+  if (r.alarm?.ringing) return w(t, 'tile.alarm'); // the station's alarm is ringing now: said first, not «Тишина»
   if (r.satellite) {
     if (r.hwMute === true || r.mics?.on === false) return w(t, 'tile.micsOff');
     if (r.assist === 'listening') return w(t, 'assist.listening');
