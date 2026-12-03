@@ -134,4 +134,6 @@ test('audit 02.12.2026: the cat fountain — «waterless» is the pump\'s pause,
   for (const id of ['switch.kitchen_cat_fountain_pump', 'sensor.kitchen_cat_fountain_status', 'binary_sensor.kitchen_cat_fountain_water_low', 'sensor.kitchen_cat_fountain_filter_level']) reg.states[id].state = 'unknown';
   const t2 = th(); d = detail(t2, P(reg)); assert.equal(d.status, 'Нет данных'); assert.equal(d.action, null);
   const q = quickState(t2, d, t); assert.equal(q.word, 'Нет данных'); assert.equal(q.silent, true); assert.equal(q.known, false);
+  // the pump says nothing while «Мало воды» still answers: the warning stands, nothing to press
+  reg.states['binary_sensor.kitchen_cat_fountain_water_low'].state = 'on'; d = detail(th(), P(reg)); assert.equal(d.status, 'Нет воды — долейте'); assert.equal(d.action, null); assert.equal(quickState(th(), d, t).word, 'Нет данных');
 });

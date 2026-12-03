@@ -54,8 +54,8 @@ export function detail(th: Thing, p: DetailInput): Detail {
     case 'fountain': { if (!th.available) return silent();
       // «waterless» is the pump's pause between runs (the «Интервал» mode spends most of its time in it), not an empty tank: only «Мало воды» says
       // that (AP-01). A pump that answers with no state is «Нет данных» with nothing to press, never «Насос выключен · Включить» (AP-02)
-      const pump = th.main ? reg.states[th.main]?.state : undefined; if (th.main && pump !== 'on' && pump !== 'off') return { ...silent(t('state.unknown')), link: 'unknown' };
-      const dry = st(/water_low$/) === 'on', f = n(/filter_level$/), days = n(/filter_days$/);
+      const dry = st(/water_low$/) === 'on', f = n(/filter_level$/), days = n(/filter_days$/), pump = th.main ? reg.states[th.main]?.state : undefined;
+      if (th.main && pump !== 'on' && pump !== 'off') return dry ? { status: k('noWater'), tone: 'warn', active: false, facts: [], action: null, link: 'unknown' } : { ...silent(t('state.unknown')), link: 'unknown' };
       return { status: dry ? k('noWater') : th.on ? k('flowing') : k('pumpOff'), tone: dry ? 'warn' : th.on ? 'on' : 'ok', active: !dry && !!th.on, facts: f !== null ? [{ text: k('filter', { v: pct(f) }) + (days !== null ? k('days', { n: fmt(days, lang) }) : ''), tone: f <= 15 ? 'warn' : undefined }] : [], action: tog(k('pumpOn'), k('pumpOffDo')) }; }
     case 'fridge': { if (!th.available) return silent(); const w = th.power ?? 0; return { status: th.on === false ? k('fridgeUnplugged') : w > 15 ? k('compressorOn') : k('compressorRest'), tone: th.on === false ? 'warn' : 'ok', active: false, facts: th.today !== null ? [{ text: k('today', { v: fmt(th.today, lang, 2) }) }] : [], action: null }; }
     case 'tv': case 'player': { if (!main || main.state === 'unavailable') return silent(); const app = st(/active_app$/) ?? (main.attributes.app_name as string | undefined) ?? null, standby = /standby/i.test(app ?? '') || (main.state === 'on' && /standby/i.test(st(/active_source$/) ?? '')), live = ['on', 'playing', 'paused'].includes(main.state) && !standby;
@@ -97,7 +97,7 @@ export function detail(th: Thing, p: DetailInput): Detail {
  *   answers without a state (pressable: the house's turn_on, as its card offers) — never «Выкл.» for either;
  * - `known`: the tile can say pressed / not pressed — a silent device or a lamp without data has no `aria-pressed` (a guess of «off» is not one). */
 export function quickState(th: Thing, x: Detail, t: T): { on: boolean; word: string; silent: boolean; known: boolean; own: Detail['action'] } {
-  const lamp = th.kind === 'light', silent = lamp ? x.link === 'unavailable' || !th.available : !th.available || (x.tone === 'muted' && x.action === null), tv = th.kind === 'tv' || th.kind === 'player' || th.kind === 'speaker';
+  const lamp = th.kind === 'light', silent = lamp ? x.link === 'unavailable' || !th.available : !th.available || (x.tone === 'muted' && x.action === null) || x.link === 'unknown', tv = th.kind === 'tv' || th.kind === 'player' || th.kind === 'speaker';
   const known = !silent && !(lamp && x.link), on = known && (tv ? x.active : !!th.on);
-  return { on, silent, known, own: tv && !silent ? x.action : null, word: silent ? (!lamp && x.link === 'unknown' ? x.status : rk(t, 'offline')) : lamp && x.link === 'unknown' ? x.status : tv ? x.status : on ? rk(t, 'on') : rk(t, 'off') };
+  return { on, silent, known, own: tv && !silent ? x.action : null, word: silent ? (!lamp && x.link === 'unknown' ? t('state.unknown') : rk(t, 'offline')) : lamp && x.link === 'unknown' ? x.status : tv ? x.status : on ? rk(t, 'on') : rk(t, 'off') };
 }

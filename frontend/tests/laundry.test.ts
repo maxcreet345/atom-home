@@ -174,7 +174,9 @@ test('audit 02.12.2026: an end long past is not «почти готово · з�
   assert.equal(lineOf(late, t, 'ru'), 'Стирка · ждёт ответа машины'); assert.equal(tileOf(late, t, 'ru'), 'Ждёт ответа');
   assert.equal(lineOf(wash(NOW - 3_600_000, 'pause'), t, 'ru'), 'Пауза');
   const dl = readLaundry(withStates({ [db.machine]: { state: 'active' }, [db.stage]: { state: 'drying' }, [db.running]: { state: 'on' }, [db.power]: { state: 'on' }, [db.finishAt]: { state: iso(NOW - 10 * 3_600_000) } }), d, t, NOW)!;
-  assert.equal(dl.overdue, true); assert.equal(tileOf(dl, t, 'ru'), 'Ждёт ответа');
+  assert.equal(dl.overdue, false, 'the remaining minutes still count'); assert.equal(dl.left, 270);
+  const dl0 = readLaundry(withStates({ [db.machine]: { state: 'active' }, [db.stage]: { state: 'drying' }, [db.running]: { state: 'on' }, [db.power]: { state: 'on' }, [db.finishAt]: { state: iso(NOW - 10 * 3_600_000) }, [db.left]: { state: '0' } }), d, t, NOW)!;
+  assert.equal(dl0.overdue, true); assert.equal(tileOf(dl0, t, 'ru'), 'Ждёт ответа');
   // AP-06 / AP-17: the tile says the time first; the sheet's line under the big minutes is the stage alone
   const run = wash(NOW + 42 * 60_000); assert.equal(tileOf(run, t, 'ru'), '42 мин · стирка'); assert.equal(phaseWord(run, t), 'Стирка');
   assert.equal(tileOf(run, tro, 'ro'), '42 min · spălare'); assert.equal(tileOf(wash(NOW + 42 * 60_000, 'pause'), t, 'ru'), '42 мин · пауза');
@@ -182,8 +184,13 @@ test('audit 02.12.2026: an end long past is not «почти готово · з�
   // AP-19: every status LG lists is named; a new one is «Нет данных» with nothing to press
   for (const s of ['initial', 'error', 'steam_softening', 'power_off', 'sleep', 'rinse_hold', 'pause', 'detecting', 'running', 'drying', 'refreshing', 'cool_down', 'spinning', 'reserved', 'end', 'rinsing'])
     assert.notEqual(wash(NOW + 42 * 60_000, s).phase, 'unavailable', s);
-  const odd = wash(NOW + 42 * 60_000, 'weighing_new'); assert.equal(odd.phase, 'unavailable'); assert.equal(odd.unread, true);
+  const odd = wash(NOW - 60_000, 'weighing_new'); assert.equal(odd.phase, 'unavailable'); assert.equal(odd.unread, true);
   assert.equal(lineOf(odd, t, 'ru'), 'Нет данных'); assert.deepEqual(actsFor(odd, live, w), []);
+  // …a status without a word while the end is still ahead runs on, with its pause; one with no end at all is «Нет данных»
+  const soak = wash(NOW + 30 * 60_000, 'soaking'); assert.equal(soak.phase, 'running'); assert.equal(soak.step, null); assert.deepEqual(actsFor(soak, live, w), ['pause']);
+  assert.equal(family.tileSilent!(withStates({ [b.status]: { state: 'weighing_new' }, [b.endsAt]: { state: iso(NOW - 60_000) } }), w), false, '«Нет данных» is not «Нет связи»');
+  // the sheet's line under a big «0 мин» is still «почти готово»
+  assert.equal(lineOf(wash(NOW - 60_000), t, 'ru'), 'Стирка · почти готово');
   // AP-07: the dryer's power sensor silent while it says neither run nor done: «Нет связи», no «Запустить»; the tile goes grey
   const deadPower = withStates({ [db.machine]: { state: 'idle' }, [db.stage]: { state: 'none' }, [db.running]: { state: 'off' }, [db.power]: { state: 'unavailable' } });
   const dp = readLaundry(deadPower, d, t, NOW)!; assert.equal(dp.phase, 'unavailable'); assert.deepEqual(actsFor(dp, deadPower, d), []);

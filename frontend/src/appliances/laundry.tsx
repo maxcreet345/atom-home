@@ -52,7 +52,7 @@ function LaundrySheet({ view, registry, host, t, lang, onClose, room, wide }: Ap
   const big = (l.phase === 'running' || l.phase === 'paused') && l.left !== null ? l.left : null;
   // no connection to the house is the house's, not the machine's (AP-08); a status the card does not know is «Нет данных» (AP-19); under the big
   // minutes only the stage — the minutes already say what is left (AP-17)
-  const status = !host.online ? t('ui.offline') : !there ? (l.unread ? t('state.unknown') : w(t, `offline.${l.machine}`)) : big !== null ? phaseWord(l, t) : lineOf(l, t, lang) ?? '';
+  const status = !host.online ? t('ui.offline') : !there ? (l.unread ? t('state.unknown') : w(t, `offline.${l.machine}`)) : big !== null && big > 0 ? phaseWord(l, t) : lineOf(l, t, lang) ?? ''; // at 0 the line still says «почти готово»
   const acts = there ? actsFor(l, registry, inst) : [];
   const actLabel = (a: Act) => w(t, `act.${a}.${l.brand}`);
   const hero = <section className={`at-kt-hero at-ln-hero is-${l.phase}`} data-laundry-phase={l.phase}>

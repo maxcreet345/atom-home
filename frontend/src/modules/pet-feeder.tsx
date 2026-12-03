@@ -54,7 +54,8 @@ function read({ registry, entities, host, t, lang }: Props, log: FeederLog | nul
   // a plan meal that passed with nothing dispensed, while the plan surely stood then: a warning on the tile too, not only a row in the sheet (AP-04)
   const planFrom = schedule && planOn !== null ? planSince(storedPlan(), schedule.raw, planOn, today) : null;
   const missed = log && !stale && planOn === true && plan === 'ok' && planFrom !== null ? pastUnfed(meals.map(m => mins(m.time)), eventsOf(log, today).filter(e => e.kind === 'plan').map(e => mins(clock(e.at))), mins(hhmm), planFrom).missed : [];
-  const missedAt = missed.length ? meals.find(m => mins(m.time) === missed[missed.length - 1])?.time ?? null : null;
+  const fedSince = (m: number) => eventsOf(log, today).some(e => e.kind !== 'ate' && mins(clock(e.at)) >= m); // fed by hand since: the tile has nothing to warn of
+  const missedAt = missed.length && !fedSince(missed[missed.length - 1]) ? meals.find(m => mins(m.time) === missed[missed.length - 1])?.time ?? null : null;
   const faults = [!available && host.online && tk(t, 'offline'), stuck && tk(t, 'stuckNow'), outAbnormal && t('module.feeder.outAbnormal')].filter((x): x is string => !!x);
   const warnings = [missedAt && tk(t, 'missed', { time: missedAt }), low && t('module.feeder.stockLow'), batteryLow && tk(t, 'batteryNow'), desiccantDue && t('module.feeder.desiccantDue')].filter((x): x is string => !!x);
   // an empty bowl between meals is the normal state: the cat is sad only over a fault or when it has really gone long without food

@@ -128,7 +128,8 @@ function readLg(reg: Registry, b: Record<string, string>, now: number): Laundry 
   const STEP: Record<string, Step> = { detecting: 'sense', running: 'wash', steam_softening: 'steam', refreshing: 'refresh', rinsing: 'rinse', rinse_hold: 'rinseHold', spinning: 'spin', drying: 'dry', cool_down: 'cool' };
   // every status the integration lists is named here; one it may add later is «Нет данных» with nothing to press (audit 02.12.2026, AP-19)
   let phase: Phase | null = s === 'power_off' || s === 'sleep' ? 'off' : s === 'initial' ? 'idle' : s === 'reserved' ? 'delay' : s === 'pause' || s === 'rinse_hold' ? 'paused' : s === 'end' ? 'done' : s === 'error' ? 'error' : STEP[s] ? 'running' : null;
-  if (phase === null) return { ...base, phase: 'unavailable', unread: true };
+  // …unless its end is still ahead: a cycle the card has no word for runs on, with its pause (a model's own stage: soaking, prewash…)
+  if (phase === null) { const end = ms(st('endsAt')?.state); if (end === null || end <= now) return { ...base, phase: 'unavailable', unread: true }; phase = 'running'; }
   const step = STEP[s] ?? null, steps: Step[] = step === 'dry' || step === 'cool' ? ['wash', 'rinse', 'spin', 'dry'] : base.steps;
   let endAt: number | null = null, left: number | null = null, overdue = false, progress: number | null = null, startAt: number | null = null, doneAt: number | null = null, error: Laundry['error'] = null;
   if (phase === 'running' || phase === 'paused') {
@@ -171,7 +172,7 @@ function readSamsung(reg: Registry, b: Record<string, string>, now: number): Lau
   let endAt: number | null = null, left: number | null = null, overdue = false, progress: number | null = null, total: number | null = null, startAt: number | null = null, delayAt: number | null = null;
   if (phase === 'running' || phase === 'paused') {
     endAt = finish ?? (minutes !== null ? now + minutes * 60_000 : null); left = finish !== null ? Math.max(0, Math.ceil((finish - now) / 60_000)) : minutes;
-    if (late(finish, now)) { overdue = true; left = null; }
+    if (late(finish, now)) { left = minutes !== null && minutes > 0 ? minutes : null; overdue = left === null; } // a finish that did not move (a pause) while the minutes still count
     const p = n(st('progress')?.state); if (p !== null) progress = Math.max(0, Math.min(1, p / 100));
     const since = ms(running?.last_changed); if (running?.state === 'on' && since !== null) startAt = since;
   } else if (phase === 'delay') delayAt = finish;
@@ -224,7 +225,7 @@ export function tileOf(l: Laundry, t: T, lang: Lang): string | null {
   return lineOf(l, t, lang);
 }
 /** The tile goes grey when the card itself says the machine does not answer, whatever its anchor entity still reports (AP-07). */
-export const laundrySilent = (l: Laundry) => l.phase === 'unavailable';
+export const laundrySilent = (l: Laundry) => l.phase === 'unavailable' && !l.unread; // a status without a word answers: «Нет данных», not offline
 
 /** The machine's own name for the sheet's head: the installer's name for the card, else its HA device's without the room and the model
  * («Ванная · Сушильная машина (Samsung DV8400D)» → «Сушильная машина»); never an entity's («Сушилка · Работает»). */
