@@ -68,6 +68,9 @@ export function withRoom(name: string, room: string): string { const n = name.tr
 export const held = (pending?: boolean, offline?: boolean): { 'aria-disabled'?: 'true'; 'aria-busy'?: 'true' } => pending ? { 'aria-disabled': 'true', 'aria-busy': 'true' } : offline ? { 'aria-disabled': 'true' } : {};
 /** A device nobody named arrives called by its entity id («fan.office_fan»): it is shown by its kind, as «Настройка» does — never by the id. */
 const ENTITY_ID = /^[a-z_]+\.[a-z0-9_]+$/;
+/** A relay's or a plug's own setting names its options alike in different senses («state» is how the wall switch drives it, or when its light
+ *  glows): such a select's option is said by the setting its entity is (`…_switch_type`, `…_light_mode`); null for any other option. */
+export const settingOption = (o: string, t: T, entityId?: string): string | null => { const g = entityId?.match(/_(switch_type|light_mode|indicator_mode)(?:_l\d+)?$/)?.[1]; if (!g) return null; const k = `mode.${g === 'indicator_mode' ? 'light_mode' : g}.${o.toLowerCase().replace(/[\s-]+/g, '_')}` as Key; return t(k) !== k ? t(k) : null; };
 export const shownName = (name: string, kind: string, t: T) => ENTITY_ID.test(name.trim()) ? t(`kind.${kind}` as Key) : name;
 /** Watts as the panel writes them (1.27.0: the tile and the sheet's big number alike): «290 Вт», «1,25 кВт» — the units of «Энергия»
  *  (`ep.unit.w`, `ep.unit.kw`), never HA's raw «W». */
