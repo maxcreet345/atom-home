@@ -32,7 +32,7 @@ test('SC-21: HA\'s `disarming` is «Снимается…», not «Нет свя
   assert.equal(s.alarm.state, 'disarming');
   assert.equal(stateWord(s, t), 'Снимается…'); assert.equal(tileWord(s, t), 'Снимается…');
   assert.equal(stateWord(s, en), 'Disarming…'); assert.equal(stateWord(s, ro), 'Se dezarmează…');
-  assert.equal(questionStands('arm', s), false);
+  assert.equal(questionStands('arm', s), false); assert.equal(questionStands('vacOn', s), false);
   assert.notEqual(secTone(s), 'warn');
 });
 

@@ -154,7 +154,7 @@ export function questionStands(kind: AskKind, s: Security, valveId?: string | nu
   if (kind === 'arm') return !armed && st !== 'unknown' && st !== 'disarming';
   if (kind === 'disarm') return armed && st !== 'arming';
   // «Отпуск» is a mode of the same Alarmo: with the alarm panel unknown or unavailable there is nothing to switch on (ST-06)
-  if (kind === 'vacOn') return !!s.vacation && !s.vacation.on && st !== 'unknown';
+  if (kind === 'vacOn') return !!s.vacation && !s.vacation.on && st !== 'unknown' && st !== 'disarming';
   if (kind === 'vacOff') return !!s.vacation?.on;
   // opening asks about one valve: the question stands while THAT valve is closed
   return (valveId ? s.valves.find(v => v.id === valveId) : s.valve)?.state === 'closed';
