@@ -6,7 +6,7 @@ import type { HomeDevice, EntityRef } from '../model/discover.ts';
 import type { Host, AutomationRow } from '../runtime/host.ts';
 import type { T, Key } from '../i18n/index.ts';
 import { actionsFor, entityActions, stepTarget, type Action } from '../runtime/actions.ts';
-import { stateText, bigReading, powerWatts, wattsText, isOn, num, iconOfKind, roomBeside, type Lang } from './format.ts';
+import { stateText, unitWord, bigReading, powerWatts, wattsText, isOn, num, iconOfKind, roomBeside, type Lang } from './format.ts';
 import { metricLabel, Switch, artOf, tileColor, held, shownName, modelText, useTargetDraft, focusTwin } from './cards.tsx';
 import { DeviceArt } from './device-art.tsx';
 import { ProductPhoto, usePhoto } from './photo.tsx';
@@ -54,7 +54,7 @@ export function SliderRow({ device, action, runner, t, lang, offline }: Common &
   // a slider streams its values (the runner never drops a number): it is not switched off while one is on its way, so the arrow keys keep the focus
   const value = draft ?? (typeof action.current === 'number' ? action.current : action.min ?? 0);
   const digits = action.step && action.step < 1 ? 1 : 0;
-  return <div className="ah-row ah-slider has-hint hm-setting"><span className="ah-row-text"><strong>{label(action, t)}</strong><small>{num(value, lang, digits)} {action.unit ?? ''}</small></span>
+  return <div className="ah-row ah-slider has-hint hm-setting"><span className="ah-row-text"><strong>{label(action, t)}</strong><small>{num(value, lang, digits)} {action.unit ? unitWord(action.unit, t) : ''}</small></span>
     <input type="range" min={action.min} max={action.max} step={action.step ?? 1} value={value} {...held(false, offline)} disabled={!device.primary.available} aria-label={label(action, t)} onInput={e => setDraft(Number((e.target as HTMLInputElement).value))} onChange={e => { setDraft(null); void runner.run(device, action, Number((e.target as HTMLInputElement).value)); }} />
   </div>;
 }
@@ -98,6 +98,9 @@ function Facts({ device, t, lang }: { device: HomeDevice; t: T; lang: Lang }) {
 export function Fold({ title, children, open }: { title: string; children: ComponentChildren; open?: boolean }) {
   return <details className="hm-fold" open={open}><summary><span>{title}</span><Icon name="next" size={18} /></summary><div className="hm-fold-body">{children}</div></details>;
 }
+/** A reading's raw word as an integration reports it («waterless», «charge full», «pirmode»; a fountain's «Мало воды» on / off) in the panel's
+ * language where the panel knows it (`sheet.v.*`), else the usual state text. Display only: nothing sent to the house changes. */
+const valueText = (p: EntityRef, t: T, lang: Lang) => { if (!p.available || p.state === 'unknown') return stateText(p, t, lang); const key = (p.domain === 'binary_sensor' && /_water_low$/.test(p.id) ? `sheet.v.waterLow.${p.state}` : p.domain === 'sensor' || p.domain === 'binary_sensor' ? `sheet.v.${p.state.trim().toLowerCase().replace(/[\s-]+/g, '_')}` : '') as Key; const s = key ? t(key) : key; return key && s !== key ? s : stateText(p, t, lang); };
 /** Settings rows for the device's secondary entities: switches, numbers, selects and buttons become controls; button entities are grouped as chips. */
 function Settings({ device, runner, t, lang, host, offline }: Common & { host?: Host }) {
   const params = device.parameters.filter(p => !(p.domain === 'button' && DUP_BUTTON.test(p.id)));
@@ -113,11 +116,11 @@ function Settings({ device, runner, t, lang, host, offline }: Common & { host?: 
     {buttons.length > 0 && <div className="ah-group"><small className="ah-group-title">{device.kind === 'vacuum' ? t('ui.rooms') : t('ui.actions')}</small><div className="hm-chips at-actions">{buttons.map(({ p, a }) => <button type="button" className="hm-pill" {...held(runner.busy.has(device.key), offline)} disabled={!p.available || !device.primary.available} onClick={() => { if (!runner.busy.has(device.key)) void runner.run(device, a); }}>{chip(p.name)}</button>)}</div></div>}
     {(others.length > 0 || readOnly.length > 0) && <Fold title={admin ? `${t('ui.settings')} (${others.length + readOnly.length})` : t('ui.details') /* the family has readings here, not settings (critique 19.11.2026) */}>
       {others.map(({ p, a }) => <SettingRow device={device} action={a} runner={runner} t={t} lang={lang} icon={ICON[p.domain]} color={a.kind === 'toggle' ? (a.current === true ? '#30d158' : '#8e8e93') : '#7b74d8'} nameOf={namesOf(host)} offline={offline} />)}
-      {readOnly.map(p => <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{human(short(p.name, device), t)}</strong></span><small>{stateText(p, t, lang)}</small></div>)}
+      {readOnly.map(p => <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{human(short(p.name, device), t)}</strong></span><small>{valueText(p, t, lang)}</small></div>)}
     </Fold>}
     {/* the model as a person reads it; an integration's technical id («yeelink.light.ceila») is never printed */}
     {/* diagnostics are the installer's (critique 19.11.2026), like the settings above: the family's sheet ends with what it can use */}
-    {admin && (device.diagnostics.some(p => !rawValue(p)) || model) && <Fold title={`${t('ui.diagnostics')} (${device.diagnostics.filter(p => !rawValue(p)).length + (model ? 1 : 0)})`}>{model && <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{t('ui.model')}</strong></span><small>{device.manufacturer && !model.toLowerCase().startsWith(device.manufacturer.toLowerCase()) ? `${device.manufacturer} · ${model}` : model}</small></div>}{device.diagnostics.filter(p => !rawValue(p)).map(p => <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{human(short(p.name, device), t)}</strong></span><small>{stateText(p, t, lang)}</small></div>)}</Fold>}
+    {admin && (device.diagnostics.some(p => !rawValue(p)) || model) && <Fold title={`${t('ui.diagnostics')} (${device.diagnostics.filter(p => !rawValue(p)).length + (model ? 1 : 0)})`}>{model && <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{t('ui.model')}</strong></span><small>{device.manufacturer && !model.toLowerCase().startsWith(device.manufacturer.toLowerCase()) ? `${device.manufacturer} · ${model}` : model}</small></div>}{device.diagnostics.filter(p => !rawValue(p)).map(p => <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{human(short(p.name, device), t)}</strong></span><small>{valueText(p, t, lang)}</small></div>)}</Fold>}
     {host && device.kind !== 'camera' && [e(device)].filter(x => x.domain === 'sensor' && Number.isFinite(Number(x.state))).map(x => <History entity={x} host={host} t={t} lang={lang} />)}
   </>;
 }
