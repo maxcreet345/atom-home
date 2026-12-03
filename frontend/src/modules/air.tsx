@@ -9,6 +9,7 @@ import type { Key, T } from '../i18n/index.ts';
 import type { Lang } from '../ui/format.ts';
 import type { Host } from '../runtime/host.ts';
 import type { Registry } from '../model/registry.ts';
+import { useReads } from '../ui/use-reads.ts';
 import { airActions, airErrorKey, airSummary, declinable, deviceAway, inRoomRu, isHigh, toneOf, withoutEndedAlarms, type AirAction, type AirActionKind, type AirProblem, type AirRoom, type AirSummary, type AirTask, type AirTone, type Metric, type Span, type Tone } from '../model/air.ts';
 type Rooms = Array<{ id: string; name: string }>;
 const tk = (t: T, k: string, params?: Record<string, string | number>) => t(`module.air.${k}` as Key, params);
@@ -84,7 +85,7 @@ function rankOf(cells: Array<{ key: string; tone: Tone; value: string }>, proble
 }
 /** The tile: the sentence and four numbers, tinted by how the air is. */
 function AirTile({ registry, rooms, host, t, lang, onOpen }: AirProps & { onOpen?: () => void }) {
-  const slot = useSlotSize(), s = airSummary(registry, rooms), cells = metricsOf(s, t, lang), { tasks } = useTasks(host, registry, 30000), stuck = stuckOf(tasks), { main, tail } = stuck ? { main: tk(t, 'stuckVent', { room: s.rooms.find(r => r.id === stuck.roomId)?.name ?? '' }), tail: null } : sentenceParts(s, t, lang, host.online, 'tileGood'), tone: AirTone = stuck ? 'bad' : lookOf(s, host.online);
+  const slot = useSlotSize(), s = useReads(registry, [rooms], reg => airSummary(reg, rooms)), cells = metricsOf(s, t, lang), { tasks } = useTasks(host, registry, 30000), stuck = stuckOf(tasks), { main, tail } = stuck ? { main: tk(t, 'stuckVent', { room: s.rooms.find(r => r.id === stuck.roomId)?.name ?? '' }), tail: null } : sentenceParts(s, t, lang, host.online, 'tileGood'), tone: AirTone = stuck ? 'bad' : lookOf(s, host.online);
   useEffect(() => { sweepRefusals(host, rooms, registry); }); // the button can go and come back with the sheet closed, and only the tile sees it
   // on an arranged screen each reading knows its rank (sizes/climate.css): the worst first, so a small card keeps it and drops the calm ones
   const rank = slot ? rankOf(cells, s.problem?.metric ?? null) : null;

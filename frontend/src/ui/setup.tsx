@@ -3,7 +3,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'pr
 import { createPortal } from 'preact';
 import { Icon } from './primitives.tsx';
 import type { Registry } from '../model/registry.ts';
-import { discover, NO_ROOM, type Home, type HomeDevice } from '../model/discover.ts';
+import { rememberDiscover, NO_ROOM, type Home, type HomeDevice } from '../model/discover.ts';
+import { useReads } from './use-reads.ts';
 import { airRooms, houseRoomAir, AIR_ACTIONS, type RoomAir, type AirActionKind } from '../model/air.ts';
 import { SECTIONS, type Kind } from '../model/kinds.ts';
 import { LOOKS, isLook, SETUP_TABS, setupTabOrder, dayKey, normaliseConfig, normaliseTariffs, offeredSections, tariffDayProblem, tariffDeleteEffect, tariffPrice, withNewTariff, type HouseConfig, type CustomButton, type Tariff } from '../model/config.ts';
@@ -59,7 +60,9 @@ export function Setup({ registry, config, onChange, admin, t, lang, warnings, ph
   const tab: Tab = onTab ? ((TABS as readonly string[]).includes(placed ?? '') ? placed as Tab : first) : ownPicked ? own : first;
   const setTab = (id: Tab) => { if (onTab) onTab(id === first ? null : id); else { setOwn(id); setOwnPicked(true); } };
   const [question, ask] = useState<Question | null>(null);
-  const home = useMemo(() => discover(registry, config, claimedEntities(registry, config)), [registry, config]);
+  // a state change works out only what it touched (SYS-10): the modules' claims while what they read stands, the house from memory
+  const claimed = useReads(registry, [config], reg => claimedEntities(reg, config)), discoverHome = useMemo(() => rememberDiscover(), []);
+  const home = useMemo(() => discoverHome(registry, config, claimed), [registry, config, claimed]);
   /** «Сохранено» is said only after the store confirms, by the shell's toast; a refused save is said by the shell the same way. */
   // Every edit is made on the settings as they are NOW, not on the copy of the render that drew the control: a question may stay open for
   // minutes while another screen saves something, and «Удалить» then wrote that old copy over it. `given` is the last config the shell
@@ -421,10 +424,10 @@ function HomeTab({ config, fresh, patch, ask, onImport, t, lock, onReorder }: { 
   };
   const logo = (v: string) => { const url = v.trim(); if (url && !/^(data:image\/(png|jpeg|webp);base64,|\/local\/|https?:\/\/)/.test(url)) return t('setup.err.logo'); patch(c => { c.home.logo = url || null; }); };
   return <div className="at-setup-home" inert={lock}>
-    <h3 className="at-setup-h">{t('setup.group.home')}</h3>
+    <h2 className="at-setup-h">{t('setup.group.home')}</h2>
     <label className="at-field"><span>{t('setup.homeName')}</span><DraftInput type="text" value={config.home.name} maxLength={60} autocomplete="off" onCommit={v => { if (!v.trim()) return t('setup.err.homeName'); patch(c => { c.home.name = v.trim(); }); }} /></label>
     <label className="at-field"><span>{t('setup.logo')}</span><DraftInput type="url" inputMode="url" {...CODE} value={config.home.logo ?? ''} placeholder="/local/logo.png" onCommit={logo} /></label>
-    <h3 className="at-setup-h">{t('setup.group.look')}</h3>
+    <h2 className="at-setup-h">{t('setup.group.look')}</h2>
     <label className="at-field"><span>{t('setup.language')}</span><select value={config.home.language} onChange={e => patch(c => { c.home.language = (e.target as HTMLSelectElement).value as HouseConfig['home']['language']; })}>{languages.map(l => <option value={l}>{({ ru: 'Русский', ro: 'Română', en: 'English' })[l]}</option>)}</select></label>
     <label className="at-field"><span>{t('setup.theme')}</span><select value={config.home.theme} onChange={e => patch(c => { c.home.theme = (e.target as HTMLSelectElement).value as 'light' | 'dark'; })}><option value="light">{t('setup.theme.light')}</option><option value="dark">{t('setup.theme.dark')}</option></select></label>
     <label className="at-field"><span>{t('setup.look')}</span><select data-field="look" value={config.home.look ?? 'classic'} onChange={e => patch(c => { const v = (e.target as HTMLSelectElement).value; if (isLook(v) && v !== 'classic') c.home.look = v; else delete c.home.look; })}>{LOOKS.map(l => <option value={l}>{t(`setup.look.${l}` as Key)}</option>)}</select></label>
@@ -433,7 +436,7 @@ function HomeTab({ config, fresh, patch, ask, onImport, t, lock, onReorder }: { 
         <button type="button" className="hm-icon-btn" aria-label={`${t('setup.tabUp')}: ${t(`setup.${id}` as Key)}`} aria-disabled={i === 0 || undefined} onClick={() => { if (i === 0) return; onReorder?.(); patch(c => { const o = setupTabOrder(c.setupTabs), at = o.indexOf(id); if (at > 0) { [o[at - 1], o[at]] = [o[at], o[at - 1]]; c.setupTabs = o; } }); }}><Icon name="back" size={18} /></button>
         <button type="button" className="hm-icon-btn" aria-label={`${t('setup.tabDown')}: ${t(`setup.${id}` as Key)}`} aria-disabled={i === order.length - 1 || undefined} onClick={() => { if (i === order.length - 1) return; onReorder?.(); patch(c => { const o = setupTabOrder(c.setupTabs), at = o.indexOf(id); if (at >= 0 && at < o.length - 1) { [o[at + 1], o[at]] = [o[at], o[at + 1]]; c.setupTabs = o; } }); }}><Icon name="next" size={18} /></button></div>))(setupTabOrder(config.setupTabs))}
     </details>
-    <h3 className="at-setup-h">{t('setup.group.copy')}</h3>
+    <h2 className="at-setup-h">{t('setup.group.copy')}</h2>
     <div className="hm-chips"><button type="button" data-action="export" aria-disabled={sending || undefined} onClick={() => { if (busy.current) return; version.current++; setText(exportConfig(config)); setErr(''); }}>{t('setup.export')}</button><button type="button" data-action="import" ref={importer} onClick={doImport} disabled={!text.trim()} aria-disabled={sending || undefined} aria-busy={sending || undefined}>{t('setup.import')}</button><button type="button" className="at-setup-reset" data-action="reset" aria-disabled={sending || undefined} onClick={() => { if (!busy.current) ask({ danger: true, text: `${t('setup.reset.ask')}${fresh().access?.enabled ? ' ' + t('access.reset.kept' as Key) : ''}`, yes: t('setup.reset.yes'), run: () => { const f = fresh(); send(normaliseConfig({ schemaVersion: 1, home: f.home, ...(f.access ? { access: f.access } : {}) }).config, undefined, t('setup.reset.done')); } }); /* the split by building stays: a reset of the look must not open every building to everyone (docs/ACCESS.md) */ }}>{t('setup.reset')}</button></div>
     {err && <p className="hm-badge tone-danger at-setup-err" role="alert" id={errId}>{err}</p>}
     <label className="at-field"><span>{t('setup.json')}</span><textarea ref={json} className="at-json" rows={12} value={text} onInput={e => { version.current++; setText((e.target as HTMLTextAreaElement).value); if (err) setErr(''); }} aria-invalid={err ? true : undefined} aria-describedby={err ? errId : undefined} {...CODE} /></label>

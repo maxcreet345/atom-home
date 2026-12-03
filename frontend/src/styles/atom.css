@@ -85,7 +85,7 @@
 .hm-shell .at-door-banner b{display:block;font-size:1rem}.hm-shell .at-door-banner small{opacity:.9;font-size:.8125rem}
 .hm-shell .at-door-banner .at-door-cnt{font-size:1.625rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
 .hm-shell button.at-door-stay{padding:8px 12px;border-radius:999px;border:0;background:#ffffff2e;color:#fff;font:inherit;font-size:.8125rem;font-weight:600;white-space:nowrap;cursor:pointer}
-.hm-shell .at-door-bar{position:absolute;left:0;bottom:0;height:4px;width:calc(100% * var(--p,1));background:#fff;transition:width 1s linear}
+.hm-shell .at-door-bar{position:absolute;left:0;bottom:0;height:4px;width:100%;transform:scaleX(var(--p,1));transform-origin:0 50%;background:#fff;transition:transform 1s linear}
 .hm-shell .at-door-seg{display:flex;gap:4px;padding:8px 16px 6px;background:var(--ah-group)}
 .hm-shell .at-door-seg button{flex:1;padding:7px 4px;border-radius:10px;border:0;background:var(--ah-inset,#0000000a);font:inherit;font-size:.8125rem;font-weight:560;color:var(--ah-muted);cursor:pointer}.hm-shell .at-door-seg button.is-on{background:var(--ah-accent);color:#fff}
 .hm-shell .at-door-ev.is-ring strong{color:var(--ah-red,#ff3b30)}
@@ -467,7 +467,7 @@
 .hm-shell .hm-sidebar nav button{padding-inline:0}.hm-shell .hm-sidebar nav button span{letter-spacing:-.15px}
 .hm-shell.is-short .hm-sidebar{gap:6px;padding-top:8px;padding-bottom:max(8px,var(--ah-safe-b))}
 .hm-shell.is-short .hm-sidebar nav{gap:2px}
-.hm-shell.is-short .hm-sidebar nav button{min-height:clamp(44px,calc((var(--hm-height) - 150px)/7),60px);padding-block:3px;gap:2px} /* seven places since 1.27.0 */
+.hm-shell.is-short .hm-sidebar nav button{min-height:clamp(44px,calc((var(--hm-height) - 150px)/var(--hm-nav-n,7)),60px);padding-block:3px;gap:2px} /* seven places since 1.27.0 */
 .hm-shell:where(:not(.ph-461)) .hm-clock small{display:none}
 .hm-shell:where(:not(.ph-461)) .hm-sidebar nav button svg{width:22px;height:22px}
 .hm-shell:where(:not(.ph-461)) .hm-conn{min-height:28px}
@@ -636,7 +636,7 @@
    problem that opens its place. Drawn as one of Home's own modules: the tile's fill and rounding, the classic status colours, a word with every
    colour (never colour alone). Ink on the soft fills: light #8a4006 / #b3221a, dark #ffc266 / #ffd6d0 (≥ 4.5:1, checked by qa-status).
    =================================================================================================== */
-.hm-shell .ah-status{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;min-height:64px;padding:10px 14px;border-radius:var(--ah-radius);background:var(--ah-tile);box-shadow:var(--ah-tile-shadow);color:var(--ah-ink);backdrop-filter:blur(var(--ah-tile-blur));-webkit-backdrop-filter:blur(var(--ah-tile-blur))}
+.hm-shell .ah-status{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;min-height:64px;padding:10px 14px;border-radius:var(--ah-radius);background:var(--ah-tile);box-shadow:var(--ah-tile-shadow);color:var(--ah-ink);-webkit-backdrop-filter:blur(var(--ah-tile-blur));backdrop-filter:blur(var(--ah-tile-blur))}
 .hm-shell .ah-status-head{display:flex;align-items:center;gap:12px;flex:0 1 auto;min-width:0}
 .hm-shell .ah-status-glyph{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%}
 .hm-shell .ah-status-title{margin:0;font-size:1.125rem;font-weight:700;line-height:1.25;letter-spacing:-.2px;overflow-wrap:anywhere}
@@ -1009,6 +1009,8 @@
 .hm-shell .at-osec-glance-row.is-bad small{color:#9a5200;font-weight:600}
 .hm-shell.ah-shell[data-theme="dark"] .at-osec-glance-row.is-bad small{color:#ffc266}
 .hm-shell .at-osec-glance-row svg{color:var(--ah-muted)}
+/* the rows sit flush in a clipped, rounded group: the focus ring is drawn inside the row, following the group's corners */
+.hm-shell .at-osec-glance-row:focus-visible{outline-offset:-3px;border-radius:18px}
 .hm-shell.is-wide.pw-980 .at-osec[data-tab="guard"]{grid-template-rows:auto auto 1fr;align-items:start}
 .hm-shell.is-wide.pw-980 .at-osec[data-tab="guard"]>.at-osec-control{grid-row:2 / span 2}
 .hm-shell.is-wide.pw-980 .at-osec[data-tab="guard"]>.at-sec-cams{grid-row:2}

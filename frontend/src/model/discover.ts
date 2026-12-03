@@ -14,6 +14,7 @@ export interface HomeDevice {
   key: string; kind: Kind; name: string; roomId: string; icon: string | null; photo: string | null; art: string | null; favorite: boolean; order: number; enabled: boolean; available: boolean;
   primary: EntityRef; controls: EntityRef[]; metrics: EntityRef[]; parameters: EntityRef[]; diagnostics: EntityRef[];
   manufacturer: string | null; model: string | null; haDeviceId: string | null; section: Section | null;
+  /** the HA device's own name (the owner's, else the integration's): its entities' names start with it, whatever the card is called */ haName?: string | null;
   /** the second line of its tile, said by its own card (an appliance family: «Идёт стирка · 42 мин»), over the generic state */ tileLine?: string | null;
 }
 export interface Home { name: string; rooms: Room[]; devices: HomeDevice[]; warnings: string[]; counts: Record<string, number> }
@@ -29,6 +30,13 @@ const makeRef = (e: EntityRow, s: StateRow | undefined, kind: Kind | null, nameO
 /** The same reference `discover` makes, for a card built from an installer's bindings (model/card-catalog.ts). */
 export const entityRefOf = makeRef;
 const deviceName = (d: DeviceRow) => d.name?.trim() || d.model || d.id;
+/** An entity named after its device plus a word the device's name already has («Кран горячей воды» + «Кран» → «Кран горячей воды Кран»)
+ *  is the device itself: the repeated word is dropped. Any other name stays as HA gives it. */
+export const withoutRepeat = (full: string, device: string | null | undefined): string => {
+  const dn = device?.trim(); if (!dn || !full.startsWith(dn + ' ')) return full;
+  const rest = full.slice(dn.length).trim().toLowerCase(), words = new Set(dn.toLowerCase().split(/[\s·()«»"—-]+/).filter(Boolean));
+  return rest && rest.split(/\s+/).every(w => words.has(w)) ? dn : full;
+};
 
 /** Build the household model from the HA registries, the live states and the house configuration. `claimed` entities belong to a module's card. Pure; safe to call on every state change. */
 export function discover(reg: Registry, config: HouseConfig, claimed: ReadonlySet<string> = new Set(), trace?: Trace): Home {
@@ -81,9 +89,9 @@ export function discover(reg: Registry, config: HouseConfig, claimed: ReadonlySe
       const mainLight = controls.find(x => x.kind === 'light');
       controls.forEach((c, i) => {
         const primary = ref(c.e, c.s, c.kind, entityName(c.e.entity_id));
-        cards.push({ key: `e:${c.e.entity_id}`, kind: c.kind!, name: primary.name, roomId: roomOf(c.e, d), icon: null, photo: null, art: null, favorite: false, order: 0, enabled: true, available: primary.available,
+        cards.push({ key: `e:${c.e.entity_id}`, kind: c.kind!, name: entityName(c.e.entity_id) ?? withoutRepeat(primary.name, d.name), roomId: roomOf(c.e, d), icon: null, photo: null, art: null, favorite: false, order: 0, enabled: true, available: primary.available,
           primary, controls: c === mainLight ? [primary, ...ambientRefs] : [primary], metrics: i === 0 ? sensorRefs : [], parameters: i === 0 ? parameters : [], diagnostics: i === 0 ? diagnostics : [],
-          manufacturer: d.manufacturer ?? null, model: d.model ?? null, haDeviceId: deviceId, section: sectionOfKind(c.kind!) });
+          manufacturer: d.manufacturer ?? null, model: d.model ?? null, haDeviceId: deviceId, haName: d.name ?? null, section: sectionOfKind(c.kind!) });
         trace?.own.set(`e:${c.e.entity_id}`, [c.e.entity_id]);
       });
     } else if (sensors.length) {
@@ -102,7 +110,7 @@ export function discover(reg: Registry, config: HouseConfig, claimed: ReadonlySe
         const refs = list.map(x => ref(x.e, x.s, x.kind, entityName(x.e.entity_id)));
         const suffix = groups.size > 1 && !first ? `:${kind}` : '';
         cards.push({ key: `d:${deviceId}${suffix}`, kind, name: deviceName(d), roomId: roomOf(list[0].e, d), icon: null, photo: null, art: null, favorite: false, order: 0, enabled: true, available: refs.some(r => r.available),
-          primary: refs[0], controls: [], metrics: refs, parameters: first ? parameters : [], diagnostics: first ? diagnostics : [], manufacturer: d.manufacturer ?? null, model: d.model ?? null, haDeviceId: deviceId, section: sectionOfKind(kind) });
+          primary: refs[0], controls: [], metrics: refs, parameters: first ? parameters : [], diagnostics: first ? diagnostics : [], manufacturer: d.manufacturer ?? null, model: d.model ?? null, haDeviceId: deviceId, haName: d.name ?? null, section: sectionOfKind(kind) });
         trace?.own.set(`d:${deviceId}${suffix}`, refs.map(r => r.id));
         first = false;
       }

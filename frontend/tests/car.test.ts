@@ -543,7 +543,7 @@ test('the «Машина» page: its address keeps which car and which tab; in t
   assert.ok((ACCESS_SECTIONS as readonly string[]).includes('car')); assert.ok(DEFAULT_ROLES.manager.sections.includes('car' as never)); assert.ok(!DEFAULT_ROLES.guest.sections.includes('car' as never));
   const app = readFileSync(new URL('../src/ui/app.tsx', import.meta.url), 'utf8');
   assert.match(app, /s === 'car' \? familyCards\('car'\)\.length > 0 : false/, 'the page is there only while the house has a complete car card');
-  assert.match(app, /readSecurity\(houseOnly, config\)/, 'the car’s doors and windows are not read by the house’s guard');
+  assert.match(app, /readSecurity\(withoutStates\(reg, vehicleIds\), config\)/, 'the car’s doors and windows are not read by the house’s guard');
   assert.match(app, /sheet: sheetOpen \|\| familyPick/, 'the car in the address is not a sheet that failed to open');
   assert.match(app, /viewNow\.current\.device && !familyPickNow\.current\) closeSheet\(\)/, 'Escape on the page does not drop the car that is shown');
   assert.match(app, /onTab=\{tab => swap\(\{ section: 'car', device: familyPick \? view\.device : null, filter: tab \}\)\}/, 'a tab is the same history entry and keeps the car');

@@ -69,8 +69,8 @@
 .hm-shell .at-car-panel{display:grid;gap:12px;min-width:0}
 .hm-shell .at-car-cols{display:grid;gap:12px;align-items:start;min-width:0}.hm-shell .at-car-col{display:grid;gap:12px;min-width:0}
 .hm-shell .at-car-blk{border-radius:var(--ah-radius);background:var(--ah-group);box-shadow:var(--car-shadow);backdrop-filter:blur(var(--ah-tile-blur));padding:16px;display:grid;gap:12px;min-width:0}
-.hm-shell .at-car-blk h3{margin:0;font-size:.9375rem;font-weight:600;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;align-items:baseline}
-.hm-shell .at-car-blk h3 small{font-size:.8125rem;font-weight:600;color:var(--ah-muted);text-align:right}
+.hm-shell .at-car-blk :is(h2,h3){margin:0;font-size:.9375rem;font-weight:600;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;align-items:baseline}
+.hm-shell .at-car-blk :is(h2,h3) small{font-size:.8125rem;font-weight:600;color:var(--ah-muted);text-align:right}
 .hm-shell .at-car-sub{margin:0;font-size:.8125rem;line-height:1.4;color:var(--ah-muted)}.hm-shell .at-car-sub b{color:var(--ah-ink);font-weight:600}
 .hm-shell .at-car-stage{gap:8px 20px;align-items:center}.hm-shell .at-car-stage-pic{background:var(--car-stage);padding:10px 0 14px;max-width:520px;width:100%;margin:0 auto}
 .hm-shell .at-car-stage-pic .at-car-photo.is-tall{margin-top:9%}
@@ -103,7 +103,7 @@
 .hm-shell .at-car-link{justify-self:start;color:var(--ah-accent-ink);font-weight:600;font-size:.8125rem;min-height:44px;text-align:left}
 /* rows */
 .hm-shell .at-car-row{display:flex;align-items:center;gap:12px;min-height:48px;border-top:1px solid var(--ah-line);padding-top:8px;min-width:0}
-.hm-shell .at-car-blk>.at-car-row:first-child,.hm-shell .at-car-blk>h3+.at-car-row,.hm-shell .at-car-parts>.at-car-row:first-child{border-top:0;padding-top:0}
+.hm-shell .at-car-blk>.at-car-row:first-child,.hm-shell .at-car-blk>:is(h2,h3)+.at-car-row,.hm-shell .at-car-parts>.at-car-row:first-child{border-top:0;padding-top:0}
 .hm-shell .at-car-row-tx{flex:1;min-width:0;display:grid}.hm-shell .at-car-row-tx strong{font-weight:600;font-size:.9375rem;line-height:1.3;overflow-wrap:anywhere}.hm-shell .at-car-row-tx small{font-size:.8125rem;line-height:1.35;color:var(--ah-muted)}
 .hm-shell .at-car-val{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}.hm-shell .at-car-val.is-open{color:var(--car-amber)}
 .hm-shell .at-car-dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}

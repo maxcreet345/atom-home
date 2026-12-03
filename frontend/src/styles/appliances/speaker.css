@@ -48,6 +48,8 @@
 /* «Сказать Алисе» */
 .hm-shell .at-sp-say-body{display:grid;gap:10px;padding:12px 16px 14px;min-width:0}
 .hm-shell .at-sp-quick{display:flex;flex-wrap:wrap;gap:6px}.hm-shell .at-sp-quick .hm-pill{min-height:40px;padding:0 14px;font-size:.875rem}
+/* a finger's 44 px around the 40 px quick phrases, the pills drawn as before (the 6 px gap keeps the zones apart) */
+@media (any-pointer:coarse){.hm-shell .at-sp-quick .hm-pill{position:relative}.hm-shell .at-sp-quick .hm-pill::after{content:'';position:absolute;inset:-2px 0}}
 .hm-shell .at-sp-field input{width:100%;box-sizing:border-box;min-height:48px;padding:0 14px;border-radius:14px;border:1px solid var(--ah-line,#0000001f);background:var(--ah-tile);color:var(--ah-ink);font:inherit;font-size:1rem}
 .hm-shell .at-sp-field input:focus-visible{outline:2px solid var(--sp-accent);outline-offset:1px}
 .hm-shell .at-sp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

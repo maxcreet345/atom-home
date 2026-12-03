@@ -81,7 +81,7 @@ export function readRoom(reg: Registry, roomId: string, roomName: string, heatin
   // devices
   const groups = new Map<string, EntityRow[]>();
   for (const e of rows) { const k = e.device_id ?? e.entity_id; (groups.get(k) ?? groups.set(k, []).get(k)!).push(e); }
-  const things: Thing[] = [], meters: Array<{ target: string | null; thing: Thing }> = [];
+  const things: Thing[] = [], meters: Array<{ target: string | null; thing: Thing; raw: string }> = [];
   for (const [key, list] of groups) {
     const d = devById.get(key), raw = d ? ((d as { name_by_user?: string | null }).name_by_user ?? d.name ?? '') : (reg.states[list[0].entity_id]?.attributes.friendly_name as string ?? list[0].entity_id), ids = list.map(e => e.entity_id);
     if (/\bspm\b|ввод/i.test(`${raw} ${d?.model ?? ''}`)) continue; // the house's mains belong to «Энергия», never to a room's cards
@@ -96,14 +96,17 @@ export function readRoom(reg: Registry, roomId: string, roomName: string, heatin
     const mainRe = MAIN[kind], main = mainRe ? ids.find(i => mainRe.test(i)) ?? null : null;
     const t: Thing = { key, kind, name, model: d?.model ?? null, available: ids.some(i => live(reg, i)), main, on: main ? ['on', 'playing', 'paused', 'idle', 'cleaning'].includes(reg.states[main]?.state ?? '') && reg.states[main]?.state !== 'off' : null, power: val(reg, powerId), today: val(reg, todayId), powerIds: powerId ? [powerId] : [], ids };
     const target = poweredBy(raw);
-    if (target && (/розетк|счётчик|счетчик|реле/i.test(name))) meters.push({ target, thing: t }); else things.push(t);
+    if (target && (/розетк|счётчик|счетчик|реле/i.test(name))) meters.push({ target, thing: t, raw }); else things.push(t);
   }
-  for (const { target, thing } of meters) {
+  for (const { target, thing, raw } of meters) {
     const words = target!.split(/\s+/).filter(w => w.length > 2).map(stem);
     const score = (t: Thing) => words.filter(w => t.name.toLowerCase().replace(/ё/g, 'е').includes(w) || (w.startsWith('пылес') && t.kind === 'vacuum')).length * 2 + (t.main ? 1 : 0);
     const host = things.filter(t => score(t) > 1).sort((a, b) => score(b) - score(a))[0];
     if (host) { host.power = (host.power ?? 0) + (thing.power ?? 0); host.today = thing.today !== null ? (host.today ?? 0) + thing.today : host.today; host.powerIds.push(...thing.powerIds); host.available ||= thing.available; if (!host.main && thing.main) { host.main = thing.main; host.on = thing.on; } continue; }
-    const w = target!.toLowerCase().split(/\s+/)[0]; thing.name = GEN[w] ?? (target![0].toUpperCase() + target!.slice(1)); thing.kind = kindOf(thing.name, thing.ids, ''); if (thing.kind === 'other') thing.kind = 'socket';
+    // a meter says what it feeds in its own words («Счётчик энергии (телевизор)»); a plug's «Розетка утюга» is grammar of one language: a word
+    // the dictionary knows becomes the appliance («Холодильник»), any other plug keeps the name its owner gave it, in whatever language
+    const w = target!.toLowerCase().split(/\s+/)[0], said = /\(([^)]*)\)\s*$/.exec(raw)?.[1] === target;
+    thing.name = GEN[w] ?? (said ? target![0].toUpperCase() + target!.slice(1) : thing.name); thing.kind = kindOf(thing.name, thing.ids, ''); if (thing.kind === 'other') thing.kind = 'socket';
     things.push(thing);
   }
   for (let i = things.length - 1; i >= 0; i--) { const twin = things.findIndex((t, j) => j < i && t.name === things[i].name); if (twin >= 0) { const a = things[twin], b = things[i]; a.ids.push(...b.ids); a.main ??= b.main; a.available ||= b.available; things.splice(i, 1); } } // one camera, two HA devices
