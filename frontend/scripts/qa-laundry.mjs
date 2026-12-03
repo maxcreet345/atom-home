@@ -82,7 +82,7 @@ try {
       check(`${tag}:sheet-drawn`, sheet.length > 0 && phase === state, { phase });
       check(`${tag}:no-raw-keys`, !/laundry\.|cat\.r\./.test(sheet), { sheet: sheet.slice(0, 200) });
       check(`${tag}:no-overflow`, (await overflow(page)).length === 0, { bad: await overflow(page) });
-      const want = { washer: { idle: /Ожидание/, running: /Полоскание · осталось 4[12] мин/, done: /Готово[\s\S]*Бельё можно доставать/, error: /Ошибка: вода не сливается/, unavailable: /Нет связи со стиральной машиной/ }, dryer: { idle: /Ожидание[\s\S]*Программа займёт 3 ч 10 мин/, running: /Сушка · осталось 4[12] мин/, done: /Готово · защита от сминания/, error: /Ошибка: код dE[\s\S]*Почистите фильтр ворса/, unavailable: /Нет связи с сушильной машиной/ } }[machine][state];
+      const want = { washer: { idle: /Ожидание/, running: /4[12]\s*мин\s*Полоскание/, done: /Готово[\s\S]*Бельё можно доставать/, error: /Ошибка: вода не сливается/, unavailable: /Нет связи со стиральной машиной/ }, dryer: { idle: /Ожидание[\s\S]*Программа займёт 3 ч 10 мин/, running: /4[12]\s*мин\s*Сушка/, done: /Готово · защита от сминания/, error: /Ошибка: код dE[\s\S]*Почистите фильтр ворса/, unavailable: /Нет связи с сушильной машиной/ } }[machine][state];
       check(`${tag}:words`, want.test(sheet), { sheet: sheet.slice(0, 300) });
       if (state === 'running') check(`${tag}:end-time-and-stages`, /Закончит в \d\d:\d\d/.test(sheet) && (await page.evaluate(`${R}.querySelectorAll('.at-ln-steps li').length`)) >= 2);
       if (machine === 'dryer' && state === 'running') check(`${tag}:program-name`, /Эко хлопок/.test(sheet));
@@ -90,8 +90,8 @@ try {
       if (state === 'running' && theme === 'light') { await page.evaluate(`${R}.querySelector('[data-laundry-card="program"]')?.scrollIntoView({block:'start'})`); await page.waitForTimeout(200); await shot(`${machine}-${state}-${theme}-options`); }
       check(`${tag}:no-commands`, (await commands(page)).length === 0);
     }
-    // ---- tile lines on Home ----
-    for (const [machine, id, state, want] of [['washer', 'lnWasher', 'running', /^Полоскание · осталось 4[12] мин$/], ['washer', 'lnWasher', 'done', /^Готово$/], ['washer', 'lnWasher', 'error', /^Ошибка: вода не сливается$/], ['washer', 'lnWasher', 'unavailable', /^(Недоступно|Нет связи)/], ['dryer', 'lnDryer', 'running', /^Сушка · осталось 4[12] мин$/], ['dryer', 'lnDryer', 'done', /^Готово · защита от сминания$/], ['dryer', 'lnDryer', 'unavailable', /^(Недоступно|Нет связи)/]]) {
+    // ---- tile lines on Home: the minutes first (AP-06, 03.12.2026) ----
+    for (const [machine, id, state, want] of [['washer', 'lnWasher', 'running', /^4[12] мин · полоскание$/], ['washer', 'lnWasher', 'done', /^Готово$/], ['washer', 'lnWasher', 'error', /^Ошибка: вода не сливается$/], ['washer', 'lnWasher', 'unavailable', /^(Недоступно|Нет связи)/], ['dryer', 'lnDryer', 'running', /^4[12] мин · сушка$/], ['dryer', 'lnDryer', 'done', /^Готово · защита от сминания$/], ['dryer', 'lnDryer', 'unavailable', /^(Недоступно|Нет связи)/]]) {
       await open(page, { hash: '#home', [machine]: SCEN[machine][state] });
       const line = await page.evaluate(`(${R}.querySelector('[data-device-key="p:${id}"] .ah-tile-text small')?.innerText ?? '')`);
       check(`${vp}:tile:${machine}:${state}`, want.test(line.trim()), { line });

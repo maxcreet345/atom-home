@@ -57,7 +57,7 @@ const prog = async (page, name) => { await page.locator('.at-af-prog', { hasText
 { const { page, ctx } = await open({ scenario: 'idle' }); const names = await page.locator('.at-af-prog').allTextContents();
   check('thirteen programs in Mi Home\'s order', eq(names, ['Ручной режим', 'Картофель фри', 'Куриные крылышки', 'Стейк', 'Каре ягнёнка', 'Рыба', 'Креветки', 'Овощи', 'Пирог', 'Пицца', 'Разморозка', 'Сухофрукты', 'Йогурт']), names);
   await prog(page, 'Картофель фри'); check('opening a program sends nothing', (await log(page)).length === 0, await log(page));
-  const rows = await page.locator('.at-kt-set .ah-row-text strong').allTextContents(); check('fries: shake, amount, temperature (Mi Home)', eq(rows, ['Напоминание о необходимости встряхивания', 'Количество ингредиентов', 'Температура приготовления']), rows);
+  const rows = await page.locator('.at-kt-set .ah-row-text strong').allTextContents(); check('fries: shake, amount, temperature (Mi Home)', eq(rows, ['Напомнить встряхнуть', 'Количество ингредиентов', 'Температура приготовления']), rows);
   check('fries: «Около 18 мин»', (await page.locator('.at-af-about').textContent()) === 'Около 18 мин', await page.locator('.at-af-about').textContent());
   check('fries: not hotter than 200', await page.locator('[aria-label^="Температура приготовления: +"]').isDisabled());
   await page.locator('.at-af-go').click(); await page.waitForTimeout(400);
@@ -89,7 +89,9 @@ for (const [w, h, dev] of DEVICES) for (const theme of ['light', 'dark']) for (c
   await page.locator('.at-af-acts button').first().click(); await page.waitForTimeout(300); check('«Пауза» presses pause', (await log(page)).at(-1) === 'button.press:pause', await log(page)); await ctx.close(); }
 { const { page, ctx } = await open({ scenario: 'turn' });
   const names = await page.locator('.at-af-acts button').allTextContents(); check('turn: «Продолжить» and «Отменить»', eq(names, ['Продолжить', 'Отменить']), names);
-  await page.locator('.at-af-acts button').nth(1).click(); await page.waitForTimeout(300); check('«Отменить» presses cancel', eq(await log(page), ['button.press:cancel']), await log(page)); await ctx.close(); }
+  // AP-12 (03.12.2026): cancelling a cook asks first — nothing is pressed until «Отменить готовку»
+  await page.locator('.at-af-acts button').nth(1).click(); await page.waitForTimeout(300); check('«Отменить» asks first, presses nothing', eq(await log(page), []), await log(page));
+  await page.getByRole('button', { name: 'Отменить готовку' }).click(); await page.waitForTimeout(300); check('«Отменить готовку» presses cancel', eq(await log(page), ['button.press:cancel']), await log(page)); await ctx.close(); }
 { const { page, ctx } = await open({ scenario: 'offline' });
   check('offline: nothing to press in the hero', await page.locator('.at-af-acts button').count() === 0);
   check('offline: every control is disabled', await page.locator(`${SHEET} .at-kt-col:nth-child(2) button:not(:disabled)`).count() === 0);

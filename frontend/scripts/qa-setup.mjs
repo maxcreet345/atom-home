@@ -132,11 +132,14 @@ try {
   await page.evaluate(() => (location.hash = '#setup')); await page.waitForTimeout(400);
   // 8a. «Импорт JSON»: broken, truncated and wrong-shaped text changes nothing and is said as an error, in Russian, in red
   await tabTo('Дом'); const hold = await cfg();
-  const tryImport = async text => { await page.evaluate(v => { const ta = document.querySelector('.at-json'); ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); }, text); await page.evaluate(() => document.querySelector('.at-setup-home [data-action="import"]')?.click()); await page.waitForTimeout(400); return page.evaluate(() => { const e = document.querySelector('.at-setup-home .at-setup-err'); return { err: e?.innerText ?? '', role: e?.getAttribute('role') ?? '', red: e ? getComputedStyle(e).color : '', asked: !!document.querySelector('.at-setup-ask'), note: document.querySelector('.hm-toast')?.innerText ?? '' }; }); };
+  // SET-02 (03.12.2026): «Сохранено» is now the shell's toast (.hm-toast), and it outlives the save that said it (the art switch above): it is tapped
+  // away before each paste, so a «Сохранено» / «импортирован» seen after the import can only be the import's own
+  const clearToast = async () => { for (let i = 0; i < 5 && await page.$('.hm-toast'); i++) { await page.evaluate(() => document.querySelector('.hm-toast')?.click()); await page.waitForTimeout(250); } return !(await page.$('.hm-toast')); };
+  const tryImport = async text => { const clear = await clearToast(); await page.evaluate(v => { const ta = document.querySelector('.at-json'); ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); }, text); await page.evaluate(() => document.querySelector('.at-setup-home [data-action="import"]')?.click()); await page.waitForTimeout(400); return page.evaluate(() => { const e = document.querySelector('.at-setup-home .at-setup-err'); return { err: e?.innerText ?? '', role: e?.getAttribute('role') ?? '', red: e ? getComputedStyle(e).color : '', asked: !!document.querySelector('.at-setup-ask'), note: document.querySelector('.hm-toast')?.innerText ?? '' }; }).then(r => ({ ...r, clear })); };
   const full = await page.evaluate(() => localStorage.getItem('atom-home:config'));
   for (const [name, text, want] of [['truncated', full.slice(0, Math.floor(full.length / 2)), /не JSON/], ['broken', '{not json', /не JSON/], ['array', '[1,2,3]', /нет настроек панели/], ['empty-object', '{}', /нет настроек панели/], ['wrong-shape', '{"schemaVersion":1,"home":{"name":"X"},"rooms":[]}', /нет настроек панели/], ['other-json', '{"name":"package","version":"1.0.0"}', /нет настроек панели/]]) {
     const r = await tryImport(text), [cr, cg, cb] = (r.red.match(/\d+/g) ?? []).map(Number);
-    check(`import-${name}-changes-nothing`, (await cfg()) === hold && !r.asked && !/Сохран|импортирован/i.test(r.note), r);
+    check(`import-${name}-changes-nothing`, r.clear && (await cfg()) === hold && !r.asked && !/Сохран|импортирован/i.test(r.note), r);
     check(`import-${name}-error-in-words`, want.test(r.err) && /Ничего не изменено/.test(r.err) && r.role === 'alert' && cr > 150 && cr > cg + 60 && cr > cb + 60 && !/Unexpected|SyntaxError|position|import:/.test(r.err), r);
   }
   await shot('setup-import-error');
@@ -231,7 +234,15 @@ try {
   await tabTo('Устройства'); await shot('setup-devices-ids');
   const names = await page.evaluate(() => [...document.querySelectorAll('.at-setup-devices .at-setup-row')].map(r => ({ name: r.querySelector('strong')?.innerText ?? '', sub: r.querySelector('.hm-row-text small:not(.at-setup-id)')?.innerText ?? '', id: r.querySelector('.at-setup-id')?.innerText ?? '' })));
   check('device-name-is-never-an-id', names.length > 50 && names.every(n => n.name && !/^[a-z_]+\.[a-z0-9_]+$/.test(n.name)), { bad: names.filter(n => /^[a-z_]+\.[a-z0-9_]+$/.test(n.name)).slice(0, 5) });
-  check('entity-id-on-its-own-line', names.every(n => /^[a-z_]+\.[a-z0-9_]+$/.test(n.id) && !/[a-z_]+\.[a-z0-9_]{3,}/.test(n.sub)), { bad: names.filter(n => /[a-z_]+\.[a-z0-9_]{3,}/.test(n.sub)).slice(0, 5) });
+  // SET-13 (03.12.2026): a closed row no longer carries the id — it is for the administrator, in the open card (or under a name the house made from the
+  // id). Still strict: no id inside any other line of a row; an id line, where there is one, is a whole id; most closed rows have none;
+  // the open card shows its id on a line of its own, and closing it takes the line away again
+  const idRe = /^[a-z_]+\.[a-z0-9_]+$/, inText = /[a-z_]+\.[a-z0-9_]{3,}/;
+  const opened = await page.evaluate(async () => { const row = [...document.querySelectorAll('.at-setup-devices .at-setup-row')].find(r => !r.querySelector('.at-setup-id')); const key = row?.dataset.deviceKey ?? '', btn = row?.querySelector('.hm-row-open'); btn?.click(); await new Promise(r => setTimeout(r, 400));
+    const r1 = document.querySelector(`.at-setup-row[data-device-key="${key}"]`), id = r1?.querySelector('.hm-row-open .at-setup-id')?.innerText ?? ''; r1?.querySelector('.hm-row-open')?.click(); await new Promise(r => setTimeout(r, 400));
+    return { key, id, closedAgain: !document.querySelector(`.at-setup-row[data-device-key="${key}"] .hm-row-open .at-setup-id`) }; });
+  check('entity-id-on-its-own-line', names.every(n => !inText.test(n.sub) && (n.id === '' || idRe.test(n.id))) && names.filter(n => n.id === '').length > names.length / 2 && opened.key !== '' && idRe.test(opened.id) && opened.closedAgain,
+    { bad: names.filter(n => inText.test(n.sub) || (n.id !== '' && !idRe.test(n.id))).slice(0, 5), closedWithId: names.filter(n => n.id !== '').length, rows: names.length, opened });
   // 8h. the place inside «Настройка» lives in the address: a reload and «Назад» return to the tab
   await page.evaluate(() => (location.hash = '#setup?filter=buttons')); await page.waitForTimeout(400);
   check('tab-opens-from-the-address', await page.evaluate(() => document.querySelector('.at-setup')?.dataset.tab === 'buttons' && document.querySelector('.at-setup-tabs [aria-pressed="true"]')?.innerText.trim() === 'Кнопки' && !!document.querySelector('.at-setup-buttons')));
@@ -379,7 +390,9 @@ try {
     await rel.keyboard.press('Escape'); await rel.waitForTimeout(300); await go('#setup?filter=buttons');
     // water, a lock, the alarm system: the form holds the switch exactly when «Дом» asks (the shared core's `mandatoryRisk` decides — the form never disagrees)
     for (const [service, entity, label] of [['valve.open_valve', 'valve.bath_water', 'Вода'], ['lock.unlock', 'lock.front_door', 'Замок'], ['alarm_control_panel.alarm_disarm', 'alarm_control_panel.home', 'Охрана']]) {
-      await fill(label, service, entity, ''); await rel.waitForTimeout(120); if ((await form()).confirm === 'true' && (await form()).held !== 'true') await rel.click(sw); const f = await form(); await rel.click(addBtn); await rel.waitForTimeout(500);
+      await fill(label, service, entity, ''); await rel.waitForTimeout(120); if ((await form()).confirm === 'true' && (await form()).held !== 'true') await rel.click(sw); const f = await form();
+      // SET-02 (03.12.2026): the previous button's «Сохранено» is the shell's toast now and still stands over «Добавить кнопку» at the foot of the phone's page: tapped away first, as a person would
+      await dropToast(); await rel.click(addBtn); await rel.waitForTimeout(500);
       await go('#home'); await rel.evaluate(l => [...document.querySelectorAll('.hm-scene-custom')].find(x => x.innerText.includes(l))?.querySelector('.hm-scene-hit')?.click(), label); await rel.waitForTimeout(400);
       const asks = !!(await rel.$('.hm-confirm')); if (asks) await rel.keyboard.press('Escape'); await rel.evaluate(() => { window.atomPreview.host.log.length = 0; }); await rel.waitForTimeout(250);
       check(`release CODEX-001: ${service} — the switch is held on exactly when «Дом» asks (held: ${f.held === 'true'}, asks: ${asks})`, (f.held === 'true') === asks && (f.held !== 'true' || f.confirm === 'true'), f);
@@ -402,7 +415,7 @@ try {
     await rel.focus('.at-setup-home [data-action="import"]'); await rel.keyboard.press('Enter'); await rel.waitForTimeout(300); await rel.keyboard.press('Tab'); await rel.keyboard.press('Enter'); await rel.waitForTimeout(700);
     const imp2 = await rel.evaluate(() => ({ text: document.querySelector('.at-json').value, name: JSON.parse(localStorage.getItem('atom-home:config')).home.name, focus: document.activeElement?.className ?? document.activeElement?.tagName }));
     check('release ST-03: …the import answered «yes» from the keyboard — saved, the field empty, the keyboard in it (not lost to the page)', imp2.text === '' && imp2.name === 'Casa Release' && /at-json/.test(imp2.focus), imp2);
-    } catch (e) { check('release: the section ran to its end', false, { error: String(e?.message ?? e).split('\n')[0].slice(0, 240) }); } await rel.close(); }
+    } catch (e) { check('release: the section ran to its end', false, { error: String(e?.message ?? e).split('\n')[0].slice(0, 240), at: (String(e?.message ?? e).split('\n').find(l => /waiting for|locator\(/.test(l)) ?? '').trim().slice(0, 240) }); await rel.screenshot({ path: resolve(out, 'release-stopped.png') }).catch(() => {}); } await rel.close(); }
   // ST-12: the device search keeps a width a finger can use at a large text size; the counter goes under it; at the usual size nothing moves
   for (const [w, h, font, theme] of [[320, 568, '100%', 'light'], [320, 568, '150%', 'dark'], [320, 568, '200%', 'light'], [360, 792, '200%', 'dark'], [360, 792, '100%', 'light'], [1070, 764, '200%', 'light']]) {
     const sp2 = await browser.newPage({ viewport: { width: w, height: h } }); await sp2.goto(origin); await sp2.waitForFunction(() => window.ready);

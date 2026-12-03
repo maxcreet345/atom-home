@@ -49,7 +49,7 @@ async function open({ w = 1070, h = 764, theme = 'light', lang = 'ru', scenario 
   if (admin === false) await page.addInitScript(() => { window.__beforeDraw = h => { h.setAdmin(false); }; });
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (['error', 'warning'].includes(m.type())) errors.push(m.text()); });
   await page.goto(`${originOf(scenario)}/?card=energy&scenario=${scenario}&theme=${theme}&lang=${lang}${hash}`); await page.waitForFunction(() => window.ready);
-  if (hash.startsWith('#energy')) await page.waitForSelector('.at-ep-hero, .at-ep-fail, .hm-energy, .at-ep .at-empty', { timeout: 8000 }).catch(() => errors.push('panel never settled'));
+  if (hash.startsWith('#energy')) await page.waitForSelector('.at-ep-hero, .at-ep-fail, .at-ep-nostats, .at-ep .at-empty', { timeout: 8000 }).catch(() => errors.push('panel never settled'));
   // the animations that end: not the endless ones, and not those a scroll position drives (the tab rows' edge fade, `ah-fade-l` / `ah-fade-r`: their
   // timeline is the scroller, they never «finish», and waiting for them hung the whole run)
   await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline === document.timeline && a.effect.getTiming().iterations !== Infinity && a.animationName !== 'at-ep-pulse').map(a => a.finished.catch(() => {})))); await page.waitForTimeout(120);
@@ -122,13 +122,14 @@ await state('statsFail', async page => { check('HA refusing: an alert with a ret
   const old = await page.$('.at-ep-fail'); await page.click('.at-ep-fail .hm-pill'); await page.waitForSelector('.at-ep-fail[role=alert]'); await page.waitForTimeout(200);
   check('retry: a new alert, announced again, with the time of the attempt', !(await old.evaluate(n => n.isConnected)) && /\d\d:\d\d:\d\d/.test(await page.locator('.at-ep-fail').innerText()));
   check('retry: the focus goes to the title, not to the page', await page.evaluate(() => document.activeElement?.tagName) === 'H2', await page.evaluate(() => document.activeElement?.tagName)); });
-await state('noStats', async page => { check('no recorder: the device list as before', await page.locator('.hm-energy').count() === 1 && await page.locator('.at-ep').count() === 0);
-  // round 2 of the audit: «12 W», «всего 1 kWh», «Квартира 8 · энергия today 0 kWh» in a Russian panel, and the feed meter's first input alone in its head
-  const text = (await page.locator('.hm-energy').innerText()).replace(/\u00a0/g, ' ');
-  check('no recorder: units in the panel\'s language, no Latin W / kW / kWh', !/\d\s?(W|kW|kWh|Wh)(?![\p{L}\d])/u.test(text) && /\d Вт/.test(text) && /\d кВт·ч/.test(text), text.match(/\d[\d,.]*\s?(W|kW|kWh|Wh)(?![\p{L}\d])/u)?.[0]);
-  check('no recorder: «… энергия today / total» after a channel\'s name is translated', !/today|total|yesterday/i.test(text) && /Квартира 8 · сегодня/.test(text) && /Квартира 8 · всего/.test(text), text.match(/[^\n]*(today|total)[^\n]*/i)?.[0]);
-  const spm = (await page.locator('.hm-line', { hasText: 'SPM' }).first().locator(':scope > b').textContent()).replace(/\u00a0/g, ' '); check('no recorder: the feed meter\'s head is all its inputs together (153,4 + 0 + 1 126 + 0 W)', spm === '1,28 кВт', spm); });
-for (const lang of ['en', 'ro']) await state('noStats', async page => { const text = (await page.locator('.hm-energy').innerText()).replace(/\u00a0/g, ' '); check(`no recorder ${lang}: its own units and words`, /\d W\b/.test(text) && /\d kWh\b/.test(text) && !/[а-яё]+ (today|total)|\d Вт/i.test(text) && (lang === 'en' ? /· today/.test(text) : /· azi/.test(text)), text.slice(0, 200)); }, { lang });
+// EC-10 (03.12.2026): with no statistics the page is a short note and what the house draws now («Сейчас в доме»), not the old list of every reading
+await state('noStats', async page => { check('no recorder: a note and the house\'s live load, not the old list', await page.locator('.at-ep-nostats').count() === 1 && await page.locator('.rm-house-load').count() === 1 && await page.locator('.hm-energy').count() === 0 && await page.locator('.at-ep').count() === 0);
+  check('no recorder: the note says when the report comes', /Отчёт по дням появится, когда Home Assistant накопит статистику/.test(await page.locator('.at-ep-nostats').innerText()));
+  // round 2 of the audit: «12 W», «всего 1 kWh», «энергия today» in a Russian panel
+  const text = (await page.locator('.rm-house-load').innerText()).replace(/ /g, ' ');
+  check('no recorder: units in the panel\'s language, no Latin W / kW / kWh', !/\d\s?(W|kW|kWh|Wh)(?![\p{L}\d])/u.test(text) && /\d Вт/.test(text) && /\d кВт сейчас/.test(text), text.match(/\d[\d,.]*\s?(W|kW|kWh|Wh)(?![\p{L}\d])/u)?.[0]);
+  check('no recorder: no HA words left untranslated', !/today|total|yesterday|energy/i.test(text), text.match(/[^\n]*(today|total|yesterday|energy)[^\n]*/i)?.[0]); });
+for (const [lang, note, idle] of [['en', /daily report will appear/, /\d idle/], ['ro', /Raportul pe zile va apărea/, /\d fără consum/]]) await state('noStats', async page => { const text = (await page.locator('.at-ep-nostats').innerText() + '\n' + await page.locator('.rm-house-load').innerText()).replace(/ /g, ' '); check(`no recorder ${lang}: its own units and words`, note.test(text) && idle.test(text) && /\d W\b/.test(text) && /\d kW now|\d kW acum/.test(text) && !/\d Вт|кВт|сейчас/i.test(text), text.slice(0, 200)); }, { lang });
 await state('noRooms', async page => { check('rooms not assigned: one list, no apartment switch (the owner: intended)', await page.locator('.at-ep-rooms .ah-segments').count() === 0 && await page.locator('.at-ep-room').count() > 1); check('rooms not assigned: a hint to Settings → Rooms', await page.locator('.at-ep-rooms-hint').count() === 1); });
 // the hint names the panel's own tab and its Rooms page in each language: «Settings → Rooms» was no tab in English, «Camere» a bottom-bar tab
 for (const [lang, path] of [['ru', 'Настройка → Комнаты'], ['en', 'Setup → Rooms'], ['ro', 'Configurare → Încăperi']]) await state('noRooms', async page => {

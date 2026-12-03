@@ -72,7 +72,7 @@ for (const [w, h, theme] of [[360, 792, 'light'], [320, 568, 'dark']]) {
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   }
   const heads = seen.filter(Boolean);
-  check(`3 ${tag}: every sheet title is hyphenated by the panel's language (hyphens: auto under lang="ru", overflow-wrap: break-word — not «anywhere») and fits its head`, heads.length >= 3 && heads.every(x => x.hyphens === 'auto' && x.wrap === 'break-word' && x.lang === 'ru' && x.inside), heads);
+  check(`3 ${tag}: every sheet title breaks between words only (AP-10, 03.12.2026: hyphens: manual, overflow-wrap: break-word — not «anywhere», lang="ru") and fits its head`, heads.length >= 3 && heads.every(x => x.hyphens === 'manual' && x.wrap === 'break-word' && x.lang === 'ru' && x.inside), heads);
   check(`3 errors ${tag}`, !errors.length, errors); await ctx.close();
 }
 
@@ -101,9 +101,9 @@ for (const [w, h, theme] of [[360, 792, 'light'], [320, 568, 'dark']]) {
     heads.push(...await page.evaluate(() => [...document.querySelectorAll('.hm-sheet .hm-sheet-head')].map(h => ({ small: h.querySelector('small')?.textContent?.trim() ?? '', title: h.querySelector('h2')?.textContent?.trim() ?? '' }))));
     await page.keyboard.press('Escape'); await page.waitForTimeout(300); if (!/#home$/.test(page.url())) { await page.evaluate(() => { location.hash = '#home'; }); await page.waitForTimeout(300); } }
   const twice = heads.filter(x => { const room = x.small.split(' · ')[1]?.toLowerCase(); const t = x.title.toLowerCase(); return !!room && (t.startsWith(room) || t.endsWith(room)); });
-  const c700 = heads.find(x => /C700/.test(x.title));
+  const c700 = heads.find(x => x.title === 'Компьютерная'); // SC-15 (03.12.2026): a camera's sheet is named as its tile names it — the C700 is «Компьютерная», not «Компьютерная · Камера (C700)»
   check('5 every camera sheet says its room once: never «Камера · <комната>» over a name that starts or ends with that room', heads.length >= 1 && twice.length === 0, { twice, heads: heads.slice(0, 6) });
-  check('5 the C700 («Компьютерная · Камера (C700)») is opened and its head says «Камера» alone above it', !!c700 && c700.small === 'Камера', c700 ?? heads.slice(0, 6));
+  check('5 the C700 (its tile: «Компьютерная») is opened and its head says «Камера» alone above it', !!c700 && c700.small === 'Камера', c700 ?? heads.slice(0, 6));
   check('5 errors', !errors.length, errors); await ctx.close();
 }
 await stop(fails.length ? 1 : 0);

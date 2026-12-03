@@ -36,7 +36,7 @@ try {
     await go('rooms'); await snap('room-tile', '.at-room');
     await page.evaluate(() => document.querySelector('.at-room').click()); await page.waitForTimeout(500); await snap('room-hero', '.rm-hero'); await snap('room-devices', '.rm-tile-grid');
     await go('climate'); await page.waitForTimeout(800); /* the boiler's card is the heating panel's: a house without the heating helpers has none (qa-heating shoots it) */ await snap('thermostat-page-tile', '.ah-climate-grid .ah-thermo', 2);
-    await go('energy'); await snap('energy-card', '.hm-line');
+    await go('energy'); await snap('energy-card', '.at-ep-hero, .rm-house-load'); /* EC-10 (03.12.2026): without statistics «Энергия» is the house's live load, the old .hm-line list is gone */
     await go('cleaning'); await snap('vacuum-card', '.at-vac-panel'); // the robot's own panel since 1.23
     await go('systems'); await snap('systems-section', '.hm-systems .hm-section', 0);
     await go('lights'); await snap('lights-toolbar', '.hm-toolbar');
