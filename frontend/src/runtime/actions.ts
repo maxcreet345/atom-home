@@ -32,6 +32,16 @@ export function vitalAsk(entityId: string, deviceWords: string): Key | null {
   if (/(plug|socket|розетк)/.test(w) && /(^|[^a-z])(pc|computer)(?![ _-]?room)([^a-z]|$)|(^|[^а-яё])пк([^а-яё]|$)|компьютер(а|у|ом)?([^а-яё]|$)/.test(w)) return 'confirm.vital.pc'; // a running computer loses its work (DM-01, 02.12.2026)
   return null;
 }
+/** AP-20 (owner, 03.12.2026): the washer's or the dryer's socket cut mid-cycle leaves the machine stopped with water or wet laundry inside — it
+ * asks first while the machine draws power (above a standby's few watts), or when its draw is not known; standing idle it goes off at once. */
+const LAUNDRY_IDLE_W = 15;
+export function laundryAsk(entityId: string, deviceWords: string, metrics: readonly { deviceClass?: string | null; state: string; unit?: string | null; available?: boolean }[] = []): Key | null {
+  const id = entityId.toLowerCase(), w = `${id} ${deviceWords}`.toLowerCase();
+  if (/_(led|lock|child_lock|indicator|overcharge|cutoff|delay|protection|limit|in_use|detach|memory|buzzer)(_|$)/.test(id)) return null;
+  if (!/washer|dryer|laundry|стирал|сушил|spălat|uscat/.test(w) || !/plug|socket|розетк|priză/.test(w)) return null; // the socket only: the machine's own switches (damp alert, wrinkle care) are its settings
+  const pw = metrics.filter(m => m.deviceClass === 'power' && m.available !== false && Number.isFinite(Number(m.state))).map(m => Number(m.state) * (m.unit === 'kW' ? 1000 : 1));
+  return pw.length && Math.max(...pw) < LAUNDRY_IDLE_W ? null : 'confirm.vital.laundry';
+}
 /** DM-01 of the audit of 02.12.2026: a switch that is the house's own machinery, not a device a person runs — opening the Zigbee network to any
  * device that asks (`permit_join`), the gas sensor's «без звука» and its siren, the Zigbee router boxes (SLZB, kept in USB mode, mr3-radio-roles).
  * The device search found them by their factory names and switched them with one touch, for a guest too. Such a switch is pressed by the
@@ -86,7 +96,7 @@ export function actionsFor(device: HomeDevice): Action[] {
     case 'switch': case 'socket': { const words = `${device.name} ${device.model ?? ''} ${device.manufacturer ?? ''}`, svc = serviceAsk(id, words, e.state === 'on');
       if (svc && !serviceRole) break; // DM-01: the house's machinery has no switch for a resident or a guest
       if (svc) { push({ id: 'toggle', label: 'action.toggle', kind: 'toggle', domain: tdom(e), service: 'toggle', current: e.state === 'on', ...(svc.ask ? { confirm: true, risk: 'custom' as Risk, ask: svc.ask, askYes: svc.yes } : {}) }); break; }
-      const ask = e.state === 'on' ? vitalAsk(id, words) : null; // on the way off only: switching a load back on is never the danger
+      const ask = e.state === 'on' ? vitalAsk(id, words) ?? laundryAsk(id, words, device.metrics) : null; // on the way off only: switching a load back on is never the danger
       push({ id: 'toggle', label: 'action.toggle', kind: 'toggle', domain: tdom(e), service: 'toggle', current: e.state === 'on', ...(ask ? { confirm: true, risk: 'custom' as Risk, ask } : {}) }); break; }
     case 'fan': push({ id: 'toggle', label: 'action.toggle', kind: 'toggle', domain: tdom(e), service: 'toggle', current: e.state === 'on' });
       // the device's own modes, as HA reports them (a purifier's Auto / Sleep / Favorite / Manual; PROMPT-CARD-CATALOG, 20.11.2026)

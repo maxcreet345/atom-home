@@ -422,11 +422,10 @@ function HomeTab({ config, fresh, patch, ask, onImport, t, lock, onReorder }: { 
     setErr(''); const was = configCounts(config), will = configCounts(next), sent = version.current;
     ask({ text: `${t('setup.import.ask', { r0: was.rooms, r1: will.rooms, d0: was.devices, d1: will.devices, b0: was.buttons, b1: will.buttons, a0: was.alarms, a1: will.alarms, t0: was.tariffs, t1: will.tariffs, c0: was.cards, c1: will.cards })}${dropped ? ' ' + t('setup.import.dropped', { n: dropped }) : ''}${accessChange(config, next, t)}`, yes: t('setup.import.yes'), danger: will.cards < was.cards /* SET-01: an import that drops catalogue cards is red */, run: () => send(next, sent) });
   };
-  const logo = (v: string) => { const url = v.trim(); if (url && !/^(data:image\/(png|jpeg|webp);base64,|\/local\/|https?:\/\/)/.test(url)) return t('setup.err.logo'); patch(c => { c.home.logo = url || null; }); };
   return <div className="at-setup-home" inert={lock}>
     <h2 className="at-setup-h">{t('setup.group.home')}</h2>
     <label className="at-field"><span>{t('setup.homeName')}</span><DraftInput type="text" value={config.home.name} maxLength={60} autocomplete="off" onCommit={v => { if (!v.trim()) return t('setup.err.homeName'); patch(c => { c.home.name = v.trim(); }); }} /></label>
-    <label className="at-field"><span>{t('setup.logo')}</span><DraftInput type="url" inputMode="url" {...CODE} value={config.home.logo ?? ''} placeholder="/local/logo.png" onCommit={logo} /></label>
+    {/* SET-12 (owner, 03.12.2026): the logo field is gone — the panel showed the logo nowhere; a stored `home.logo` is kept, unused */}
     <h2 className="at-setup-h">{t('setup.group.look')}</h2>
     <label className="at-field"><span>{t('setup.language')}</span><select value={config.home.language} onChange={e => patch(c => { c.home.language = (e.target as HTMLSelectElement).value as HouseConfig['home']['language']; })}>{languages.map(l => <option value={l}>{({ ru: 'Русский', ro: 'Română', en: 'English' })[l]}</option>)}</select></label>
     <label className="at-field"><span>{t('setup.theme')}</span><select value={config.home.theme} onChange={e => patch(c => { c.home.theme = (e.target as HTMLSelectElement).value as 'light' | 'dark'; })}><option value="light">{t('setup.theme.light')}</option><option value="dark">{t('setup.theme.dark')}</option></select></label>

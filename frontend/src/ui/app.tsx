@@ -967,6 +967,12 @@ function KindList({ devices, runner, toggle, go, t, lang, roomName, admin }: Com
 /** «Устройства» (1.27.0; «Системы» until 1.26): the devices of the house — what a person operates — in groups, room by room inside a group
  * (model/device-list.ts decides what is a device). The search and «Внимание» look through everything the house has, sensors too: they are
  * how a sensor is still found here, and what the status strip's «без связи» leads to. */
+/** DM-08 (owner, 03.12.2026): a tile may drop its make («Станция Макс», not «Яндекс Станция Макс»), the search still knows it — the HA device's own
+ * name, its maker and model; a Yandex station is found by «яндекс» and «алиса» in either script. */
+function searchMake(x: HomeDevice): string {
+  const w = `${x.haName ?? ''} ${x.manufacturer ?? ''} ${x.model ?? ''}`;
+  return /yandex|яндекс/i.test(w) ? `${w} яндекс yandex алиса alice` : w;
+}
 function SystemsPage({ status, all, devices, verdict, runner, toggle, go, t, lang, roomName, rooms, admin, filter, onFilter, before, appliances, look, cards, resting }: Common & { /** silent on purpose (a closed lens, the air fryer off at its body): not «Внимание» */ resting: (d: HomeDevice) => boolean; /** the cards put on this page */ cards: LayItem[]; /** UX-12 of the audit of 17.11.2026: the status strip of Home — «Внимание» counts and shows the very same items */ status: HouseStatus; /** module cards that stand above the list: given here, they step aside while a search is typed, so that nothing stands above its results */ before?: JSX.Element | null; /** the appliances drawn by their module (the feeder, the kettle): they stand first in «Приборы», and in the page's arrangement with the tiles */ appliances?: LayItem[]; /** every device of the house: what the search and «Внимание» look through */ all: HomeDevice[]; /** the devices the list shows */ devices: HomeDevice[]; verdict: (d: HomeDevice) => ListVerdict; look: (d: HomeDevice) => Look | undefined; toggle: (d: HomeDevice) => void; roomName: (id: string) => string; rooms: Room[]; filter: string | null; onFilter: (f: string | null) => void }) {
   // IA-1 / F12 of the audit: many devices need an entrance «what is wrong now» and a search box
   const [q, setQ] = useState(''), lay = useLayout();
@@ -976,7 +982,7 @@ function SystemsPage({ status, all, devices, verdict, runner, toggle, go, t, lan
   const attention = (x: HomeDevice) => resting(x) ? false : !x.primary.available || (['leak', 'alarm', 'opening'].includes(x.kind) && x.primary.state === 'on') || (x.kind === 'alarm_panel' && x.primary.state === 'triggered');
   const needs = status.items, query = q.trim().toLowerCase(), wide = !!query || filter === 'attention';
   // «Найти устройство…» finds any device of the house — a lamp, the robot, a leak sensor — not only what the list shows; what it finds opens its own sheet
-  const shown = (wide ? all : devices).filter(x => (filter !== 'attention' || attention(x)) && (!query || `${look(x)?.name ?? x.name} ${x.name} ${roomName(x.roomId)} ${t(`kind.${x.kind}` as Key)}`.toLowerCase().includes(query)));
+  const shown = (wide ? all : devices).filter(x => (filter !== 'attention' || attention(x)) && (!query || `${look(x)?.name ?? x.name} ${x.name} ${roomName(x.roomId)} ${t(`kind.${x.kind}` as Key)} ${searchMake(x)}`.toLowerCase().includes(query)));
   // the list's groups (LIST_GROUPS), then — found by the search or «Внимание» only — the sensors, plugs and meters by what they are
   const titles: Record<ListGroup, string> = { lights: t('section.lights'), climate: t('section.climate'), appliances: t('devices.group.appliances'), cameras: t('section.camera'), media: t('devices.group.media'), access: t('devices.group.access') };
   const extra: Array<[string, Kind[], string]> = [['security', ['leak', 'alarm', 'opening', 'motion', 'alarm_panel'], t('overview.leaks') + ' · ' + t('kind.alarm_panel')], ['air', ['environment', 'measurement'], t('overview.air')], ['relays', ['socket', 'switch'], t('devices.group.relays')], ['energy', ['energy'], t('section.energy')], ['weather', ['weather', 'person'], t('section.weather')]];

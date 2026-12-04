@@ -566,7 +566,7 @@ function Service({ c }: { c: Ctx }) {
     </Blk>}
   </div><div className="at-car-col">
     <Blk title={w(t, 'acts.title')}>
-      <div className="at-car-btns">{btn('honk', true)}{btn('flash')}{btn('homelink')}{btn('boombox')}</div>
+      <div className="at-car-btns">{btn('honk', true)}{btn('flash')}{btn('homelink', true) /* EC-06 (owner, 03.12.2026): the garage door asks first — a stray tap must not open it */}{btn('boombox')}</div>
       {(c.can('accOn') || c.can('accOff')) && <Row title={w(t, 'acc.title')} sub={w(t, 'acc.sub')} role="accOn accOff"><span className="at-car-btns">{btn('accOn')}{btn('accOff')}</span></Row>}
       <Flip c={c} k="valet" role="valet" title={w(t, 'valet.title')} sub={w(t, 'valet.sub')} value={r.valet} onAsk={{ text: w(t, 'ask.valet'), yes: w(t, 'ask.valet.yes'), run: () => undefined }} />
       <Flip c={c} k="guest" role="guest" title={w(t, 'guest.title')} sub={w(t, 'guest.sub')} value={r.guest} />
