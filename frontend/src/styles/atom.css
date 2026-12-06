@@ -486,9 +486,9 @@
 .hm-shell.is-narrow .ah-segments.is-sys:has(>button:nth-child(5)){flex-wrap:wrap;overflow:visible}
 .hm-shell.is-narrow .ah-segments.is-sys:has(>button:nth-child(5))>button{flex:1 1 30%;min-width:0;padding:0 6px;overflow:hidden;text-overflow:ellipsis}
 /* any other row of tabs that does not fit scrolls, and says so: its edges fade while there is more that way */
-.hm-shell :is(.hm-range-tabs,.ah-segments){scroll-padding-inline:28px}
+.hm-shell :is(.hm-range-tabs,.ah-segments),.hm-shell.is-short .ah-status-chips{scroll-padding-inline:28px}
 @supports (animation-timeline:scroll()){
-  .hm-shell :is(.hm-range-tabs,.ah-segments){--ah-fade:linear-gradient(90deg,#0000,#000 var(--ah-fade-l,0px),#000 calc(100% - var(--ah-fade-r,0px)),#0000);-webkit-mask-image:var(--ah-fade);mask-image:var(--ah-fade);animation:ah-fade-l linear both,ah-fade-r linear both!important;animation-timeline:scroll(self inline),scroll(self inline)!important;animation-range:0px 24px,calc(100% - 24px) 100%!important}
+  .hm-shell :is(.hm-range-tabs,.ah-segments),.hm-shell.is-short .ah-status-chips{--ah-fade:linear-gradient(90deg,#0000,#000 var(--ah-fade-l,0px),#000 calc(100% - var(--ah-fade-r,0px)),#0000);-webkit-mask-image:var(--ah-fade);mask-image:var(--ah-fade);animation:ah-fade-l linear both,ah-fade-r linear both!important;animation-timeline:scroll(self inline),scroll(self inline)!important;animation-range:0px 24px,calc(100% - 24px) 100%!important}
   @keyframes ah-fade-l{from{--ah-fade-l:0px}to{--ah-fade-l:28px}}
   @keyframes ah-fade-r{from{--ah-fade-r:28px}to{--ah-fade-r:0px}}
 }
@@ -952,6 +952,10 @@
 /* a phone on its side: the rail is one column of icons with their words, ~88 px instead of two columns of 140 px */
 .hm-shell.is-wide.is-short:not(.ph-421) .hm-sidebar nav{grid-template-columns:64px}
 .hm-shell.is-wide.is-short:not(.ph-421) .hm-sidebar nav button{min-height:44px;padding-block:2px} /* a finger's 44 px even on 375 px of height: seven × 44 + gaps fit under the logo */
+/* eight places or more (the car since 1.47) do not fit one column under 421 px of height: two columns again, so «Настройка» is on the screen */
+.hm-shell.is-wide.is-short:not(.ph-421) .hm-sidebar nav:has(>button:nth-of-type(8)){grid-template-columns:repeat(2,64px)}
+/* and 421–520 px (where the places shrink to their 44 px floor): eight places and the clock leave no room for «На связи». Offline the rail word may run under the screen there; «Нет связи» is said by the house status bar and the toast as well */
+.hm-shell.is-wide.is-short:not(.ph-521) .hm-sidebar:has(nav>button:nth-of-type(8)) .hm-conn:not(.is-off){display:none}
 /* «Все ›» beside a section's title: a finger's 44 px */
 .hm-shell .hm-text-btn{min-height:44px}
 /* the sheet stands out from the page in the dark theme too */
