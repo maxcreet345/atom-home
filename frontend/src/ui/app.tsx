@@ -469,8 +469,11 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const subtitle = view.section === 'home' ? `${t(head.greeting)} · ${date}` : view.section === 'rooms' && !view.room ? t('rooms.count', { n: rooms.length }) : '';
   const pageKey = pageOf(view);
   // the cascade of tiles plays once, on the panel's first page; switching pages tens of times a day only fades (animation audit 06.12.2026)
-  const firstPageKey = useRef(pageKey), settled = useRef(false);
-  if (pageKey !== firstPageKey.current) settled.current = true;
+  // …and after the first action on that page too (HOME-18): «Расставить → Готово» mounts the tiles again, and a tablet that never leaves «Дом» saw
+  // the whole cascade once more; the energy tile's first figure no longer rolls in on every visit of «Дом» either (EC2-07, apple.css)
+  const firstPageKey = useRef(pageKey), settled = useRef(false), [acted, setActed] = useState(false);
+  if (pageKey !== firstPageKey.current || acted) settled.current = true;
+  const act = () => { if (!settled.current) setActed(true); };
   const modal = !!device || clockOpen || feederOpen || airOpen || kettleOpen || fryerOpen || !!confirm || catalogOpen; // the card catalog is a sheet too: the page under it takes no focus (audit 23.11.2026)
   const navItems = [...NAV.filter(n => n.id === 'home' || n.id === 'rooms' || (n.id === 'systems' ? shown('systems') && systemTabs.length > 0 /* «Разделы → Устройства» off takes the point out of the menu; its other tabs open from their tiles */ : shown(n.id))), ...(host.admin ? [{ id: 'setup' as const, icon: 'gear' }] : [])];
   // the phone's bar: up to five, else four and «Ещё» with the rest; «Ещё» is lit while one of its pages is open
@@ -567,7 +570,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   // A question about a device that has gone silent meanwhile is withdrawn: its answer could not be carried out.
   const asked = confirm ? enabled.find(d => d.key === confirm.device.key) : undefined;
   useEffect(() => { if (confirm && asked && !asked.primary.available) { setConfirm(null); notify(`${asked.name}: ${t('state.unavailable').toLowerCase()}`); } });
-  return <PhotoOf.Provider value={photoOf}><div className={`hm-shell daily-shell at-shell ah-shell ${bannersH ? 'has-banners' : ''} ${host.online ? '' : 'is-offline'} ${wide && !short ? 'daily-fit-screen' : ''} ${panel.classes} hm-route-${view.section} ${settled.current ? 'is-settled' : ''}`} ref={shellRef} onPointerDownCapture={e => { lastPress.current = { el: e.target as Element, at: Date.now() }; }} lang={lang} data-theme={config.home.theme} data-look={config.home.look} style={`--hm-height:${viewport.height}px;--hm-width:${viewport.width}px;--ah-banners-h:${bannersH}px${panel.scale !== 1 ? `;zoom:${panel.scale}` : ''}`}><LayoutProvider host={host} t={t}>
+  return <PhotoOf.Provider value={photoOf}><div className={`hm-shell daily-shell at-shell ah-shell ${bannersH ? 'has-banners' : ''} ${host.online ? '' : 'is-offline'} ${wide && !short ? 'daily-fit-screen' : ''} ${panel.classes} hm-route-${view.section} ${settled.current ? 'is-settled' : ''}`} ref={shellRef} onPointerDownCapture={e => { lastPress.current = { el: e.target as Element, at: Date.now() }; act(); }} onKeyDownCapture={act} lang={lang} data-theme={config.home.theme} data-look={config.home.look} style={`--hm-height:${viewport.height}px;--hm-width:${viewport.width}px;--ah-banners-h:${bannersH}px${panel.scale !== 1 ? `;zoom:${panel.scale}` : ''}`}><LayoutProvider host={host} t={t}>
     <div className="ah-wallpaper" aria-hidden="true" />
     <button type="button" className="at-skip" inert={modal || undefined} onClick={() => mainRef.current?.focus()}>{t('ui.skip')}</button>
     {wide && <aside className="hm-sidebar" inert={modal || undefined} style={`--hm-nav-n:${navItems.length}` /* on the rail, not the nav: the nav's own style carries the indicator's place */}>

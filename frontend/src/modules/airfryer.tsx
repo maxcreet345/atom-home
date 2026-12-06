@@ -251,7 +251,9 @@ export const airfryer: ModuleDef = {
     const line = f.phase === 'off' ? kk(t, 'tileOff') : f.phase === 'standby' ? kk(t, 'standby') : f.broken ? kk(t, 'tileFault') : f.phase === 'cooking' ? (left ? kk(t, 'tileCooking', { m: left }) : kk(t, 'tileCookingBare')) : f.phase === 'paused' ? kk(t, 'paused') : f.phase === 'turn' ? kk(t, 'tileTurn')
       : f.phase === 'delay' ? kk(t, 'delay') : f.phase === 'done' ? kk(t, 'done') : f.phase === 'keep' || f.phase === 'keepPaused' ? kk(t, 'keep') : kk(t, 'ready');
     const on = f.phase === 'cooking' || f.phase === 'keep' || f.phase === 'turn' || f.phase === 'paused' || f.phase === 'done';
-    const turning = useTurningOn(on);
+    // the bounce of the picture when it starts: from a known state only (not the return of the line, not unknown → Cooking) and not when the keeping
+    // warm goes on after its pause (AP-23)
+    const turning = useTurningOn(f.available ? on || f.phase === 'keepPaused' : null);
     return <div className={`ah-tile hm-card at-kt-tile at-af at-af-tile is-${f.phase} ${on ? 'is-on' : ''} ${turning ? 'is-turning-on' : ''}`} data-module-card="airfryer"><button type="button" className="ah-tile-hit" onClick={onOpen} disabled={!onOpen} aria-label={`${kk(t, 'title')}: ${line}`}>
       <span className="at-kt-tile-art"><ProductPhoto src={photo}><FryerArt phase={f.phase} /></ProductPhoto></span>
       <span className="ah-tile-text"><strong>{kk(t, 'title')}</strong><small>{line}</small></span></button></div>;

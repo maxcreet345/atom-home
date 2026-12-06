@@ -168,7 +168,7 @@ function SleepRow({ entityId, on, host, sleepAt: mirrored, t }: { entityId: stri
 /** A relay lamp: the big bulb with its bloom, when it was switched, one power row. */
 function RelayHero({ device, runner, t, lang, offline, admin }: Common & { /** the model («Zigbee smart switch (no neutral)») is the installer's (critique 19.11.2026) */ admin?: boolean }) {
   const e = device.primary, on = isOn(e), avail = e.available, busy = runner.busy.has(device.key), at = since(e.lastChanged, lang), known = avail && e.state !== 'unknown';
-  const turning = useTurningOn(on && avail);
+  const turning = useTurningOn(known ? on : null); // only a known «off» → «on»: not a lamp that comes back on the line (RL-27)
   return <>
     <div className={`ah-hero at-relay-hero ${on && avail ? 'is-on' : ''}`}><span className={`ah-hero-glyph at-relay-glyph ${on && avail ? 'is-on' : ''} ${turning ? 'is-turning-on' : ''}`}><Icon name="light" size={44} /></span>
       <div className="ah-hero-main"><b>{!avail ? t('state.unavailable') : !known ? t('state.unknown') : t(on ? 'state.on' : 'state.off')}</b><small>{[known && at ? t('light.since', { time: at }) : null, admin ? readableModel(device.model) ?? t('light.relay') : null].filter(Boolean).join(' · ')}</small></div></div>
