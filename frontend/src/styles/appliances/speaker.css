@@ -29,7 +29,7 @@
 .hm-shell .at-sp-artist{font-size:1rem;opacity:.85;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hm-shell .at-sp-hero:not(.is-playing):not(.is-alive) .at-sp-artist{color:var(--ah-muted);opacity:1;white-space:normal}
 .hm-shell .at-sp-time{display:grid;gap:4px;width:min(100%,320px);margin-top:6px}
-.hm-shell .at-sp-bar{display:block;height:4px;border-radius:2px;background:#ffffff4d;overflow:hidden}.hm-shell .at-sp-bar i{display:block;height:100%;background:#fff;border-radius:2px}
+.hm-shell .at-sp-bar{display:block;height:4px;border-radius:2px;background:#ffffff4d;overflow:hidden}.hm-shell .at-sp-bar i{display:block;width:100%;height:100%;background:#fff;border-radius:2px;clip-path:inset(0 calc(100% - var(--p,0%)) 0 0 round 2px)}
 .hm-shell .at-sp-hero:not(.is-playing) .at-sp-bar{background:#0000001a}.hm-shell .at-sp-hero:not(.is-playing) .at-sp-bar i{background:var(--sp-accent)}
 .hm-shell .at-sp-time small{display:flex;justify-content:space-between;font-size:.75rem;font-variant-numeric:tabular-nums;opacity:.8}
 .hm-shell .at-sp-transport{display:flex;align-items:center;justify-content:center;gap:clamp(6px,3cqw,18px);flex-wrap:nowrap}
@@ -67,7 +67,7 @@
 .hm-shell .at-sp-restart{width:100%;border:0;background:none;color:var(--ah-ink);text-align:left;cursor:pointer}
 .hm-shell .at-sp-sheet.is-wide .at-sp-hero{min-height:100%;align-content:center}
 @container (max-width:360px){.hm-shell .at-sp-skip{width:46px;height:46px}.hm-shell .at-sp-mini{width:40px;height:40px}.hm-shell .at-sp-play{width:60px;height:60px}.hm-shell .at-sp-title{font-size:1.1875rem}}
-@media (prefers-reduced-motion:no-preference){.hm-shell .at-sp-bar i{transition:width 1s linear}}
+@media (prefers-reduced-motion:no-preference){.hm-shell .at-sp-bar i{transition:clip-path 1s linear}}
 .hm-shell .at-sp-status:empty{display:none}
 /* «Выполнить» with nothing typed is no main button yet: dimmed like «Произнести вслух» beside it */
 .hm-shell .at-sp-say .at-sp-say-acts .hm-pill.is-primary:disabled{background:var(--ah-tile);color:var(--ah-ink)}

@@ -35,7 +35,7 @@ export function LiveLoad({ rows, t, lang, title, today, limit = 99, className = 
     <ol ref={box} className="rm-live-list">{shown.map(r => <li key={r.key} data-key={r.key} data-w={r.watts} style={`--c:${r.tint ?? color(r.key)}`}>
       <span className="rm-live-ic">{r.icon ? <Icon name={r.icon} size={15} /> : <i />}</span>
       <span className="rm-live-name"><strong>{r.name}</strong>{r.sub && <small>{r.sub}</small>}</span>
-      <span className="rm-live-bar"><i style={`width:${Math.max(2, r.watts / max * 100)}%`} /></span>
+      <span className="rm-live-bar"><i style={`--p:${Math.max(2, r.watts / max * 100)}%`} /></span>
       <b className="rm-live-w">{watts(r.watts, t, lang)}</b>
     </li>)}</ol>
     {(more > 0 || idle.length > 0) && <p className="rm-live-rest">{[more > 0 ? rk(t, 'liveMore', { n: more }) : '', idle.length ? rk(t, 'liveIdle', { n: idle.length }) : ''].filter(Boolean).join(' · ')}</p>}

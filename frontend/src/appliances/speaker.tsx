@@ -110,7 +110,7 @@ export function SpeakerSheet({ view, registry, host, t, lang, onClose, room, wid
         : off ? <><b className="at-sp-title">{plugOff ? w(t, 'offlinePlug') : w(t, 'offline')}</b><span className="at-sp-artist">{plugOff ? '' : w(t, 'offlineHint')}</span></>
         : r.satellite ? <b className="at-sp-title">{r.hwMute === true || r.mics?.on === false ? w(t, 'tile.micsOff') : w(t, 'tile.ready')}</b>
         : <><b className="at-sp-title">{w(t, 'silent')}</b><span className="at-sp-artist">{w(t, 'silentHint')}</span></>}
-      {pos !== null && r.duration ? <div className="at-sp-time"><span className="at-sp-bar" role="progressbar" aria-label={r.title ?? status} aria-valuemin={0} aria-valuemax={Math.round(r.duration)} aria-valuenow={Math.round(pos)}><i style={{ width: `${Math.round(100 * pos / r.duration)}%` }} /></span><small><span>{mmss(pos)}</span><span>{mmss(r.duration)}</span></small></div> : null}
+      {pos !== null && r.duration ? <div className="at-sp-time"><span className="at-sp-bar" role="progressbar" aria-label={r.title ?? status} aria-valuemin={0} aria-valuemax={Math.round(r.duration)} aria-valuenow={Math.round(pos)}><i style={{ '--p': `${Math.round(100 * pos / r.duration)}%` }} /></span><small><span>{mmss(pos)}</span><span>{mmss(r.duration)}</span></small></div> : null}
     </div>
     {transport}
     {off && plugOff && r.plug && <button type="button" className="hm-pill is-primary at-sp-wake" disabled={busy || !host.online} aria-busy={ui.busy === 'plug'} onClick={() => send('plug', cmd.plug(true), 6000)}>{t('ui.turnOn')}</button>}

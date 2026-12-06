@@ -93,7 +93,7 @@
 .hm-shell .rm-live-name strong{font-size:.875rem;font-weight:600;color:var(--ah-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hm-shell .rm-live-name small{font-size:.75rem;color:var(--ah-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hm-shell .rm-live-bar{height:8px;border-radius:99px;background:var(--rm-chip);overflow:hidden}
-.hm-shell .rm-live-bar i{display:block;height:100%;border-radius:inherit;background:var(--c);transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.hm-shell .rm-live-bar i{display:block;width:100%;height:100%;border-radius:inherit;background:var(--c);clip-path:inset(0 calc(100% - var(--p,0%)) 0 0 round 99px);transition:clip-path .6s var(--ah-ease)}
 .hm-shell .rm-live-w{min-width:64px;text-align:right;font-size:.875rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ah-ink);border-radius:6px;padding:1px 4px}
 .hm-shell .rm-live-list li.is-up .rm-live-w{animation:rm-up 1.4s ease}.hm-shell .rm-live-list li.is-down .rm-live-w{animation:rm-down 1.4s ease}
 @keyframes rm-up{0%{background:#ff9f0a40;color:#c25e00}to{background:transparent}}
