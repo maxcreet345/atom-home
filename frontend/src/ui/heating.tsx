@@ -33,10 +33,11 @@ const short = (name: string) => name.length > 9 ? `${name.slice(0, 4)}.` : name;
  * button, and an accepted command clears its own refusal only, never another control's. A control that waits is `aria-disabled` + `aria-busy`,
  * not `disabled`: a disabled button drops the keyboard focus to the page. */
 const NONE: ReadonlySet<string> = new Set();
-export function useAct(t: T) {
-  const [busy, setBusy] = useState<ReadonlySet<string>>(NONE), [bad, setBad] = useState<ReadonlyArray<{ key: string; text: string }>>([]), going = useRef(new Set<string>());
+export function useAct(t: T, /** CL-03 (audit 06.12.2026): the house is reachable again — the «Нет связи с домом» lines go by themselves */ online?: boolean) {
+  const [busy, setBusy] = useState<ReadonlySet<string>>(NONE), [bad, setBad] = useState<ReadonlyArray<{ key: string; text: string; offline?: boolean }>>([]), going = useRef(new Set<string>());
+  useEffect(() => { if (online !== false) setBad(b => b.some(x => x.offline) ? b.filter(x => !x.offline) : b); }, [online]);
   const drop = (key: string) => setBad(b => b.some(x => x.key === key) ? b.filter(x => x.key !== key) : b);
-  const fail = (key: string, e?: unknown) => { const text = e === undefined ? tk(t, 'failed') : errorText(e, t); setBad(b => [...b.filter(x => x.key !== key), { key, text }]); };
+  const fail = (key: string, e?: unknown) => { const text = e === undefined ? tk(t, 'failed') : errorText(e, t), offline = e instanceof CommandError && e.code === 'offline'; setBad(b => [...b.filter(x => x.key !== key), { key, text, offline }]); };
   /** an accepted command clears its own line; called without a key it clears every line (as before, for a card with one control) */
   const ok = (key?: unknown) => { if (typeof key === 'string') drop(key); else setBad(b => b.length ? [] : b); };
   /** `until` (CL-02 of the audit of 06.12.2026): after the house accepted the command, the state it should change is read again for `ms`; if it never
@@ -169,7 +170,7 @@ function Chip({ r, t, lang, now }: { r: HeatRoom; t: T; lang: Lang; now: number 
 }
 /** The house's − / + : the value goes out with the mode and scenario of the tap, and the rooms' own steppers wait while the automation applies it. */
 function useHouse(h: Heating, host: Host, t: T, lang: Lang) {
-  const act = heatingActions(h, host), hv = houseValue(h, lang), ui = useAct(t);
+  const act = heatingActions(h, host), hv = houseValue(h, lang), ui = useAct(t, host.online);
   const st = useStepper(hv.value, v => { markCommon(); return act.house(v); }, e => { dropCommon(); ui.fail('house', e); }, () => ui.ok('house'), 8, 24, hv.lo);
   return { act, hv, ui, st, text: st.pending && st.shown !== null ? setT(st.shown, lang) : hv.text };
 }
@@ -331,7 +332,7 @@ export function HeatingPanel({ h, host, t, lang, now, sensors }: { h: Heating; h
 }
 /** One room's head as the panel draws it, for that room's own page (room page mock, 09.11.2026). */
 export function HeatRoomCard({ h, room, host, t, lang, now }: { h: Heating; room: HeatRoom; host: Host; t: T; lang: Lang; now: number }) {
-  const act = heatingActions(h, host), ui = useAct(t);
+  const act = heatingActions(h, host), ui = useAct(t, host.online);
   return <RoomCard r={room} h={h} act={act} t={t} lang={lang} now={now} ui={ui} offline={!host.online} />;
 }
 /** The room's line of the head, in the panel's own words: «Греет до 20,5°», «Окно открыто — ждёт». */

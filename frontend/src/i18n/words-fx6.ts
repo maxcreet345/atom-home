@@ -9,6 +9,7 @@ const ru = {
   'fx.batt.deadValve': 'Батарея {n} % — села. Кран может не закрыться при протечке: замените батарейки',
   'fx.batt.deadSensor': 'Батарея {n} % — села. Датчик может не сработать: замените батарейки',
   'fx.target.missed': 'Прибор не принял {v}°: команда ушла, а уставка не изменилась. Проверьте его и повторите',
+  'fx.nodataHint': 'Состояние ещё не пришло — обычно так минуту после перезапуска дома', 'fx.nas.nodata': 'Нет данных от NAS: состояние ещё не пришло',
   'fx.batt.low': 'Батарея {n} % — скоро менять', 'fx.batt.fact': 'Батарея {n} %', 'fx.batt.factDead': 'Батарея села · {n} %',
 };
 const en: typeof ru = {
@@ -19,6 +20,7 @@ const en: typeof ru = {
   'fx.batt.deadValve': 'Battery {n} % — dead. The valve may not close on a leak: replace the batteries',
   'fx.batt.deadSensor': 'Battery {n} % — dead. The sensor may not trigger: replace the batteries',
   'fx.target.missed': 'The device did not take {v}°: the command went out but the setpoint did not change. Check it and try again',
+  'fx.nodataHint': 'Its state has not come yet — usually for a minute after the house restarts', 'fx.nas.nodata': 'No data from the NAS: its state has not come yet',
   'fx.batt.low': 'Battery {n} % — replace soon', 'fx.batt.fact': 'Battery {n} %', 'fx.batt.factDead': 'Battery dead · {n} %',
 };
 const ro: typeof ru = {
@@ -29,6 +31,7 @@ const ro: typeof ru = {
   'fx.batt.deadValve': 'Bateria {n} % — descărcată. Robinetul poate să nu se închidă la o scurgere: schimbați bateriile',
   'fx.batt.deadSensor': 'Bateria {n} % — descărcată. Senzorul poate să nu reacționeze: schimbați bateriile',
   'fx.target.missed': 'Dispozitivul nu a primit {v}°: comanda a plecat, dar temperatura setată nu s-a schimbat. Verificați-l și încercați din nou',
+  'fx.nodataHint': 'Starea nu a sosit încă — de obicei un minut după repornirea casei', 'fx.nas.nodata': 'Nu sunt date de la NAS: starea nu a sosit încă',
   'fx.batt.low': 'Bateria {n} % — de schimbat curând', 'fx.batt.fact': 'Bateria {n} %', 'fx.batt.factDead': 'Bateria descărcată · {n} %',
 };
 export const wordsFx6 = { ru, en, ro };

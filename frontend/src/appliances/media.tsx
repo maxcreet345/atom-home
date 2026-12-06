@@ -60,9 +60,9 @@ function MediaSheet({ view, registry, host, t, lang, onClose, room, wide }: Appl
   const busy = ui.busy !== null;
 
   // what the hero says
-  const stateWord = !online ? t('ui.offline') : m.phase === 'unavailable' ? mw(t, 'offline') : m.phase === 'off' ? mw(t, 'off') : m.phase === 'playing' ? mw(t, 'playing') : m.phase === 'paused' ? mw(t, 'paused') : mw(t, 'on');
+  const stateWord = !online ? t('ui.offline') : m.phase === 'unavailable' ? (m.nodata ? t('state.unknown') /* DM2-05: not heard yet, not lost */ : mw(t, 'offline')) : m.phase === 'off' ? mw(t, 'off') : m.phase === 'playing' ? mw(t, 'playing') : m.phase === 'paused' ? mw(t, 'paused') : mw(t, 'on');
   const big = !online || m.phase === 'unavailable' || m.phase === 'off' ? null : m.app ? (sourcesAreApps(profile.id) ? m.app : sourceLabel(t, m.app)) : mw(t, 'nothing');
-  const offHint = online && m.phase === 'off' && !m.can.on ? mw(t, 'noPowerOn') : online && m.phase === 'unavailable' ? mw(t, 'offlineHint') : null;
+  const offHint = online && m.phase === 'off' && !m.can.on ? mw(t, 'noPowerOn') : online && m.phase === 'unavailable' ? (m.nodata ? t('fx.nodataHint' as Key) : mw(t, 'offlineHint')) : null;
   const hero = <section className={`at-md-hero is-${online ? m.phase : 'unavailable'} ${m.artwork && live ? 'has-art' : ''}`} aria-label={stateWord}>
     {m.artwork && live && <span className="at-md-art-bg" aria-hidden="true" style={{ backgroundImage: `url("${m.artwork.replace(/["\\]/g, '')}")` }} />}
     <div className="at-md-now">

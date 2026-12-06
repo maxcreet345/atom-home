@@ -62,7 +62,7 @@ const DEAD = new Set(['unavailable', 'unknown', '']);
 const NOTHING = /^(standby|off|none|unknown|unavailable|idle|—|-)$/i;
 export type Phase = 'unavailable' | 'off' | 'on' | 'playing' | 'paused';
 export interface MediaState {
-  phase: Phase; /** the TV's own entity answers (not «нет связи») */ available: boolean;
+  phase: Phase; /** the TV's own entity answers (not «нет связи») */ available: boolean; /** DM2-05 (audit 06.12.2026): it is `unknown` — HA has not heard it yet (a restart), not «нет связи» */ nodata: boolean;
   app: string | null; title: string | null; /** the current input or app as HA names it (select_source takes it) */ source: string | null;
   sources: Array<{ id: string; label: string; sub: string | null }>; artwork: string | null;
   volume: number | null; muted: boolean | null;
@@ -97,7 +97,7 @@ export function readMedia(reg: Registry, inst: Pick<ProfileInstance, 'bindings'>
   // the sound modes: the TV's own media_player, or SmartThings' for the Samsung (its sound_mode_list)
   const modeHost = has(tv, F.soundMode) && list(a.sound_mode_list).length ? tv : sib && !DEAD.has(sib.state) && has(sib, F.soundMode) ? sib : undefined;
   return {
-    phase, available, app, title, source, sources,
+    phase, available, nodata: tv?.state === 'unknown', app, title, source, sources,
     artwork: live ? safePicture(a.entity_picture) : null,
     volume: live ? vol : null, muted: live && typeof a.is_volume_muted === 'boolean' ? a.is_volume_muted : null,
     can: {

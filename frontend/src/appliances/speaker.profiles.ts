@@ -73,7 +73,7 @@ export type Phase = 'offline' | 'playing' | 'paused' | 'silent' | 'off';
 export type Alice = 'idle' | 'listening' | 'speaking' | 'busy' | null;
 export type Assist = 'idle' | 'listening' | 'processing' | 'responding' | null;
 export interface SpeakerRead {
-  satellite: boolean; player: string | null; available: boolean; phase: Phase;
+  satellite: boolean; player: string | null; available: boolean; phase: Phase; /** DM2-05 (audit 06.12.2026): its entity is `unknown` — not heard yet, not «нет связи» */ nodata: boolean;
   title: string | null; artist: string | null; cover: string | null; duration: number | null; position: number | null; positionAt: number | null;
   volume: number | null; muted: boolean | null; features: number; shuffle: boolean | null; repeat: 'off' | 'all' | 'one' | null;
   alice: Alice; assist: Assist;
@@ -112,7 +112,7 @@ export function readSpeaker(reg: Registry, inst: Pick<ProfileInstance, 'profileI
   const sel = (role: string) => B[role] && st(role) ? { id: B[role], value: DEAD.has(st(role)!.state) ? null : st(role)!.state, options: opts(st(role)) } : null;
   const rgb = Array.isArray(ringS?.attributes.rgb_color) && (ringS!.attributes.rgb_color as unknown[]).length === 3 ? (ringS!.attributes.rgb_color as number[]).map(Number) as [number, number, number] : null;
   return {
-    satellite, player: B.player ?? null, available, phase, title, artist,
+    satellite, player: B.player ?? null, available, nodata: online && main?.state === 'unknown', phase, title, artist,
     cover: phase === 'playing' || phase === 'paused' ? str(a.entity_picture) : null,
     duration: playerUp ? numOf(a.media_duration) : null, position: playerUp ? numOf(a.media_position) : null,
     positionAt: playerUp && typeof a.media_position_updated_at === 'string' ? (Number.isFinite(Date.parse(a.media_position_updated_at)) ? Date.parse(a.media_position_updated_at) : null) : null,

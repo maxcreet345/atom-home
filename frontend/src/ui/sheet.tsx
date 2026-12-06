@@ -178,7 +178,7 @@ function Hero({ device, runner, t, lang, host, offline }: Common & { host?: Host
     return <div className={`ah-hero ${on ? 'is-on' : ''}`}>{glyph}<div className="ah-hero-main"><b>{/* the big number in the panel's own units («0 Вт», not HA's «0 W»), as the tile says it */ total ?? (power ? bigReading(power, t, lang) : bigReading(p, t, lang))}</b>{power && <small>{`${stateText(p, t, lang)}${energy.length === 1 ? ` · ${stateText(energy[0], t, lang)}` : ''}`}</small>}</div></div>;
   }
   if (p.domain === 'sensor' || p.domain === 'binary_sensor') {
-    return <div className="ah-hero">{glyph}<div className="ah-hero-main"><b>{bigReading(p, t, lang)}</b><small>{metricLabel(p, t)}</small></div></div>;
+    return <div className="ah-hero">{glyph}<div className="ah-hero-main"><b>{!p.available && device.deviceAlive ? t('state.unknown') /* DM2-03 */ : bigReading(p, t, lang)}</b><small>{metricLabel(p, t)}</small></div></div>;
   }
   return <div className={`ah-hero ${on ? 'is-on' : ''}`}>{glyph}<div className="ah-hero-main"><b>{bigReading(p, t, lang)}</b></div></div>;
 }

@@ -993,7 +993,7 @@ function SystemsPage({ status, all, devices, verdict, runner, toggle, go, t, lan
   // UX-12 of the audit of 17.11.2026: the count is Home's («Нужно внимание: N»), and its items stand first; below them, under their own title, every
   // device that does not answer or whose sensor went off — a quiet thermometer or a TV at the wall is still found here, but it is not counted
   // (motion is not trouble by itself; an open door or window is listed — the «открыто» tile of a house without an alarm leads here — but not counted)
-  const attention = (x: HomeDevice) => resting(x) ? false : !x.primary.available || (['leak', 'alarm', 'opening'].includes(x.kind) && x.primary.state === 'on') || (x.kind === 'alarm_panel' && x.primary.state === 'triggered');
+  const attention = (x: HomeDevice) => resting(x) ? false : (!x.primary.available && !x.deviceAlive) /* DM2-03: one silent reading of a device that answers */ || (['leak', 'alarm', 'opening'].includes(x.kind) && x.primary.state === 'on') || (x.kind === 'alarm_panel' && x.primary.state === 'triggered');
   const needs = status.items, query = q.trim().toLowerCase(), wide = !!query || filter === 'attention';
   // «Найти устройство…» finds any device of the house — a lamp, the robot, a leak sensor — not only what the list shows; what it finds opens its own sheet
   const shown = (wide ? all : devices).filter(x => (filter !== 'attention' || attention(x)) && (!query || `${look(x)?.name ?? x.name} ${x.name} ${roomName(x.roomId)} ${t(`kind.${x.kind}` as Key)} ${searchMake(x)}`.toLowerCase().includes(query)));

@@ -50,7 +50,7 @@ const DXP2800: Profile = {
 
 // ---------------------------------------------------------------- reading
 export type Level = 'alert' | 'warn';
-export type IssueKind = 'house' | 'offline' | 'system' | 'hot' | 'diskGone' | 'disk' | 'pool' | 'volume' | 'full' | 'diskHot' | 'cpuHot' | 'fan' | 'ups';
+export type IssueKind = 'house' | 'offline' | 'nodata' | 'system' | 'hot' | 'diskGone' | 'disk' | 'pool' | 'volume' | 'full' | 'diskHot' | 'cpuHot' | 'fan' | 'ups';
 export interface Issue { kind: IssueKind; level: Level; n?: number; t?: number; p?: number }
 export type DiskType = 'hdd' | 'ssd' | 'nvme' | null;
 export interface NasDisk { n: number; device: string | null; pool: number | null; type: DiskType; model: string | null; size: number | null; temp: number | null; status: string | null; ok: boolean; answers: boolean; hours: number | null; sleeping: boolean }
@@ -58,7 +58,7 @@ export interface NasVolume { n: number; device: string | null; pool: number | nu
 export interface NasPool { n: number; device: string | null; level: string | null; status: string | null; ok: boolean; disks: NasDisk[]; volumes: NasVolume[] }
 export interface NasAction { role: 'fanMode' | 'powerMode' | 'reboot' | 'shutdown'; entity: string; kind: 'select' | 'button'; options: string[]; current: string | null; answers: boolean }
 export interface NasRead {
-  /** the NAS answers (its status sensor) and the house is reachable */ available: boolean; online: boolean;
+  /** the NAS answers (its status sensor) and the house is reachable */ available: boolean; online: boolean; /** DM2-05 (audit 06.12.2026): its status is `unknown` — not heard yet */ nodata?: boolean;
   issues: Issue[]; pools: NasPool[]; loose: NasDisk[]; disks: NasDisk[]; volumes: NasVolume[];
   cpu: number | null; cpuTemp: number | null; ram: number | null; ramTotal: number | null; up: number | null; down: number | null; uptime: number | null;
   fans: Array<{ rpm: number | null }>; fanOk: boolean | null; version: string | null; update: string | null; ups: number | null; message: string | null;
@@ -150,7 +150,7 @@ export function readNas(reg: Registry, inst: ProfileInstance, online = true): Na
   const actions: NasAction[] = (['fanMode', 'powerMode', 'reboot', 'shutdown'] as const).filter(r => B[r] && reg.states[B[r]]).map(r => { const s = reg.states[B[r]], sel = r === 'fanMode' || r === 'powerMode'; return { role: r, entity: B[r], kind: sel ? 'select' : 'button', options: sel && Array.isArray(s.attributes.options) ? (s.attributes.options as unknown[]).map(String) : [], current: sel && !GONE.has(s.state) ? s.state : null, answers: s.state !== 'unavailable' }; });
   const freeVals = volumes.map(v => v.free).filter((x): x is number => x !== null);
   const r: NasRead = {
-    available, online, issues: [], pools: poolList, loose, disks, volumes,
+    available, online, nodata: online && anchorState?.state === 'unknown', issues: [], pools: poolList, loose, disks, volumes,
     cpu: num_('cpu'), cpuTemp: num_('cpuTemp'), ram: num_('ram'), ramTotal: (() => { const s = st(B.ramTotal); return s && !GONE.has(s.state) ? toBytes(s.state, s.attributes.unit_of_measurement) : null; })(),
     up: num_('up'), down: num_('down'), uptime: num_('runtime'), fans, fanOk, version: val('version'), update, ups: num_('ups'), message: val('message'),
     freeTotal: freeVals.length ? freeVals.reduce((a, b) => a + b, 0) : null, actions, deviceId,
@@ -161,7 +161,7 @@ export function readNas(reg: Registry, inst: ProfileInstance, online = true): Na
 /** What is wrong, worst first. A NAS that does not answer says only that: its last readings are not today's. */
 export function issuesOf(r: NasRead, sys: { status: string | null; code: boolean | null; temp: boolean | null }): Issue[] {
   if (!r.online) return [{ kind: 'house', level: 'alert' }];
-  if (!r.available) return [{ kind: 'offline', level: 'alert' }];
+  if (!r.available) return [{ kind: r.nodata ? 'nodata' : 'offline', level: r.nodata ? 'warn' : 'alert' }];
   const out: Issue[] = [];
   if ((sys.status !== null && !isNormal(sys.status)) || sys.code === true) out.push({ kind: 'system', level: 'alert' });
   if (sys.temp === true) out.push({ kind: 'hot', level: 'alert' });
@@ -185,7 +185,7 @@ export function nasAlert(reg: Registry, inst: ProfileInstance, t: T): string | n
   if (!bad.length) return null;
   return bad.length > 1 ? t('nas.andMore' as Key, { text: issueText(bad[0], t), n: String(bad.length - 1) }) : issueText(bad[0], t);
 }
-const KEY: Record<IssueKind, string> = { house: 'nas.houseOffline', offline: 'nas.offline', system: 'nas.system', hot: 'nas.hot', diskGone: 'nas.diskGone', disk: 'nas.disk', pool: 'nas.pool', volume: 'nas.volume', full: 'nas.full', diskHot: 'nas.diskHot', cpuHot: 'nas.cpuHot', fan: 'nas.fan', ups: 'nas.upsLow' };
+const KEY: Record<IssueKind, string> = { house: 'nas.houseOffline', offline: 'nas.offline', nodata: 'fx.nas.nodata', system: 'nas.system', hot: 'nas.hot', diskGone: 'nas.diskGone', disk: 'nas.disk', pool: 'nas.pool', volume: 'nas.volume', full: 'nas.full', diskHot: 'nas.diskHot', cpuHot: 'nas.cpuHot', fan: 'nas.fan', ups: 'nas.upsLow' };
 export const issueText = (i: Issue, t: T) => t(KEY[i.kind] as Key, { n: i.n ?? '', t: i.t ?? '', p: i.p ?? '' });
 /** The one sentence: «Всё в порядке», or the worst thing and how many more there are. */
 export function sentence(r: NasRead, t: T): string {

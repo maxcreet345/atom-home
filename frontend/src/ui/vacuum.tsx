@@ -11,18 +11,23 @@ import { DOCK_TRIPS, mapAddress, mapShown, percentLeft, readChoice, settingAnswe
 /** One command at a time per key, and the refusal in words next to its button: the house's own reason (`errorText`), never a generic «не дошла» for everything. */
 /** How long a command's button waits for the robot to show the new state. */
 export const HOLD_MS = 15000;
+/** how long a refusal stays beside its button (HOME-15, audit 06.12.2026) */
+const ERR_MS = 12000;
 /** Pending and the refusal are kept PER KEY (audit round 2): a second command with another key does not take the waiting look off the first
  * button, and an accepted command clears its own refusal only. A waiting control is `aria-disabled` + `aria-busy`, never `disabled` (the focus stays). */
 const NONE: ReadonlySet<string> = new Set();
-function useAct(t: T) {
-  const [busy, setBusy] = useState<ReadonlySet<string>>(NONE), [errors, setErrors] = useState<ReadonlyArray<{ key: string; text: string }>>([]);
+function useAct(t: T, /** HOME-15 (audit 06.12.2026): the house is reachable again — «Нет связи с домом» goes by itself */ online?: boolean) {
+  const [busy, setBusy] = useState<ReadonlySet<string>>(NONE), [errors, setErrors] = useState<ReadonlyArray<{ key: string; text: string; offline?: boolean; at?: number }>>([]);
   const running = useRef(new Set<string>()), alive = useRef(true); useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => { if (online !== false) setErrors(b => b.some(x => x.offline) ? b.filter(x => !x.offline) : b); }, [online]);
+  // …and no refusal stays for ever (the panel's rule since 1.48): it goes after ERR_MS, the robot's own state is shown again
+  useEffect(() => { if (!errors.length) return; const first = Math.min(...errors.map(x => x.at ?? Date.now())), i = setTimeout(() => setErrors(b => b.filter(x => Date.now() - (x.at ?? 0) < ERR_MS)), Math.max(50, first + ERR_MS - Date.now())); return () => clearTimeout(i); }, [errors]);
   // `watch` reads what the command is meant to change (the robot's phase, a switch): after the house accepted the command its button stays
   // busy until that changes, at most 15 s — the robot answers seconds later, and a second tap in between sent the command again or its opposite.
   const settle = (watch: () => unknown, was: unknown) => new Promise<void>(done => { const t0 = Date.now(), look = () => { if (!alive.current || watch() !== was || Date.now() - t0 >= HOLD_MS) done(); else setTimeout(look, 150); }; look(); });
   const drop = (key: string) => setErrors(b => b.some(x => x.key === key) ? b.filter(x => x.key !== key) : b);
   const run = (key: string, p: () => Promise<unknown>, onFail?: () => void, watch?: () => unknown) => { if (running.current.has(key)) return; running.current.add(key); setBusy(new Set(running.current)); drop(key); const was = watch?.();
-    Promise.resolve().then(p).then(() => { drop(key); return watch ? settle(watch, was) : undefined; }, e => { const text = errorText(e, t); setErrors(b => [...b.filter(x => x.key !== key), { key, text }]); onFail?.(); }).finally(() => { running.current.delete(key); setBusy(new Set(running.current)); }); };
+    Promise.resolve().then(p).then(() => { drop(key); return watch ? settle(watch, was) : undefined; }, e => { const text = errorText(e, t); setErrors(b => [...b.filter(x => x.key !== key), { key, text, offline: e instanceof CommandError && e.code === 'offline', at: Date.now() }]); onFail?.(); }).finally(() => { running.current.delete(key); setBusy(new Set(running.current)); }); };
   /** the newest refusal among the keys asked for */
   const err = (...keys: string[]) => { for (let i = errors.length - 1; i >= 0; i--) if (keys.some(k => errors[i].key === k || errors[i].key.startsWith(k + ':'))) return errors[i].text; return null; };
   const pending = (key: string) => busy.has(key);
@@ -44,7 +49,9 @@ const dur = (min: number | null, t: T) => { if (min === null) return '—'; cons
 const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 export type VacTone = 'clean' | 'pause' | 'dock' | 'care' | 'warn';
 export function vacTone(v: Vacuum): VacTone {
-  if (v.phase === 'error' || v.phase === 'offline') return 'warn'; // red is for a stuck or lost robot only
+  // AP-22 (audit 06.12.2026, the owner's rule «red is danger only»): a robot without a link is grey like any device without one, no «!»; red is a stuck one
+  if (v.phase === 'offline') return 'pause';
+  if (v.phase === 'error') return 'warn';
   if (vacuumAlerts(v).length && (v.phase === 'docked' || v.phase === 'idle')) return 'care'; // a tank or a part: amber, the robot itself is fine
   return v.phase === 'cleaning' || v.phase === 'returning' ? 'clean' : v.phase === 'paused' ? 'pause' : 'dock';
 }
@@ -151,7 +158,7 @@ function lastWhen(ms: number, t: T, lang: Lang) {
   return same(d, today) ? tk(t, 'today', { at: hhmm(ms) }) : same(d, y) ? tk(t, 'yesterday', { at: hhmm(ms) }) : d.toLocaleDateString(LOC[lang], { day: 'numeric', month: 'short' });
 }
 export function VacuumTile({ v, host, t, lang, onOpen, pics }: { v: Vacuum; host: Host; t: T; lang: Lang; onOpen: () => void; pics: VacPics }) {
-  const act = vacuumActions(v, host), ui = useAct(t), tone = vacTone(v), main = mainAction(v, t, 0), say = vacSentence(v, t, lang);
+  const act = vacuumActions(v, host), ui = useAct(t, host.online), tone = vacTone(v), main = mainAction(v, t, 0), say = vacSentence(v, t, lang);
   const alerts = vacuumAlerts(v), first = alerts[0]; // a leftover error on a docked robot is named too: an amber «!» with no word says nothing
   const progress = v.phase === 'cleaning' || v.phase === 'paused' ? v.progress ?? 0 : 0, can = v.available && host.online !== false;
   const live = useRef(v); live.current = v; const phase = () => live.current.phase, [ask, setAsk] = useState<Question | null>(null);
@@ -277,7 +284,7 @@ function Dock({ v, act, t, lang, ui, stale }: { v: Vacuum; act: Act; t: T; lang:
     </div></section>;
 }
 export function VacuumPanel({ v, host, t, lang, onSettings, pics }: { v: Vacuum; host: Host; t: T; lang: Lang; onSettings: () => void; pics: VacPics }) {
-    const act = vacuumActions(v, host), ui = useAct(t), tone = vacTone(v), first = useRef<ReturnType<typeof loadChoice> | null>(null); first.current ??= loadChoice(v);
+    const act = vacuumActions(v, host), ui = useAct(t, host.online), tone = vacTone(v), first = useRef<ReturnType<typeof loadChoice> | null>(null); first.current ??= loadChoice(v);
   const [chosen, setChosen] = useState<string[]>(first.current.rooms), [repeat, setRepeat] = useState(first.current.repeat);
   useEffect(() => { saveChoice(chosen, repeat); }, [chosen, repeat]);
   // the house off the line: the last known picture, dimmed and said so; nothing can be commanded (the robot's own lost link is `v.available`)
@@ -369,7 +376,7 @@ const PART_ART: Record<Consumable['key'], preact.JSX.Element> = {
   strainer: P('M10 14h28l-4 22H14zM14 20h20M15 26h18M16 32h16M20 14v22M28 14v22'),
 };
 export function VacuumSettings({ v, host, t, lang, onBack }: { v: Vacuum; host: Host; t: T; lang: Lang; onBack: () => void }) {
-  const act = vacuumActions(v, host), ui = useAct(t), [vol, setVol] = useState<number | null>(null), backBtn = useRef<HTMLButtonElement>(null);
+  const act = vacuumActions(v, host), ui = useAct(t, host.online), [vol, setVol] = useState<number | null>(null), backBtn = useRef<HTMLButtonElement>(null);
   // the volume: the last value picked is the one the robot ends on (a second pick during the first command goes out after it), and a refusal puts the slider back
   const volJob = useRef<{ running: boolean; next: number | null }>({ running: false, next: null });
   // a setting is sent only to an entity that answers (studio ST-13): the dock's empty mode and the volume are entities of their own (the dock may

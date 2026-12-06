@@ -102,7 +102,7 @@ export function tileColor(device: HomeDevice): string {
 export function tileStatus(device: HomeDevice, t: T, lang: Lang): string {
   const e = device.primary;
   if (device.tileLine) return device.tileLine; // an appliance card says its own state, «Нет связи» and «Розетка выключена» included
-  if (!e.available) return t('state.unavailable');
+  if (!e.available) return device.deviceAlive ? t('state.unknown') /* DM2-03: the device answers, this reading does not */ : t('state.unavailable');
   if (device.kind === 'climate') { const cur = typeof e.attributes.current_temperature === 'number' ? e.attributes.current_temperature : null, target = typeof e.attributes.temperature === 'number' ? e.attributes.temperature : null; return e.state === 'off' ? (cur === null ? t('state.off') : `${t('state.off')} · ${num(cur, lang)}°`) : `${target === null ? '—' : num(target, lang) + '°'}${cur === null ? '' : ` · ${num(cur, lang)}°`}`; }
   if (device.kind === 'light' && isOn(e) && typeof e.attributes.brightness === 'number') return `${t('mode.on')} · ${Math.max(1, Math.round(e.attributes.brightness / 2.55))} %`;
   if (device.kind === 'light' && !isOn(e) && litIds(device).length > 0) return `${t('light.ambient')}: ${t('state.on').toLowerCase()}`; // the lamp off, its ambient light on

@@ -16,6 +16,8 @@ export interface HomeDevice {
   manufacturer: string | null; model: string | null; haDeviceId: string | null; section: Section | null;
   /** the HA device's own name (the owner's, else the integration's): its entities' names start with it, whatever the card is called */ haName?: string | null;
   /** the second line of its tile, said by its own card (an appliance family: «Идёт стирка · 42 мин»), over the generic state */ tileLine?: string | null;
+  /** DM2-03 (audit 06.12.2026): a card of one kind of a device's readings whose own readings are silent while another entity of the same device
+   *  answers (a presence sensor's «расстояние»): «Нет данных», not «Нет связи» and not «без связи» in «Внимание» */ deviceAlive?: boolean;
 }
 export interface Home { name: string; rooms: Room[]; devices: HomeDevice[]; warnings: string[]; counts: Record<string, number> }
 
@@ -109,9 +111,9 @@ export function discover(reg: Registry, config: HouseConfig, claimed: ReadonlySe
         list.sort((a, b) => rank(a) - rank(b));
         const refs = list.map(x => ref(x.e, x.s, x.kind, entityName(x.e.entity_id)));
         const suffix = groups.size > 1 && !first ? `:${kind}` : '';
-        cards.push({ key: `d:${deviceId}${suffix}`, kind, name: deviceName(d), roomId: roomOf(list[0].e, d), icon: null, photo: null, art: null, favorite: false, order: 0, enabled: true, available: refs.some(r => r.available),
+        cards.push({ key: `d:${deviceId}${suffix}`, kind, name: deviceName(d), roomId: roomOf(list[0].e, d), icon: null, photo: null, art: null, favorite: false, order: 0, enabled: true, available: refs.some(r => r.available), deviceAlive: [...sensorRefs, ...diagnostics, ...parameters].some(r => r.available),
           primary: refs[0], controls: [], metrics: refs, parameters: first ? parameters : [], diagnostics: first ? diagnostics : [], manufacturer: d.manufacturer ?? null, model: d.model ?? null, haDeviceId: deviceId, haName: d.name ?? null, section: sectionOfKind(kind) });
-        trace?.own.set(`d:${deviceId}${suffix}`, refs.map(r => r.id));
+        trace?.own.set(`d:${deviceId}${suffix}`, refs.map(r => r.id)); trace?.alive?.set(`d:${deviceId}${suffix}`, [...sensorRefs, ...diagnostics, ...parameters].map(r => r.id));
         first = false;
       }
     }
@@ -156,7 +158,7 @@ export function discover(reg: Registry, config: HouseConfig, claimed: ReadonlySe
   return { name: config.home.name, rooms, devices: cards, warnings, counts };
 }
 /** How `discover` made its references (by entity) and whose states decide each card's `available` (by card key). */
-interface Trace { made: Map<string, Array<{ ref: EntityRef; e: EntityRow; kind: Kind | null; name?: string }>>; own: Map<string, string[]> }
+interface Trace { made: Map<string, Array<{ ref: EntityRef; e: EntityRow; kind: Kind | null; name?: string }>>; own: Map<string, string[]>; /** DM2-03: the entities whose availability decides a card's `deviceAlive` */ alive?: Map<string, string[]> }
 /** What of a state can change the SHAPE of the house (which card an entity makes, under what name, in what order): its presence, the class,
  * unit and name it carries, and for a sensor whether it reads a number. Anything else in a state is a value. */
 const shape = (e: EntityRow, s: StateRow | undefined) => !s ? '' : `1\u0001${String(s.attributes.unit_of_measurement ?? '')}\u0001${String(s.attributes.device_class ?? '')}\u0001${String(s.attributes.friendly_name ?? '')}\u0001${domainOf(e.entity_id) === 'sensor' && !isNumeric(s.state) && s.state !== 'unavailable' && s.state !== 'unknown' ? 'x' : ''}`;
@@ -179,13 +181,14 @@ export function rememberDiscover(): (reg: Registry, config: HouseConfig, claimed
         for (const id of changed) { const now = reg.states[id]; last.rows.set(id, now); for (const m of last.trace.made.get(id) ?? []) { const next = makeRef(m.e, now, m.kind, m.name); swap.set(m.ref, next); m.ref = next; } }
         if (!swap.size) return last.home; // the entities that changed stand on no card
         const put = (r: EntityRef) => swap.get(r) ?? r, any = (list: EntityRef[]) => list.some(r => swap.has(r)), alive = (id: string) => { const s = reg.states[id]; return !!s && s.state !== 'unavailable'; };
-        const devices = last.home.devices.map(c => swap.has(c.primary) || any(c.controls) || any(c.metrics) || any(c.parameters) || any(c.diagnostics)
-          ? { ...c, primary: put(c.primary), controls: c.controls.map(put), metrics: c.metrics.map(put), parameters: c.parameters.map(put), diagnostics: c.diagnostics.map(put), available: (last!.trace.own.get(c.key) ?? [c.primary.id]).some(alive) } : c);
+        const moved = new Set(changed), sib = (c: HomeDevice) => last!.trace.alive?.get(c.key)?.some(id => moved.has(id)) === true; // DM2-03: a sibling's availability decides `deviceAlive`
+        const devices = last.home.devices.map(c => swap.has(c.primary) || any(c.controls) || any(c.metrics) || any(c.parameters) || any(c.diagnostics) || sib(c)
+          ? { ...c, primary: put(c.primary), controls: c.controls.map(put), metrics: c.metrics.map(put), parameters: c.parameters.map(put), diagnostics: c.diagnostics.map(put), available: (last!.trace.own.get(c.key) ?? [c.primary.id]).some(alive), ...(last!.trace.alive?.has(c.key) ? { deviceAlive: last!.trace.alive.get(c.key)!.some(alive) } : {}) } : c);
         last.home = { ...last.home, devices };
         return last.home;
       }
     }
-    const trace: Trace = { made: new Map(), own: new Map() }, home = discover(reg, config, claimed, trace);
+    const trace: Trace = { made: new Map(), own: new Map(), alive: new Map() }, home = discover(reg, config, claimed, trace);
     const rows = new Map<string, StateRow | undefined>(), shapes = new Map<string, string>(), rowOf = new Map<string, EntityRow>();
     for (const e of reg.entities) { if (e.disabled_by || e.hidden_by) continue; const s = reg.states[e.entity_id]; rows.set(e.entity_id, s); shapes.set(e.entity_id, shape(e, s)); rowOf.set(e.entity_id, e); }
     last = { entities: reg.entities, devices: reg.devices, areas: reg.areas, config, claimed: claimedKey, home, rows, shapes, rowOf, trace };
