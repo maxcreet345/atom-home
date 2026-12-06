@@ -58,7 +58,9 @@ export function Ask({ text, yes, no, onYes, onNo, children, danger }: { text: st
   // The place is guarded from the answer itself (the redraw that takes the question away comes before the second tap of a double click)
   const taken = useRef(0), pressed = useRef<{ at: number; rect: DOMRect } | null>(null);
   const once = (f: () => void) => () => { const n = Date.now(); if (n - taken.current < 450) return; taken.current = n;
-    const p = pressed.current; if (p && n - p.at < 1500) swallowTaps(box.current?.getRootNode(), p.rect); f(); };
+    const p = pressed.current, stop = p && n - p.at < 1500 ? swallowTaps(box.current?.getRootNode(), p.rect) : null; f();
+    // the answer kept the question (a wrong return date): its own buttons and field answer again at once
+    if (stop) requestAnimationFrame(() => requestAnimationFrame(() => { if (box.current?.isConnected) stop(); })); };
   // Escape cancels wherever the focus stands while the question is open (it may have been moved off it), and the key ends here: the shell's
   // own Escape (closing a sheet) sees it as handled
   useEffect(() => { safe.current?.focus(); const root = box.current?.getRootNode(); if (!root) return;

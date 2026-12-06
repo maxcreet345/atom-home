@@ -30,15 +30,17 @@ export function useTurningOn(on: boolean | null, ms = 900): boolean {
 }
 /** Taps that land in `box` (a question that has just been answered and taken away) during `ms` are swallowed: the second tap of a double tap
  *  does not press what moved into the question's place (SC-25). Capture on the root (the document or the panel's shadow root), before any element. */
-export function swallowTaps(root: Node | null | undefined, box: { left: number; top: number; right: number; bottom: number }, ms = 450) {
-  if (!root || typeof root.addEventListener !== 'function') return;
+export function swallowTaps(root: Node | null | undefined, box: { left: number; top: number; right: number; bottom: number }, ms = 450): () => void {
+  if (!root || typeof root.addEventListener !== 'function') return () => undefined;
   const KINDS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend'] as const;
   const inside = (e: Event) => { const p = 'clientX' in e ? e as MouseEvent : (e as TouchEvent).changedTouches?.[0]; if (!p) return false;
     return p.clientX >= box.left - 8 && p.clientX <= box.right + 8 && p.clientY >= box.top - 8 && p.clientY <= box.bottom + 8; };
   const eat = (e: Event) => { if (!inside(e)) return; if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); e.stopPropagation(); };
   KINDS.forEach(k => root.addEventListener(k, eat, { capture: true, passive: false }));
-  setTimeout(() => KINDS.forEach(k => root.removeEventListener(k, eat, { capture: true })), ms);
+  let on = true; const stop = () => { if (!on) return; on = false; KINDS.forEach(k => root.removeEventListener(k, eat, { capture: true })); };
+  setTimeout(stop, ms); return stop;
 }
+const TAPS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend', 'wheel'];
 const LEAVES = '.hm-scrim, .hm-toast', OUT = new Set(['ah-scrim-out', 'ah-sheet-out', 'ah-dialog-out', 'ah-toast-out']);
 /** A window that leaves: when a sheet's scrim, a question or a toast is taken out of the shell — by whoever — a copy of it plays the way out
  *  for 200 ms in its place: inert, hidden from screen readers, its inner entrances already finished. Nothing waits for it (animation audit 06.12.2026).
@@ -54,7 +56,13 @@ export function useLeaveGhost(root: { current: HTMLElement | null }) {
     host.addEventListener('scroll', onScroll, { capture: true, passive: true });
     const eat = (e: Event) => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); };
     const ghostOf = (gone: HTMLElement, parent: Node, next: Node | null) => {
-      if (reduce?.matches || !parent.isConnected || gone.classList.contains('is-leaving')) return;
+      if (!parent.isConnected || gone.classList.contains('is-leaving')) return;
+      if (reduce?.matches) { // no way out with reduced motion: the window is gone at once, but the second tap of a double tap still ends here
+        if (!gone.classList.contains('hm-scrim')) return;
+        const c = document.createElement('div'); c.className = `${gone.className} is-leaving hm-leave-catch`; c.setAttribute('aria-hidden', 'true');
+        TAPS.forEach(k => c.addEventListener(k, eat, { passive: false }));
+        parent.insertBefore(c, next && next.parentNode === parent ? next : null); setTimeout(() => c.remove(), 250); return;
+      }
       const sheet = gone.querySelector<HTMLElement>('.hm-sheet');
       if (sheet && sheet.style.transform.includes('110%')) return; // the swipe already took it away (useSwipeClose)
       if (gone.querySelector('video, .at-camera-stage, .at-cam-stage-closed')) return; // a camera: no second player
@@ -69,7 +77,7 @@ export function useLeaveGhost(root: { current: HTMLElement | null }) {
       const catcher = document.createElement('div'), toast = ghost.classList.contains('hm-toast');
       catcher.className = `${ghost.className} hm-leave-catch`; catcher.setAttribute('aria-hidden', 'true');
       if (toast) { catcher.style.width = `${ghost.offsetWidth}px`; catcher.style.height = `${ghost.offsetHeight}px`; }
-      ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend', 'wheel'].forEach(k => catcher.addEventListener(k, eat, { passive: false }));
+      TAPS.forEach(k => catcher.addEventListener(k, eat, { passive: false }));
       parent.insertBefore(catcher, ghost.nextSibling);
       const top = sheet ? scrolled.get(sheet) ?? 0 : 0, g = ghost.querySelector<HTMLElement>('.hm-sheet'); if (g && top) g.scrollTop = top;
       let done = false; const end = () => { if (done) return; done = true; ghost.remove(); catcher.remove(); };
