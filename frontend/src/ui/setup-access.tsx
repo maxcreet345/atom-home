@@ -30,9 +30,11 @@ export function roleLine(role: AccessRole, t: T): string {
 }
 const Switch = ({ on, label, onToggle, held }: { on: boolean; label: string; onToggle: () => void; held?: boolean }) => <button type="button" role="switch" aria-checked={on} aria-label={label} aria-disabled={held || undefined} className={`hm-switch ${on ? 'is-on' : ''}`} onClick={() => { if (!held) onToggle(); }}><span className="hm-switch-knob" /></button>;
 /** A text field that writes on leaving it (the panel redraws on every state of the house: a bound field would lose what is typed). */
-function Field({ value, onCommit, label, type = 'text', maxLength }: { value: string; /** an error text: nothing is saved, the stored value comes back and the words stay under the field */ onCommit: (v: string) => string | void; label: string; type?: 'text' | 'date'; maxLength?: number }) {
-  const [draft, setDraft] = useState<string | null>(null), [err, setErr] = useState(''), errId = useId();
-  const commit = () => { const bad = draft !== null && draft !== value ? onCommit(draft) || '' : ''; setErr(bad); setDraft(null); };
+function Field({ value, onCommit, label, type = 'text', maxLength }: { value: string; /** an error text: nothing is saved, the stored value comes back and the words stay under the field; or the save's answer — refused, the typed text comes back into the field to send again (SETUP-06) */ onCommit: (v: string) => string | void | Promise<boolean>; label: string; type?: 'text' | 'date'; maxLength?: number }) {
+  const [draft, setDraft] = useState<string | null>(null), [err, setErr] = useState(''), errId = useId(), typing = useRef<string | null>(null); typing.current = draft;
+  const commit = () => { if (draft === null || draft === value) { setErr(''); setDraft(null); return; } const sent = draft, r = onCommit(sent); setDraft(null);
+    if (r instanceof Promise) { setErr(''); void r.then(ok => { if (!ok && typing.current === null) setDraft(sent); }); return; }
+    setErr(r || ''); };
   return <><input type={type as 'text'} aria-label={label} maxLength={maxLength} autocomplete="off" value={draft ?? value} aria-invalid={err ? true : undefined} aria-describedby={err ? errId : undefined} onInput={e => { setDraft((e.target as HTMLInputElement).value); if (err) setErr(''); }} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape') setDraft(null); }} />{err && <small className="at-field-err" role="alert" id={errId}>{err}</small>}</>;
 }
 const shortDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); return m ? `${m[3]}.${m[2]}.${m[1]}` : d; };
@@ -78,12 +80,17 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
   const floorName = (id: string) => id === ALL_BUILDINGS ? t('access.allBuildings' as Key) : id === NO_BUILDING ? t('access.noBuilding' as Key) : floors.find(f => f.floor_id === id)?.name ?? id;
   const roomsOf = (ids: string[]) => ids.map(id => config.rooms[id]?.name ?? registry.areas.find(a => a.area_id === id)?.name ?? id).join(' · ');
   const today = dayKey(houseDate());
+  /** A copy's free name within the 40 characters a role's name keeps: a long name is shortened before « (копия)», or the store cut the mark off
+   * and the copy carried the very same name (audit 06.12.2026, «Копировать»). */
+  const copyName = (all: Record<string, AccessRole>, full: string): string => { const nameOf = (r: string) => roleName(r, all[r], t);
+    for (let cut = full.length; cut > 0; cut--) { const base = cut < full.length ? `${full.slice(0, cut).trimEnd()}…` : full, n = freeRoleName(all, t('access.role.copyName' as Key, { name: base }), nameOf); if (n.length <= 40) return n; }
+    return freeRoleName(all, t('access.role.copyName' as Key, { name: '' }).trim(), nameOf).slice(0, 40); };
   const people = (users ?? []).filter(u => !u.admin), admins = (users ?? []).filter(u => u.admin);
   const sameName = (u: AccessUser) => people.some(o => o !== u && o.name === u.name);
   const who = (u: AccessUser) => sameName(u) && u.login ? `${u.name} (${u.login})` : u.name;
   const floorIds = floors.map(f => f.floor_id);
   /** An edit of a person's entry starts from what they get now (effectiveMember): no edit takes away what was not touched. */
-  const setMember = (uid: string, fn: (m: AccessMember) => void) => void edit(a => { const cur: AccessMember = structuredClone(effectiveMember(a, uid)); fn(cur); a.members = { ...a.members, [uid]: cur }; });
+  const setMember = (uid: string, fn: (m: AccessMember) => void) => edit(a => { const cur: AccessMember = structuredClone(effectiveMember(a, uid)); fn(cur); a.members = { ...a.members, [uid]: cur }; });
   /** The focus goes back to the chip that opened a list once the list is gone (keyboard users keep their place). */
   const refocus = (at: Menu) => requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(at.user === '*' ? `[data-action="column"][data-floor="${at.floor}"]` : `.at-access-person[data-user="${at.user}"] [data-opens="menu"][data-floor="${at.floor}"]`)?.focus());
   const pick = (at: Menu, role: string | undefined) => {
@@ -172,11 +179,11 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
     <div className="at-access-extras">
       <details className="hm-fold at-access-fold" data-access="roles"><summary><span><strong>{t('access.roles.title' as Key)}</strong><small className="hm-muted">{t('access.roles.sub' as Key)}</small></span><Icon name="next" size={18} /></summary><div className="at-access-fold-body at-access-roles">
         {roles.map(([id, r]) => <details className="hm-fold at-access-role" data-role={id}><summary><span className={`at-access-role-head tone-${r.mode}`}><i aria-hidden="true" /><span><strong>{rn(id)}</strong><small className="hm-muted">{roleLine(r, t)}</small></span></span><Icon name="next" size={18} /></summary><div className="at-access-role-body">
-          <label className="at-field"><span>{t('access.role.name' as Key)}</span><Field value={r.name || rn(id)} maxLength={40} label={`${t('access.role.name' as Key)}: ${rn(id)}`} onCommit={v => { if (v.trim() && roleNameTaken(access.roles, id, v.slice(0, 40), rn)) return t('access.role.nameTaken' as Key); void edit(a => { a.roles[id] = { ...a.roles[id], name: v.trim() === roleName(id, { name: '' }, t) ? '' : v.trim().slice(0, 40) }; }); }} /></label>
+          <label className="at-field"><span>{t('access.role.name' as Key)}</span><Field value={r.name || rn(id)} maxLength={40} label={`${t('access.role.name' as Key)}: ${rn(id)}`} onCommit={v => { if (v.trim() && roleNameTaken(access.roles, id, v.slice(0, 40), rn)) return t('access.role.nameTaken' as Key); return edit(a => { a.roles[id] = { ...a.roles[id], name: v.trim() === roleName(id, { name: '' }, t) ? '' : v.trim().slice(0, 40) }; }); }} /></label>
           <label className="at-field"><span>{t('access.role.mode' as Key)}</span><select value={r.mode} onChange={e => { const md = (e.target as HTMLSelectElement).value as AccessMode; void edit(a => { a.roles[id] = { ...a.roles[id], mode: md }; }); }}>{ACCESS_MODES.map(md => <option value={md}>{t(`access.can.${md}` as Key)}</option>)}</select></label>
           <fieldset className="at-access-checks"><legend>{t('access.role.sections' as Key)}</legend>{ACCESS_SECTIONS.map(s => <label className="at-check"><input type="checkbox" checked={r.sections.includes(s)} onChange={() => void edit(a => { const cur = a.roles[id].sections; a.roles[id] = { ...a.roles[id], sections: cur.includes(s) ? cur.filter(x => x !== s) : ACCESS_SECTIONS.filter(x => x === s || cur.includes(x)) }; })} />{t(`section.${s}` as Key)}</label>)}</fieldset>
           <fieldset className="at-access-checks"><legend>{t('access.role.modules' as Key)}</legend>{ACCESS_MODULES.map(md => <label className="at-check"><input type="checkbox" checked={r.modules.includes(md)} onChange={() => void edit(a => { const cur = a.roles[id].modules; a.roles[id] = { ...a.roles[id], modules: cur.includes(md) ? cur.filter(x => x !== md) : ACCESS_MODULES.filter(x => x === md || cur.includes(x)) }; })} />{t(`access.module.${md}` as Key)}</label>)}</fieldset>
-          <div className="hm-chips"><button type="button" className="hm-pill" data-action="role-copy" onClick={() => void edit(a => { const c = copyRole(a.roles, id, freeRoleName(a.roles, t('access.role.copyName' as Key, { name: rn(id) }), r => roleName(r, a.roles[r], t))); return { ...a, roles: c.roles }; })}>{t('access.role.copy' as Key)}</button>
+          <div className="hm-chips"><button type="button" className="hm-pill" data-action="role-copy" onClick={() => void edit(a => { const c = copyRole(a.roles, id, copyName(a.roles, rn(id))); return { ...a, roles: c.roles }; })}>{t('access.role.copy' as Key)}</button>
             {roles.length > 1 && <button type="button" className="hm-pill" data-action="role-delete" onClick={() => ask({ text: t('access.role.deleteAsk' as Key, { name: rn(id) }), yes: t('access.role.delete' as Key), run: () => { void save(c => { c.access = withoutRole(c.access ?? defaultAccess(), id); for (const [k, d] of Object.entries(c.devices)) if (d.roles?.includes(id)) { const left = d.roles.filter(x => x !== id); c.devices[k] = { ...d, roles: left }; } }); } })}>{t('access.role.delete' as Key)}</button>}</div>
         </div></details>)}
       </div></details>

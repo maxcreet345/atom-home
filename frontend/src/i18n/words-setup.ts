@@ -2,6 +2,11 @@
 // «setup» area. New keys only; spread into ru.ts / en.ts / ro.ts after the main dictionary. en and ro are typed by ru (the same keys).
 // Plural forms: "{n} zero/many|{n} one|{n} few|{n} many" (i18n/index.ts).
 const ru = {
+  'setup.err.entityUnknown': 'В доме нет такой сущности: {id}. Проверьте написание',
+  // SETUP-10: «Устройства» hidden — the tabs inside them stay on the main screen's tiles only
+  'setup.sections.tabsOff': '«Устройства» скрыты из меню: эта вкладка откроется только плиткой на главной',
+  // SETUP-13: a reading with no name of its own is called by what it measures
+  'setup.dc.pm25': 'PM2.5', 'setup.dc.pm10': 'PM10', 'setup.dc.pm1': 'PM1',
   // CODEX-001: a custom button whose action the house always asks about — its «Спрашивать подтверждение» is on and held, and says why
   'setup.alwaysAsks': 'Это действие всегда спрашивает',
   // «Порядок»: a whole number in a range, said under the field (SET-13)
@@ -24,6 +29,9 @@ const ru = {
   'setup.sections.tabLine': 'Вкладка «{name}» внутри «Устройств»',
 };
 const en: typeof ru = {
+  'setup.err.entityUnknown': 'The house has no such entity: {id}. Check the spelling',
+  'setup.sections.tabsOff': '“Devices” is hidden from the menu: this tab opens only from its tile on Home',
+  'setup.dc.pm25': 'PM2.5', 'setup.dc.pm10': 'PM10', 'setup.dc.pm1': 'PM1',
   'setup.alwaysAsks': 'This action always asks',
   'setup.err.order': 'A whole number from −999 to 999',
   'setup.merge.ask': 'Merge “{name}” into “{into}”? The row “{name}” leaves the list, its entities go into the card “{into}”. It can be separated there.',
@@ -38,6 +46,9 @@ const en: typeof ru = {
   'setup.sections.tabLine': 'The tab “{name}” inside “Devices”',
 };
 const ro: typeof ru = {
+  'setup.err.entityUnknown': 'Casa nu are o asemenea entitate: {id}. Verificați scrierea',
+  'setup.sections.tabsOff': '„Dispozitive” e ascuns din meniu: fila se deschide doar din placa ei de pe ecranul principal',
+  'setup.dc.pm25': 'PM2.5', 'setup.dc.pm10': 'PM10', 'setup.dc.pm1': 'PM1',
   'setup.alwaysAsks': 'Această acțiune cere mereu confirmare',
   'setup.err.order': 'Un număr întreg de la −999 la 999',
   'setup.merge.ask': 'Uniți „{name}” cu „{into}”? Rândul „{name}” dispare din listă, entitățile lui trec în cardul „{into}”. Se pot separa tot acolo.',

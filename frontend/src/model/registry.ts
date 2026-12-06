@@ -12,6 +12,14 @@ export interface EntityRow {
 export interface StateRow { state: string; attributes: Record<string, unknown>; last_changed: string; last_updated: string }
 export interface Registry { /** HA's floors (a building of several, Atom + Okapi 09.11.2026); absent where not read */ floors?: FloorRow[]; areas: AreaRow[]; devices: DeviceRow[]; entities: EntityRow[]; states: Record<string, StateRow>; services?: Record<string, string[]> }
 
+/** SYS6-16: the house's actions by domain, whatever shape they come in — the panel's own `{domain: string[]}` or Home Assistant's `hass.services`
+ * (`{domain: {service: {…}}}`, what the live panel and a raw snapshot hold). Anything else gives nothing, never a broken page. */
+export function serviceNames(raw: unknown): Record<string, string[]> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string[]> = {};
+  for (const [d, v] of Object.entries(raw as Record<string, unknown>)) { const list = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : v && typeof v === 'object' ? Object.keys(v) : []; if (list.length) out[d] = list; }
+  return out;
+}
 export const domainOf = (entityId: string) => entityId.slice(0, entityId.indexOf('.'));
 export const isNumeric = (state: string) => state.trim() !== '' && Number.isFinite(Number(state));
 export const unavailable = (state: string | undefined) => state === undefined || state === 'unavailable' || state === 'unknown';
