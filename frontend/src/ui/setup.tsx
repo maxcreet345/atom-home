@@ -385,7 +385,8 @@ function ButtonsTab({ config, patch, save, ask, t, registry, host, lock }: { con
   const add = async () => {
     if (busy.current) return;
     // each mistake is named (it used to be the field's own caption, «Действие (домен.действие)», for every one of them)
-    const r = checkButtonDraft(draft, id => !!registry.states[id]);
+    // known: a state now, or an entity of the registry (an integration that is down for a while keeps its entities there)
+    const r = checkButtonDraft(draft, id => !!registry.states[id] || registry.entities.some(e => e.entity_id === id));
     if (!r.ok) { setBad({ field: r.field, text: t(r.key, { id: draft.entity.trim() }), at: ++tries.current }); return; }
     setBad(null);
     const sent = version.current; busy.current = true; setSending(true);
