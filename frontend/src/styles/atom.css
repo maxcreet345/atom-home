@@ -1364,3 +1364,9 @@
 @container (max-width:17em){.hm-shell .at-street-now{grid-template-columns:minmax(0,1fr)}.hm-shell .at-street-now b{grid-row:auto}}
 .hm-shell .at-street-grid.at-boiler-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
 .hm-shell .at-heat-room header{flex-wrap:wrap}.hm-shell .at-heat-room header strong{min-width:0;overflow-wrap:break-word}
+/* HOME-13, SYS6-14 (audit 06.12.2026): a big module (car, cameras, heating, vacuum, «Воздух» 2×2) is at least square on every grid that keeps it
+   2×2 — its rows were sized by the small modules beside it only (its own content counted nothing), so on a tablet stood up and on a TV the car
+   lost its picture, the camera window shrank to 52 px and the captions lay on each other; its content scales with the module (container units) */
+.hm-shell.is-portrait:not(.is-narrow):not(.is-compact) .ah-grid>:is(.at-car-tile,.at-cams-tile,.at-heat-tile,.at-oc-tile,.at-vac-tile){aspect-ratio:1}
+/* … and on a landscape grid (a TV, a tablet on its side), where it may span three columns, never lower than two rows of the smallest module */
+.hm-shell:not(.is-narrow):not(.is-compact) .ah-grid>:is(.at-car-tile,.at-cams-tile,.at-heat-tile,.at-oc-tile,.at-vac-tile){min-height:calc(2*var(--ah-tile-min) + var(--ah-gap))}
