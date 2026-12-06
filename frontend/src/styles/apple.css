@@ -279,9 +279,9 @@
 /* ---------- 12. Motion (see docs/UX-GUIDE.md §5): transform/opacity only, ≤400 ms, spring-ish easing, everything off under reduced-motion ---------- */
 .hm-shell.ah-shell{--ah-ease:cubic-bezier(.2,.8,.2,1);--ah-spring:cubic-bezier(.34,1.4,.64,1)}
 /* page & cascade */
-.hm-shell .hm-page{animation:ah-in .32s var(--ah-ease) backwards}
+.hm-shell .hm-page{animation:ah-fade .15s var(--ah-ease) backwards}
 @keyframes ah-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.hm-shell .ah-cascade>*{animation:ah-pop .42s var(--ah-ease) backwards;animation-delay:calc(var(--i,0) * 28ms)}
+.hm-shell:where(:not(.is-settled)) .ah-cascade>*{animation:ah-pop .42s var(--ah-ease) backwards;animation-delay:calc(var(--i,0) * 28ms)}
 @keyframes ah-pop{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:none}}
 /* press = squeeze with a spring back; colour change = cross-fade */
 .hm-shell .ah-tile,.hm-shell .hm-room,.hm-shell .ah-pill,.hm-shell .hm-pill,.hm-shell .ah-mode-glyph,.hm-shell .hm-round,.hm-shell .ah-power{transition:transform .32s var(--ah-spring),background-color .22s ease,color .22s ease,box-shadow .22s ease,opacity .22s ease}
