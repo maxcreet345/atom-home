@@ -138,7 +138,8 @@ export function BatteryLine({ device, t }: { device: HomeDevice; t: T }) {
 /** Big power row: orange circle when on (Xiaomi), grey when off. */
 function PowerRow({ device, action, runner, t, offline }: Common & { action: Action }) {
   const on = action.current === true, busy = runner.busy.has(device.key);
-  return <button type="button" className={`ah-power ${on ? 'is-on' : ''}`} {...held(busy, offline)} disabled={!device.primary.available} onClick={() => { if (!busy) void runner.run(device, action, !on); }}><span className="ah-power-icon"><Icon name="power" size={22} /></span><strong>{on ? t('ui.turnOff') : t('ui.turnOn')}</strong></button>;
+  // AP-02 (audit 06.12.2026): a switch that has not said its state («Нет данных») offers no «Включить»: what it would do is not known
+  return <button type="button" className={`ah-power ${on ? 'is-on' : ''}`} {...held(busy, offline)} disabled={!device.primary.available || device.primary.state === 'unknown'} onClick={() => { if (!busy) void runner.run(device, action, !on); }}><span className="ah-power-icon"><Icon name="power" size={22} /></span><strong>{on ? t('ui.turnOff') : t('ui.turnOn')}</strong></button>;
 }
 /** Hero block per kind: the one number or state the owner looks at first. */
 function Hero({ device, runner, t, lang, host, offline }: Common & { host?: Host }) {

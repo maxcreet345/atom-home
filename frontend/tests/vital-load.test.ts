@@ -49,7 +49,7 @@ test('laundry sockets: a question while the machine draws power, none while it s
   assert.equal(toggle(withW(dryer, '1,2' as string)).ask, 'confirm.vital.laundry', 'a draw it cannot read counts as unknown');
   assert.equal(toggle(withW(washer, null)).ask, 'confirm.vital.laundry', 'no power reading: it cannot tell, so it asks');
   assert.equal(toggle(withW(dev('switch.bath_washer_socket', 'Розетка стиральной машины', 'off'), '2035')).confirm, false, 'back on: no question');
-  assert.equal(toggle(withW(dev('switch.bath_washer_socket_child_lock', 'Розетка стиральной машины'), '2035')).ask, undefined, 'its own settings ask nothing');
+  assert.equal(toggle(withW(dev('switch.bath_washer_socket_child_lock', 'Розетка стиральной машины'), '2035')).ask, 'confirm.svc.setting', 'its own setting is not the laundry question, but a setting asks (DM2-01, audit 06.12.2026)');
   assert.equal(toggle(withW(dev('switch.bath_dryer_damp_alert', 'Сушильная машина', 'on', 'switch'), '2210')).ask, undefined, 'the machine\'s own setting is no socket');
   const w = confirmWords(toggle(withW(washer, '2035')), washer.name, t, null);
   assert.match(w.text, /Выключить «Розетка стиральной машины»\? Машина остановится посреди программы/); assert.equal(w.yes, 'Выключить');

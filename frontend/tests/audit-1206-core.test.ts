@@ -49,3 +49,14 @@ test('CL-02: a − / + the house accepted and never showed is told («noEffect»
   core2.push(21, { ...io, fail: e => failed2.push(e) }, 20); c2.run(700); await Promise.resolve(); core2.settled(); c2.run(20000);
   assert.deepEqual(failed2, [], 'the value arrived: nothing to tell');
 });
+
+import { serviceAsk, vitalAsk } from '../src/runtime/actions.ts';
+test('DM2-01 / DM2-02: a device\'s own setting switch asks (and is the administrator\'s); a speaker\'s socket asks; the kettle, the fountain pump and a plain socket do not', () => {
+  for (const id of ['switch.living_purifier_plug_child_lock', 'switch.living_appletv_plug_in_use', 'switch.living_purifier_plug_delay', 'switch.living_appletv_plug_max_power_limit', 'switch.living_robot_vacuum_dock_mop_washing', 'switch.living_robot_vacuum_dock_dust_emptying', 'switch.living_yandex_max_plug_led'])
+    assert.equal(serviceAsk(id, 'Розетка', true)?.ask, 'confirm.svc.setting', id);
+  for (const id of ['switch.kitchen_kettle_power', 'switch.kitchen_cat_fountain_pump', 'switch.kitchen_iron_plug', 'switch.kitchen_airfryer_keep_warm', 'switch.living_yandex_max_plug'])
+    assert.equal(serviceAsk(id, 'Чайник Розетка', true), null, id);
+  assert.equal(vitalAsk('switch.living_yandex_max_plug', 'Розетка Яндекс Станции Tapo P110'), 'speaker.plugAsk');
+  assert.equal(vitalAsk('switch.office_yandex_plug', 'Розетка Яндекс Станции Лайт'), 'speaker.plugAsk');
+  assert.equal(vitalAsk('switch.kitchen_iron_plug', 'Розетка утюга'), null);
+});

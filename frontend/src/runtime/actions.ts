@@ -29,6 +29,8 @@ export function vitalAsk(entityId: string, deviceWords: string): Key | null {
   if (/boiler|котл|котёл|котел/.test(w)) return /_dhw(_|$)/.test(id) ? 'confirm.vital.boilerDhw' : /_(heating_enable|heat_relay)(_|$)/.test(id) ? 'confirm.vital.boilerHeat' : 'confirm.vital.boiler';
   if (/fridge|freezer|холодильн|морозил/.test(w)) return 'confirm.vital.fridge';
   if (/(plug|socket|розетк)/.test(w) && /(^|[^a-z])(nas|router|modem)([^a-z]|$)|роутер|модем|сервер/.test(w)) return 'confirm.vital.network';
+  // DM2-02 (audit 06.12.2026): a smart speaker's socket asks from any road, as the speaker's own sheet does
+  if (/(plug|socket|розетк)/.test(w) && /yandex|яндекс|станци|alice|алис/.test(w)) return 'speaker.plugAsk' as Key;
   if (/(plug|socket|розетк)/.test(w) && /(^|[^a-z])(pc|computer)(?![ _-]?room)([^a-z]|$)|(^|[^а-яё])пк([^а-яё]|$)|компьютер(а|у|ом)?([^а-яё]|$)/.test(w)) return 'confirm.vital.pc'; // a running computer loses its work (DM-01, 02.12.2026)
   return null;
 }
@@ -53,8 +55,12 @@ export function serviceAsk(entityId: string, deviceWords: string, on: boolean): 
   if (gas && /_(silence|mute)(_|$)/.test(id)) return { ask: on ? null : 'confirm.svc.gasSilence', yes: 'confirm.svc.gasSilenceYes' };
   if (gas && /_(alarm|siren)(_|$)/.test(id)) return { ask: on ? 'confirm.svc.gasSirenOff' : 'confirm.svc.gasSirenOn', yes: on ? 'ui.turnOff' : 'confirm.svc.sirenYes' };
   if (/slzb|smlight/.test(w)) return { ask: 'confirm.svc.zigbeeRouter', yes: 'confirm.svc.zigbeeRouterYes' };
+  // DM2-01 (audit 06.12.2026): a device's own setting that HA lists as a plain switch (xiaomi_miot gives them no category): the socket's child lock,
+  // «in use», delay, charging protection, power limit, a LED, the robot dock's mop washing and dust emptying — the installer's, not a guest's tap
+  if (SETTING_SWITCH.test(id)) return { ask: 'confirm.svc.setting' as Key, yes: on ? 'ui.turnOff' : 'ui.turnOn' };
   return null;
 }
+const SETTING_SWITCH = /_(led|lock|child_lock|indicator|overcharge|cutoff|delay|protection|limit|in_use|detach|memory|buzzer)(_|$)|_dock_(mop|dust)|_(mop_washing|mop_drying|dust_emptying|auto_empty)(_|$)/;
 /** Whether this screen belongs to the administrator (set by ui/app.tsx from HA's own user; true until told, as in the tests and the preview). */
 let serviceRole = true;
 export function setServiceRole(admin: boolean): void { serviceRole = admin; }
@@ -129,7 +135,8 @@ export function actionsFor(device: HomeDevice): Action[] {
       const boiler = vitalAsk(id, `${device.name} ${device.model ?? ''} ${device.manufacturer ?? ''}`)?.startsWith('confirm.vital.boiler') === true;
       const modes = list(a.hvac_modes); if (modes.length) push({ id: 'hvac_mode', label: 'action.hvac_mode', kind: 'select', domain: 'climate', service: 'set_hvac_mode', options: modes, current: e.state, ...(boiler ? { confirm: true, risk: 'custom' as Risk, ask: 'confirm.climate.mode' as Key, askYes: 'confirm.climate.modeYes' as Key } : {}) });
       if (supports(e, 1)) push({ id: 'temperature', label: 'action.temperature', kind: 'number', domain: 'climate', service: 'set_temperature', min: num(a.min_temp, 5), max: num(a.max_temp, 35), step: num(a.target_temp_step, 0.5), unit: '°C', current: a.temperature ?? null });
-      const presets = list(a.preset_modes); if (presets.length && supports(e, 16)) push({ id: 'preset', label: 'action.preset', kind: 'select', domain: 'climate', service: 'set_preset_mode', options: presets, current: a.preset_mode ?? null });
+      // CL-06 (audit 06.12.2026): the boiler thermostat's presets («Программа», «Вручную») change whether it heats the house, as its modes do: the same question
+      const presets = list(a.preset_modes); if (presets.length && supports(e, 16)) push({ id: 'preset', label: 'action.preset', kind: 'select', domain: 'climate', service: 'set_preset_mode', options: presets, current: a.preset_mode ?? null, ...(boiler ? { confirm: true, risk: 'custom' as Risk, ask: 'confirm.climate.mode' as Key, askYes: 'confirm.climate.modeYes' as Key } : {}) });
       const fans = list(a.fan_modes); if (fans.length && supports(e, 8)) push({ id: 'fan_mode', label: 'action.fan_mode', kind: 'select', domain: 'climate', service: 'set_fan_mode', options: fans, current: a.fan_mode ?? null });
       const swings = list(a.swing_modes); if (swings.length && supports(e, 32)) push({ id: 'swing_mode', label: 'action.swing_mode', kind: 'select', domain: 'climate', service: 'set_swing_mode', options: swings, current: a.swing_mode ?? null });
       break; }
