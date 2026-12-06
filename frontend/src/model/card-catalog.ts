@@ -278,8 +278,11 @@ const unitOf = (e: EntityRow, s: StateRow | undefined) => e.unit ?? (s?.attribut
 export function candidates(reg: Registry, role: RoleSpec, ctx: { deviceId?: string; areaId?: string | null }): Candidate[] {
   const out: Candidate[] = [];
   const boilerDevices = new Set(reg.devices.filter(d => /boiler|котл|котёл|ebus|nitromix|demir/i.test(`${d.name ?? ''} ${d.model ?? ''}`)).map(d => d.id));
+  // SETUP-11: a car's own entities (its cabin climate, the overheat protection) belong to the car's card only — never a room's thermostat
+  const carOwn = role.labelKey.startsWith('cat.r.car.'), vehicles = carOwn ? new Set<string>() : new Set(reg.devices.filter(d => APPLIANCE_PROFILES.some(p => p.card === 'car' && [d.model, d.model_id].some(m => !!m && p.models.includes(m)))).map(d => d.id));
   for (const e of reg.entities) {
     if (!live(reg, e) || !role.domains.includes(domainOf(e.entity_id))) continue;
+    if (e.device_id && vehicles.has(e.device_id)) continue;
     const own = !!ctx.deviceId && e.device_id === ctx.deviceId;
     if (role.source === 'own' && ctx.deviceId && !own) continue;
     if (role.sibling && ctx.deviceId && !own) { const chosen = reg.devices.find(d => d.id === ctx.deviceId)?.area_id ?? null; if (!chosen || areaOf(reg, e) !== chosen) continue; }
@@ -454,7 +457,7 @@ export function instanceView(reg: Registry, id: string, inst: ProfileInstance, r
   // an appliance is called by its own HA device («Ванная · Сушильная машина (Samsung DV8400D)» → «Сушильная машина»), never by its anchor entity
   // («Сушилка · Работает»): the room stands beside it, the model is the sheet's
   const devName = profile.renderer === 'appliance' && dev ? stripRoom(((dev as { name_by_user?: string | null }).name_by_user ?? dev.name ?? '').replace(/\s*\([^)]*\)/g, '').trim(), roomName(roomId)).replace(profile.dropMake ?? /^$/, '').trim() || null : null;
-  const name = inst.name ?? (profile.nameKey && label ? label(profile.nameKey) : null) ?? devName ?? (typeof p.attributes.friendly_name === 'string' ? stripRoom(p.attributes.friendly_name, roomName(roomId)) : null) ?? dev?.name ?? id;
+  const name = inst.name ?? (profile.nameKey && label ? label(profile.nameKey) : null) ?? devName ?? (typeof p.attributes.friendly_name === 'string' ? stripRoom(p.attributes.friendly_name, roomName(roomId)) : null) ?? dev?.name ?? (label ? label(profile.titleKey) : id); // SETUP-04: a card with nothing chosen yet is called by its own title, never by an id («draft»)
   const device: HomeDevice = {
     key: instanceKey(id), kind: profile.kind, name, roomId, icon: profile.icon ?? null, photo: null, art: null, favorite: inst.placement.includes('home'), order: 0, enabled: true,
     available: !!primary && primary.available, primary: { ...p, name }, controls: primary ? [{ ...p, name }] : [], metrics: pick('metric'), parameters: pick('parameter'), diagnostics: [],

@@ -1,5 +1,6 @@
 // The card catalog (20.11.2026, PROMPT-CARD-CATALOG.md): «＋ Добавить карточку», the fields of a card, the preview, the placement. ru = ro = en by keys.
 const ru = {
+  'cat.waitFor': 'Сначала выберите «{name}»',
   'cat.add': 'Добавить карточку',
   'mode.favorite': 'Избранный',
   'mode.memory': 'Как было',
@@ -168,6 +169,7 @@ const ru = {
   'cat.optBad': "Только латинские буквы, цифры, «_», «.» и «-», до 64 знаков: {list}.",
 };
 const ro: typeof ru = {
+  'cat.waitFor': 'Alegeți întâi „{name}”',
   'cat.add': 'Adaugă un card',
   'mode.favorite': 'Favorit',
   'mode.memory': 'Ca înainte',
@@ -334,6 +336,7 @@ const ro: typeof ru = {
   'cat.optBad': "Doar litere latine, cifre, „_”, „.” și „-”, până la 64 de caractere: {list}.",
 };
 const en: typeof ru = {
+  'cat.waitFor': 'Choose “{name}” first',
   'cat.add': 'Add a card',
   'mode.favorite': 'Favourite',
   'mode.memory': 'As before',
