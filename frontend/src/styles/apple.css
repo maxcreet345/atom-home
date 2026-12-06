@@ -308,7 +308,6 @@
 @keyframes ah-dialog{from{opacity:0;transform:scale(.94) translateY(8px)}to{opacity:1;transform:none}}
 .hm-shell .hm-toast{animation:ah-toast .3s var(--ah-spring) backwards}
 @keyframes ah-toast{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
-.hm-shell .ah-sheet>*{animation:ah-pop .36s var(--ah-ease) backwards}.hm-shell .ah-sheet>*:nth-child(2){animation-delay:40ms}.hm-shell .ah-sheet>*:nth-child(3){animation-delay:80ms}.hm-shell .ah-sheet>*:nth-child(4){animation-delay:120ms}.hm-shell .ah-sheet>*:nth-child(n+5){animation-delay:160ms}
 /* numbers tick instead of jumping */
 .hm-shell .ah-tick{position:relative;display:inline-grid;overflow:hidden;vertical-align:bottom}.hm-shell .ah-tick>span{grid-area:1/1;display:block}
 .hm-shell .ah-tick-out{animation:ah-tick-out .26s var(--ah-ease) forwards}.hm-shell .ah-tick-in{animation:ah-tick-in .26s var(--ah-ease)}
