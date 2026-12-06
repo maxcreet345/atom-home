@@ -375,6 +375,7 @@
 .hm-shell .at-spark.is-empty{display:none}
 .hm-shell .hm-badge.tone-warning{background:#ff9f0a26;color:#8a4006}.hm-shell.ah-shell[data-theme="dark"] .hm-badge.tone-warning{color:#ffb84d}.hm-shell .at-boiler-head .hm-badge{margin-left:auto}
 .hm-shell .hm-fold>summary svg{transition:transform .2s;color:var(--ah-muted)}.hm-shell .hm-fold[open]>summary svg{transform:rotate(90deg)}
+.hm-shell .hm-fold{interpolate-size:allow-keywords}.hm-shell .hm-fold::details-content{block-size:0;overflow:clip;transition:block-size .25s var(--ah-ease),content-visibility .25s allow-discrete}.hm-shell .hm-fold[open]::details-content{block-size:auto}.hm-shell .hm-fold>summary svg{transition:transform .25s var(--ah-ease)}@media (prefers-reduced-motion:reduce){.hm-shell .hm-fold::details-content{transition:none}}
 .hm-shell .hm-toolbar>span::first-letter{text-transform:uppercase}
 
 /* dark theme: readable placeholders and warning tiles inside module cards */
