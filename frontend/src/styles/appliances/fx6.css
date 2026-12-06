@@ -12,3 +12,6 @@
 /* SC-29: a room's danger on its tile in the rooms' overview, beside the lamps' mark */
 .hm-shell .hm-room .hm-haz{background:#d70015;color:#fff}
 .hm-shell .hm-room .hm-haz.is-door{background:#b35c00;color:#fff}
+/* DM2-P3-01: the TV's source, a speaker's quick phrase and its mute breathe while their command is on its way */
+.hm-shell :is(.at-md-sheet button,.at-sp-quick button,.at-sp-mute)[aria-busy="true"]{animation:ah-breathe 1.2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.hm-shell :is(.at-md-sheet button,.at-sp-quick button,.at-sp-mute)[aria-busy="true"]{animation:none;opacity:.7}}

@@ -120,18 +120,18 @@ export function SpeakerSheet({ view, registry, host, t, lang, onClose, room, wid
   const sendVol = async () => { if (volTimer.current) { clearTimeout(volTimer.current); volTimer.current = null; } if (ui.running()) { volTimer.current = setTimeout(() => void sendVol(), 300); return; } const v = wantVol.current; wantVol.current = null; if (v === null) return; if (!await ui.run('volume', cmd.volume(v))) setVol(null); };
   const volPct = vol ?? (r.volume === null ? null : Math.round(r.volume * 100));
   const volume = r.player && (r.can.volume || r.can.mute) && <div className="at-kt-card at-sp-vol" role="group" aria-label={w(t, 'volume')}>
-    <button type="button" className={`at-sp-mute ${r.muted ? 'is-on' : ''}`} aria-pressed={r.muted === true} aria-label={r.muted ? w(t, 'unmute') : w(t, 'mute')} disabled={off || !r.can.mute || busy} onClick={() => send('mute', cmd.mute(!r.muted))}><G n={r.muted ? 'mute' : 'vol'} /></button>
+    <button type="button" className={`at-sp-mute ${r.muted ? 'is-on' : ''}`} aria-pressed={r.muted === true} aria-label={r.muted ? w(t, 'unmute') : w(t, 'mute')} aria-busy={ui.busy === 'mute' || undefined} disabled={off || !r.can.mute || busy} onClick={() => send('mute', cmd.mute(!r.muted))}><G n={r.muted ? 'mute' : 'vol'} /></button>
     <input type="range" min={0} max={100} step={1} value={volPct ?? 0} disabled={off || !r.can.volume || volPct === null} aria-label={w(t, 'volume')} aria-valuetext={volPct === null ? w(t, 'unknownState') : `${volPct} %`} style={{ '--sp-fill': `${volPct ?? 0}%` }}
       onInput={e => setVol(Number((e.target as HTMLInputElement).value))} onChange={e => { const v = Number((e.target as HTMLInputElement).value); setVol(v); wantVol.current = v; void sendVol(); }} />
     <b className="at-sp-volnum">{r.muted ? <small>{w(t, 'muted')}</small> : volPct === null ? '—' : <>{num(volPct, lang, 0)}<i>%</i></>}</b>
   </div>;
 
   // ---- «Сказать Алисе» ----
-  const said = async (how: 'command' | 'text', text = say) => { const steps = cmd.say(text, how); if (!steps.length) return; if (await ui.run(`say:${how}`, steps)) { setSay(''); setNote(w(t, 'sent')); } };
+  const said = async (how: 'command' | 'text', text = say, key = `say:${how}`) => { const steps = cmd.say(text, how); if (!steps.length) return; if (await ui.run(key, steps)) { setSay(''); setNote(w(t, 'sent')); } };
   const QUICK = ['Включи мою волну', 'Какая погода?', 'Включи радио', 'Стоп'];
   const sayCard = !r.satellite && r.can.say && <div className="at-kt-card at-sp-say"><h3>{w(t, 'say')}</h3>
     <div className="at-sp-say-body">
-      <div className="at-sp-quick">{QUICK.map(q => <button type="button" className="hm-pill" disabled={off || busy} onClick={() => void said('command', q)}>{q}</button>)}</div>
+      <div className="at-sp-quick">{QUICK.map(q => <button type="button" className="hm-pill" disabled={off || busy} aria-busy={ui.busy === `say:quick:${q}` || undefined /* DM2-P3-01: the pressed phrase waits, not «Выполнить» */} onClick={() => void said('command', q, `say:quick:${q}`)}>{q}</button>)}</div>
       <label className="at-sp-field"><span className="at-sp-sr">{w(t, 'say')}</span><input type="text" value={say} maxLength={SAY_MAX} placeholder={w(t, 'sayPlaceholder')} disabled={off} enterKeyHint="send" onInput={e => setSay((e.target as HTMLInputElement).value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void said('command'); } }} /></label>
       <div className="at-sp-say-acts">
         <button type="button" className="hm-pill is-primary" disabled={off || busy || !say.trim()} aria-busy={ui.busy === 'say:command'} onClick={() => void said('command')}><G n="send" size={18} />{w(t, 'sayDo')}</button>

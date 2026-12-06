@@ -85,7 +85,9 @@ export function readMedia(reg: Registry, inst: Pick<ProfileInstance, 'bindings'>
   const label = (id: string) => str(labels[id]) ?? cec(id)?.[2] ?? id, port = (id: string) => cec(id)?.[1] ?? id;
   const source = live ? str(a.source) : null;
   const sensorApp = live ? str(st(reg, b, 'app')?.state) : null;
-  const app = live ? str(a.app_name) ?? (source ? label(source) : null) ?? (sensorApp && !NOTHING.test(sensorApp) ? sensorApp : null) : null;
+  // DM2-P3-03 (audit 06.12.2026): an app's package id («watch.kino») is not its name — the source's name, else nothing
+  const appId = (v: string | null) => v && /^[a-z0-9_]+(\.[a-z0-9_]+)+$/i.test(v) ? null : v;
+  const app = live ? appId(str(a.app_name)) ?? (source ? appId(label(source)) : null) ?? (sensorApp && !NOTHING.test(sensorApp) ? appId(sensorApp) : null) : null;
   const channel = live ? str(a.media_channel) ?? str(st(reg, b, 'channelName')?.state) : null;
   let title = live ? str(a.media_title) ?? str(a.media_series_title) ?? (channel && !DEAD.has(channel) ? channel : null) : null;
   if (title && app && (title.toLowerCase() === app.toLowerCase() || (source && title.toLowerCase() === source.toLowerCase()))) title = null; // VIDAA's title falls back to the input's device: «Apple TV · Apple TV» says nothing twice
