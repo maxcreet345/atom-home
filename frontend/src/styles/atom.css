@@ -237,7 +237,7 @@
 .hm-shell .at-light-hero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:stretch;padding:16px;border-radius:18px;background:var(--ah-group)}
 .hm-shell .at-vs{position:relative;width:120px;height:280px;border-radius:28px;background:var(--ah-tile);overflow:hidden;touch-action:none;cursor:pointer;user-select:none;-webkit-user-select:none;flex:none}
 .hm-shell .at-vs.is-disabled{opacity:.5;cursor:default}
-.hm-shell .at-vs-fill{position:absolute;left:0;right:0;bottom:0;height:var(--p,0%);background:linear-gradient(180deg,#fff3dc,var(--k,#ffe9c7));transition:height .35s var(--ah-spring),background .3s ease}
+.hm-shell .at-vs-fill{position:absolute;left:0;right:0;bottom:0;height:var(--p,0%);background:linear-gradient(180deg,#fff3dc,var(--k,#ffe9c7));transition:height .2s var(--ah-ease),background .3s ease}
 .hm-shell .at-vs.is-drag .at-vs-fill{transition:background .3s ease}
 .hm-shell .at-vs-pct{position:absolute;left:0;right:0;top:22px;text-align:center;font-size:1.875rem;font-weight:700;letter-spacing:-1px;color:var(--ah-ink);font-variant-numeric:tabular-nums;pointer-events:none}.hm-shell .at-vs-pct i{font-style:normal;font-size:1rem;font-weight:600}
 .hm-shell .at-vs:not(.is-on) .at-vs-pct{color:var(--ah-muted)}
