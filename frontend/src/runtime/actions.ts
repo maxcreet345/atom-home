@@ -240,11 +240,11 @@ export interface TargetDraft {
   /** the house reports a target (also the same one again) */ seen(current: number | null): void;
   /** leaving: the waiting tap is sent now */ flush(): void;
 }
-export function targetDraft(show: (v: number | null) => void, pause = 700, giveUp = 20000, clock?: Parameters<typeof stepCore>[3]): TargetDraft {
+export function targetDraft(show: (v: number | null) => void, pause = 700, giveUp = 20000, clock?: Parameters<typeof stepCore>[3], /** CL-02 (audit 06.12.2026): the house accepted `v` and never showed it */ missed?: (v: number) => void): TargetDraft {
   let local: number | null = null, accepted: number | null = null;
   const put = (v: number | null) => { local = v; show(v); }, core = stepCore(put, pause, giveUp, clock);
   return {
-    push(v, send, current) { core.push(v, { send: x => send(x).then(ok => { if (!ok) throw new Error('refused'); }), ok: () => { accepted = v; }, fail: () => { accepted = null; } }, current); },
+    push(v, send, current) { core.push(v, { send: x => send(x).then(ok => { if (!ok) throw new Error('refused'); }), ok: () => { accepted = v; }, fail: e => { accepted = null; if (e instanceof Error && e.name === 'CommandError' && (e as { code?: string }).code === 'noEffect') missed?.(v); } }, current); },
     seen(current) { core.settled(); if (local !== null && (current === local || accepted === local)) { accepted = null; put(null); } },
     flush() { core.flush(); },
   };

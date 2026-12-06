@@ -156,6 +156,7 @@ function Hero({ device, runner, t, lang, host, offline }: Common & { host?: Host
       {/* the big number is the room's temperature or nothing: a head with no reading never shows its setpoint (a frost guard's 4°) as if it were the room's */}
       <div className="ah-hero-main" data-reading={cur === null ? 'none' : 'room'}><b>{cur === null ? '—' : <>{num(cur, lang)}<i>°</i></>}</b><small>{[cur === null && p.available ? t('state.unknown') : '', action && action !== 'off' ? optionLabel(action === 'heating' ? 'heat' : action === 'cooling' ? 'cool' : action, t) : stateText(p, t, lang).split(' · ')[0]].filter(Boolean).join(' · ')}</small></div>
       {temp && <div className="ah-target"><button type="button" className="hm-round" aria-label={t('ui.tempLower', { name: device.name })} {...held(false, offline)} disabled={stuck || atMin} onClick={ev => step(-1, ev.currentTarget as HTMLElement)}>−</button><span aria-live="polite"><small>{t('ui.target')}</small><strong>{target === null ? '—' : `${num(target, lang)}°`}</strong></span><button type="button" className="hm-round" aria-label={t('ui.tempRaise', { name: device.name })} {...held(false, offline)} disabled={stuck || atMax} onClick={ev => step(1, ev.currentTarget as HTMLElement)}>+</button></div>}
+      {draft.missed !== null && <p className="ah-batt-line is-warn" role="alert">{t('fx.target.missed' as Key, { v: num(draft.missed, lang) })}</p> /* CL-02 (audit 06.12.2026): accepted and never shown — said, not dropped in silence */}
     </div>;
   }
   if (device.kind === 'light') {

@@ -16,11 +16,12 @@ import { batteryOf, batteryDead, PROTECT_KINDS } from '../model/house-status.ts'
 export { held, shownName };
 /** − / + of a plain thermostat: quick taps add up into one command (`targetDraft` of runtime/actions.ts). `shown` is the draft while there is one, else the house's target. */
 export function useTargetDraft(target: number | null) {
-  const [local, setLocal] = useState<number | null>(null), core = useRef<TargetDraft | null>(null);
-  core.current ??= targetDraft(setLocal);
-  useEffect(() => { core.current!.seen(target); }, [target]);
+  const [local, setLocal] = useState<number | null>(null), core = useRef<TargetDraft | null>(null), [missed, setMissed] = useState<number | null>(null);
+  core.current ??= targetDraft(setLocal, undefined, undefined, undefined, setMissed);
+  useEffect(() => { core.current!.seen(target); setMissed(null); }, [target]);
   useEffect(() => () => core.current!.flush(), []); // leaving within the pause still sends the last value
-  return { shown: local ?? target, push: (v: number, send: (v: number) => Promise<boolean>) => core.current!.push(v, send, target) };
+  /** `missed`: the value the house accepted and never showed (CL-02 of the audit of 06.12.2026) — said under the − / +, gone with the next tap */
+  return { shown: local ?? target, missed, push: (v: number, send: (v: number) => Promise<boolean>) => { setMissed(null); core.current!.push(v, send, target); } };
 }
 /** A step button that is about to reach the device's limit becomes `disabled`; when it holds the keyboard focus, the focus goes to its twin
  * (the other direction is still possible) instead of falling to the page. */

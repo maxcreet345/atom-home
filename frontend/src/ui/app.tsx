@@ -271,7 +271,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
       setConfirm(null);
       const c = serviceCall(action, value), was = statesNow.current[action.entityId]?.state;
       // a switch stays pending until its new state arrives (at most 3 s), so a second tap cannot land between the answer and the state
-      const ok = await commands.run(device.key, () => host.call(c.domain, c.service, c.data), { onError: text => { if (text) notify(text, 8000, action.kind === 'number' || action.confirm ? undefined : () => { void runner.run(device, action, value); }); }, stream: action.kind === 'number', until: action.kind === 'toggle' && action.id === 'toggle' ? () => statesNow.current[action.entityId]?.state !== was : undefined, untilMs: 3000 });
+      const ok = await commands.run(device.key, () => host.call(c.domain, c.service, c.data), { onError: text => { if (text) notify(text, 8000, action.kind === 'number' || action.confirm ? undefined : () => { void runner.run(device, action, value); }); }, stream: action.kind === 'number', until: effectOf(action, value, was, id => statesNow.current[id]?.state), untilMs: 3000, noEffectMs: action.domain === 'valve' || action.domain === 'climate' ? 15000 : undefined });
       // a scene has no state of its own to change: its tile says «Готово» for two seconds, whether it was sent at once or after the question
       if (ok && device.key.startsWith('button:')) { setDone(device.key); clearTimeout(doneTimer.current); doneTimer.current = setTimeout(() => setDone(null), 2000); }
       return ok;
@@ -967,6 +967,16 @@ function KindList({ devices, runner, toggle, go, t, lang, roomName, admin }: Com
   if (!devices.length) return <Empty go={go} t={t} admin={admin} />;
   return <div className="ah-grid at-list">{devices.map(d => <div className="ah-tile-stack at-device" data-device-key={d.key}><AccessoryTile device={d} name={withRoom(d.name, roomName(d.roomId))} pending={runner.busy.has(d.key)} onToggle={canToggle(d) ? () => toggle(d) : undefined} onOpen={() => go({ section: 'cleaning', device: d.key })} t={t} lang={lang} wide />
     <div className="hm-chips">{actionsFor(d).filter(a => a.kind === 'button').map(a => <button type="button" {...held(runner.busy.has(d.key))} disabled={!d.primary.available} onClick={() => { if (!runner.busy.has(d.key)) void runner.run(d, a); }}>{t(a.label as Key)}</button>)}</div></div>)}</div>;
+}
+/** «Команда принята — ничего не изменилось» (RL-25, CL-02 of the audit of 06.12.2026): the state a command should change, read again until it does.
+ *  A switch's toggle (as before), «Выключить весь свет» (every lamp it named is off), a valve's open / close, a thermostat's mode. A command that
+ *  asks for what already is (the same mode again) waits for nothing. undefined: nothing to wait for (a button, a slider). */
+export function effectOf(action: Pick<Action, 'id' | 'kind' | 'domain' | 'service' | 'entityId'>, value: unknown, was: string | undefined, state: (id: string) => string | undefined): (() => boolean) | undefined {
+  if (action.kind === 'toggle' && action.id === 'toggle') return () => state(action.entityId) !== was;
+  if (action.id === 'all_off') { const ids = action.entityId.split(',').filter(Boolean); return ids.length ? () => ids.every(id => state(id) !== 'on') : undefined; }
+  if (action.domain === 'valve' && (action.service === 'open_valve' || action.service === 'close_valve')) { const want = action.service === 'open_valve' ? 'open' : 'closed'; return was === want ? undefined : () => state(action.entityId) !== was; }
+  if (action.domain === 'climate' && action.service === 'set_hvac_mode' && typeof value === 'string') return was === value ? undefined : () => state(action.entityId) === value;
+  return undefined;
 }
 /** «Устройства» (1.27.0; «Системы» until 1.26): the devices of the house — what a person operates — in groups, room by room inside a group
  * (model/device-list.ts decides what is a device). The search and «Внимание» look through everything the house has, sensors too: they are

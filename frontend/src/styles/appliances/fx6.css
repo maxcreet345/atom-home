@@ -6,3 +6,6 @@
 .hm-shell .ah-batt-line.is-warn{background:#ff9f0a26;color:#8a4006}
 .hm-shell.ah-shell[data-theme="dark"] .ah-batt-line.is-danger{background:#ff3b302e;color:#ffb0a8}
 .hm-shell.ah-shell[data-theme="dark"] .ah-batt-line.is-warn{color:#ffb84d}
+/* SC-27: the guard's keys and its «Гости» / «Отпуск» breathe while their command is on its way, as the valve's button does (aria-busy alone was invisible) */
+.hm-shell :is(.at-osec-key,.at-osec-group.is-btn)[aria-busy="true"]{animation:ah-breathe 1.2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.hm-shell :is(.at-osec-key,.at-osec-group.is-btn)[aria-busy="true"]{animation:none;opacity:.7}}

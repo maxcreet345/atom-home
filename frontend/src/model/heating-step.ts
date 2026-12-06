@@ -1,4 +1,5 @@
 /* The − / + of the heating as plain logic (docs/HEATING.md): pure, so it is tested under Node; `useStepper` of ui/heating.tsx only holds it. */
+import { CommandError } from '../runtime/commands.ts';
 export interface StepIO { send: (v: number) => Promise<unknown>; ok: () => void; fail: (error: unknown) => void }
 export interface StepCore {
   /** A tap: `v` is shown at once and sent after the pause with the `io` of THIS tap (the mode and scenario the person saw), so five taps are
@@ -11,7 +12,8 @@ export interface StepCore {
 type Clock = { set: (f: () => void, ms: number) => unknown; clear: (id: unknown) => void };
 const REAL: Clock = { set: (f, ms) => setTimeout(f, ms), clear: id => clearTimeout(id as ReturnType<typeof setTimeout>) };
 /** `show(v)` puts the tapped value on screen, `show(null)` returns to the house's own. A refused command puts the real value back and reports;
- * an accepted one the house never reflects gives up after `giveUp` ms. */
+ * an accepted one the house never reflects gives up after `giveUp` ms — and says so (`fail` with CommandError('noEffect'): CL-02 of the audit of
+ * 06.12.2026, «команда принята — ничего не изменилось» was silent). A value the house showed meanwhile (`settled`) is not a failure. */
 export function stepCore(show: (v: number | null) => void, pause = 700, giveUp = 20000, clock: Clock = REAL): StepCore {
   let timer: unknown = null, stale: unknown = null, seq = 0, waiting: { v: number; io: StepIO } | null = null, onWay = false, dead = false;
   const put = (v: number | null) => { if (!dead) show(v); };
@@ -19,7 +21,7 @@ export function stepCore(show: (v: number | null) => void, pause = 700, giveUp =
   const fire = () => {
     const w = waiting; if (!w) return; const n = ++seq; waiting = null; onWay = true;
     w.io.send(w.v).then(() => { if (n === seq) w.io.ok(); }, e => { if (n === seq) { onWay = false; put(null); w.io.fail(e); } });
-    if (!dead) stale = clock.set(() => { if (n === seq) { onWay = false; put(null); } }, giveUp);
+    if (!dead) stale = clock.set(() => { if (n === seq) { const missed = onWay; onWay = false; put(null); if (missed) w.io.fail(new CommandError('noEffect')); } }, giveUp);
   };
   return {
     push(v, io, current) {

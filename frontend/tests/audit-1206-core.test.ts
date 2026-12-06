@@ -37,3 +37,15 @@ test('A-01: in «Безопасность» a valve with a dead battery is troub
   assert.equal(secTone(sec([v(0)])), 'warn'); assert.equal(secTone(sec([v(50)])), 'calm');
   const s = houseStatus(input({ security: sec([v(0)]) }), ru); assert.deepEqual(s.items.map(i => i.kind), ['deadBattery']); assert.equal(s.items[0].text, 'Кухня · кран горячей воды: батарея села — может не закрыться');
 });
+
+import { stepCore } from '../src/model/heating-step.ts';
+import { CommandError } from '../src/runtime/commands.ts';
+function clock() { let now = 0, id = 0; const jobs = new Map<number, { at: number; f: () => void }>(); return { set: (f: () => void, ms: number) => { jobs.set(++id, { at: now + ms, f }); return id; }, clear: (i: unknown) => { jobs.delete(i as number); }, run(ms: number) { now += ms; for (const [i, j] of [...jobs]) if (j.at <= now) { jobs.delete(i); j.f(); } } }; }
+test('CL-02: a − / + the house accepted and never showed is told («noEffect») after the wait; one it showed is not', async () => {
+  const c = clock(), failed: unknown[] = [], core = stepCore(() => {}, 700, 20000, c), io = { send: async () => {}, ok: () => {}, fail: (e: unknown) => failed.push(e) };
+  core.push(21, io, 20); c.run(700); await Promise.resolve(); c.run(20000);
+  assert.equal(failed.length, 1); assert.ok(failed[0] instanceof CommandError && failed[0].code === 'noEffect');
+  const c2 = clock(), failed2: unknown[] = [], core2 = stepCore(() => {}, 700, 20000, c2);
+  core2.push(21, { ...io, fail: e => failed2.push(e) }, 20); c2.run(700); await Promise.resolve(); core2.settled(); c2.run(20000);
+  assert.deepEqual(failed2, [], 'the value arrived: nothing to tell');
+});

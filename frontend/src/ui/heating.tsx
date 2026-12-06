@@ -39,7 +39,11 @@ export function useAct(t: T) {
   const fail = (key: string, e?: unknown) => { const text = e === undefined ? tk(t, 'failed') : errorText(e, t); setBad(b => [...b.filter(x => x.key !== key), { key, text }]); };
   /** an accepted command clears its own line; called without a key it clears every line (as before, for a card with one control) */
   const ok = (key?: unknown) => { if (typeof key === 'string') drop(key); else setBad(b => b.length ? [] : b); };
-  const run = (key: string, p: () => Promise<unknown>) => { if (going.current.has(key)) return; going.current.add(key); setBusy(new Set(going.current)); drop(key); let work: Promise<unknown>; try { work = p(); } catch (e) { work = Promise.reject(e); } work.then(() => drop(key), e => fail(key, e)).finally(() => { going.current.delete(key); setBusy(new Set(going.current)); }); };
+  /** `until` (CL-02 of the audit of 06.12.2026): after the house accepted the command, the state it should change is read again for `ms`; if it never
+   *  changes the line says so («Прибор не ответил…») instead of the silence after «Выключить» — a later command of the same key cancels the wait */
+  const seq = useRef(new Map<string, number>()), alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const run = (key: string, p: () => Promise<unknown>, until?: () => boolean, ms = 15000) => { if (going.current.has(key)) return; going.current.add(key); setBusy(new Set(going.current)); drop(key); const n = (seq.current.get(key) ?? 0) + 1; seq.current.set(key, n); let work: Promise<unknown>; try { work = p(); } catch (e) { work = Promise.reject(e); } work.then(() => { drop(key); if (!until) return; const t0 = Date.now(); const look = () => { if (!alive.current || seq.current.get(key) !== n) return; let done = false; try { done = until(); } catch { done = true; } if (done) return; if (Date.now() - t0 >= ms) { fail(key, new CommandError('noEffect')); return; } setTimeout(look, 250); }; look(); }, e => fail(key, e)).finally(() => { going.current.delete(key); setBusy(new Set(going.current)); }); };
   /** the newest refusal among the keys asked for */
   const err = (...keys: string[]) => { for (let i = bad.length - 1; i >= 0; i--) if (keys.some(k => bad[i].key === k || bad[i].key.startsWith(k + ':'))) return bad[i].text; return null; };
   const pending = (key: string) => busy.has(key);
@@ -61,6 +65,9 @@ function useCommonHold(): boolean {
 /** The room the panel shows first after the tile was tapped with a problem (set by the tile, read once by the panel). */
 let focusRoom: string | null = null;
 export const Err = ({ text }: { text: string | null }) => <p className="at-heat-err" role="alert">{text ?? ''}</p>;
+/** CL-02 (audit 06.12.2026): «Выключить отопление» the thermostat accepted and never acted on was silent. The house's switch of the heating
+ *  (`input_boolean.heating_system`, or the house's own one) or the thermostat's mode, read fresh from the house, says the command took effect. */
+const powerCame = (h: Heating, host: Pick<Host, 'states'>, on: boolean) => () => { const S = host.states?.() ?? {}, sys = h.ids?.system ?? 'input_boolean.heating_system'; return S[sys]?.state === (on ? 'on' : 'off') || S[h.thermostat]?.state === (on ? 'heat' : 'off'); };
 /** Turning the whole house's heating off asks once more; turning it on does not. */
 function Power({ on, busy, t, onPower, offline, stale, onStale }: { on: boolean; busy: boolean; t: T; onPower: (v: boolean) => void; offline?: boolean; /** the house is off the line: a press says so */ stale?: boolean; onStale?: () => void }) {
   const [ask, setAsk] = useState(false), cancel = useRef<HTMLButtonElement>(null), main = useRef<HTMLButtonElement>(null), back = useRef(false);
@@ -193,7 +200,7 @@ export function HeatingTile({ h, host, t, lang, onOpen, now }: { h: Heating; hos
       {h.system || !h.systemKnown ? <>{partsOf(h).mode && <ModeSwitch h={h} t={t} busy={ui.pending('mode')} stale={offline} onStale={() => ui.refuse('mode')} onMode={m => ui.run('mode', () => act.mode(m))} />}
         <Stepper value={st.shown} text={text} onStep={st.step} t={t} label={tk(t, 'houseTemp')} wait={offline} onWait={() => ui.refuse('house')} atMin={st.atMin} atMax={st.atMax} pending={st.pending} />
         <small className="at-heat-cap">{caption(h, t, lang)}</small></> :
-        <><b className="at-heat-offword">{tk(t, 'offWord')}</b>{h.systemKnown && <Power on={false} busy={ui.pending('power')} stale={offline} onStale={() => ui.refuse('power')} offline={!h.thermostatOnline} t={t} onPower={v => ui.run('power', () => act.power(v))} />}</>}
+        <><b className="at-heat-offword">{tk(t, 'offWord')}</b>{h.systemKnown && <Power on={false} busy={ui.pending('power')} stale={offline} onStale={() => ui.refuse('power')} offline={!h.thermostatOnline} t={t} onPower={v => ui.run('power', () => act.power(v), powerCame(h, host, v))} />}</>}
     </div>
     <ul className="at-heat-chips">{h.rooms.map(r => <Chip r={r} t={t} lang={lang} now={now} />)}</ul>
     {slot && <ul className="at-heat-mini-rooms is-alt">{h.rooms.map(r => <MiniRoom r={r} t={t} lang={lang} now={now} />)}</ul>/* a 2×2 too narrow for five chips shows the rooms as a list instead (sizes/climate.css) */}
@@ -310,7 +317,7 @@ export function HeatingPanel({ h, host, t, lang, now, sensors }: { h: Heating; h
         <li className={openN || deafN ? 'is-warn' : ''}><Glyph d={WIN} />{[openN ? tk(t, 'f.winOpen', { n: openN }) : '', deafN ? tk(t, 'f.winSilent', { n: deafN }) : ''].filter(Boolean).join(' · ') || tk(t, 'f.winClosed')}</li>
       </ul>
         <div className="at-heat-hero-side">{(h.system || !h.systemKnown) && partsOf(h).mode && <ModeSwitch h={h} t={t} busy={ui.pending('mode')} stale={offline} onStale={() => ui.refuse('mode')} onMode={m => ui.run('mode', () => act.mode(m))} />}{partsOf(h).mode && <small className="at-heat-modehint">{h.mode === 'manual' ? tk(t, 'manualHint') : tk(t, 'autoHint')}</small>}
-          {h.systemKnown && <Power on={h.system} busy={ui.pending('power')} stale={offline} onStale={() => ui.refuse('power')} offline={!h.thermostatOnline} t={t} onPower={v => ui.run('power', () => act.power(v))} />}</div>
+          {h.systemKnown && <Power on={h.system} busy={ui.pending('power')} stale={offline} onStale={() => ui.refuse('power')} offline={!h.thermostatOnline} t={t} onPower={v => ui.run('power', () => act.power(v), powerCame(h, host, v))} />}</div>
       </div>
 
     </section>
