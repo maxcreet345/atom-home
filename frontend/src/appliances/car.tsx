@@ -240,7 +240,9 @@ function Overview({ c }: { c: Ctx }) {
   const { r, t, lang, now } = c, [all, setAll] = useState(false), list = useRef<HTMLDivElement>(null);
   // EC-17: «Показать все» opens the list where the eye is — scrolled into view, not grown below the screen's edge with nothing seen to change
   useEffect(() => { const el = list.current, tall = !!el && el.getBoundingClientRect().height > innerHeight * 0.8, to = tall ? el.closest('section') ?? el : el; if (!all || !to?.scrollIntoView) return; to.scrollIntoView({ block: tall ? 'start' : 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [all]);
-  const opened = r.parts.filter(p => p.open === true), rows = all ? r.parts : opened, moving = r.driving || r.hasRoute;
+  // EC2-08: the charge port open with the cable in it is the charging's, not «open» — it is not counted, and its row says «с кабелем»
+  const plugged = (p: CarRead['parts'][number]) => p.key === 'port' && p.open === true && r.cable === true;
+  const opened = r.parts.filter(p => p.open === true && !plugged(p)), rows = all ? r.parts : r.parts.filter(p => p.open === true), moving = r.driving || r.hasRoute;
   const say = r.isCharging ? null : r.link === 'offline' ? w(t, 'dataAgo', { ago: agoText(r.seen, now, t) }) : r.cable === true ? chargingText(r, t) : [w(t, r.soc !== null && r.soc < LOW_SOC ? 'lowSoc' : 'notCharging'), r.limit.value !== null ? w(t, 'chargeTo', { p: carNum(r.limit.value, lang) }) : null].filter(Boolean).join(' · ');
   const q = (k: string, role: string, icon: string, name: string, state: string, tone: '' | 'on' | 'open', run: () => void, dis = false, also: string[] = []) => c.can(role) ? <Do c={c} k={k} role={c.roles(role, ...also)} cls={`at-car-q ${tone ? `is-${tone}` : ''}`} keep label={`${name}: ${state}`} disabled={dis} onClick={run}><span className="at-car-q-ring"><Glyph name={icon} /></span><b>{name}</b><small>{state}</small></Do> : null;
   // EC-08: the windows by their own sensors too — an open window is «Открыто: N» and the button closes them, never «Закрыты» that asks to let them down
@@ -271,7 +273,7 @@ function Overview({ c }: { c: Ctx }) {
         <div className="at-car-body2">
           <div className="at-car-topbox"><TopCar r={r} t={t} />{r.tires.map(x => <span className={`at-car-tp is-${x.corner.toLowerCase()} ${x.warn ? 'is-bad' : ''}`} data-role={c.roles(`tire${x.corner}`, `tireWarn${x.corner}`)}>{pressureText(x.pressure, r.tireUnit, lang)}</span>)}</div>
           <div className="at-car-parts" ref={list} data-role={all ? r.parts.map(p => p.key).join(' ') : undefined}>
-            {rows.length ? rows.map(p => <Row title={tagText(p.key, t)} role={p.key}><Val tone={p.open ? 'open' : ''}>{p.open === null ? '—' : w(t, p.open ? 'isOpen.n' : 'isClosed.n')}</Val></Row>)
+            {rows.length ? rows.map(p => <Row title={tagText(p.key, t)} role={p.key}><Val tone={p.open && !plugged(p) ? 'open' : ''}>{p.open === null ? '—' : plugged(p) ? w(t, 'port.withCable') : w(t, p.open ? 'isOpen.n' : 'isClosed.n')}</Val></Row>)
               : <p className="at-car-sub">{w(t, r.tireWarn ? 'parts.calmTires' : 'parts.calm', { u: unitText(r.tireUnit, t) })}</p>}
             {r.parts.length > 0 && <button type="button" className="at-car-link" data-keep aria-expanded={all} onClick={() => setAll(v => !v)}>{all ? w(t, 'parts.onlyOpen') : w(t, 'parts.all', { n: r.parts.length })}</button>}
           </div>
@@ -392,7 +394,7 @@ function Charge({ c }: { c: Ctx }) {
         <p className="at-car-kw" data-role={c.can('relayPower') ? 'chargerPower relayPower' : 'chargerPower'}>{carNum(r.kw ?? (r.isCharging ? null : 0), lang, 1, true)}<i>{unitText('kW', t)}</i></p>
         <p className="at-car-sub">{source}</p>
         <Bar r={r} t={t} lang={lang} />
-        <p className="at-car-sub" data-role="battery limit timeToFull"><Parts items={[w(t, 'chg.of', { p: carNum(r.soc, lang), l: carNum(r.limit.value, lang) }), ...(fullText(r, now, t, lang) ?? '').split(' · ')]} /></p>
+        <p className="at-car-sub" data-role="battery limit timeToFull"><Parts items={[w(t, 'chg.of', { p: carNum(r.soc, lang), l: carNum(r.limit.value, lang) }), ...(r.fullAt === null ? [] : w(t, 'chg.done', { when: whenText(r.fullAt, now, t, lang), in: spanText(r.fullAt - now, t) }).split(' · '))] /* EC2-15: the limit is said once in the line («из 90 %»), not again as «до 90 %» */} /></p>
       </div>
     </Blk>
     <div className="at-car-cols"><div className="at-car-col">
@@ -410,6 +412,7 @@ function Charge({ c }: { c: Ctx }) {
           {c.can('port') && <Do c={c} k="port" role="port" disabled={r.isCharging || r.port === null || (r.port === 'open' && !r.canClose.port)} onClick={c.port}>{w(t, r.port === 'open' ? 'port.close' : 'port.open')}</Do>}
           {c.can('cableLock') && <Do c={c} k="cableLock" role="cableLock" disabled={r.cable !== true || r.cableLocked === false} onClick={() => void c.send('cableLock', 'cableLock', 'lock', 'unlock')}>{w(t, 'cable.release')}</Do>}
         </div>
+        {!c.ro && c.can('port') && r.isCharging && <p className="at-car-sub" data-role="port" data-why="port">{w(t, 'port.whileCharging') /* EC2-10: «Закрыть лючок» waits — and says why */}</p>}
         {c.ro && c.can('port') && <p className="at-car-sub" data-role="port cableLock charge">{w(t, 'part.port')}: <b>{r.port === null ? '—' : w(t, r.port === 'open' ? 'isOpen.m' : 'isClosed.m').toLowerCase()}</b></p>}
         {!c.ro && r.cable !== true && !r.isCharging && c.can('charge') && <p className="at-car-sub">{w(t, 'chg.needCable')}</p>}
         {noRelay && <p className="at-car-sub at-car-alert" role="status" data-role="relaySwitch">{w(t, 'chg.relayOff')}</p>}
@@ -496,7 +499,8 @@ function History({ c, host, registry }: { c: Ctx; host: Host; registry: Registry
   const { r, t, lang, B } = c, items = useMemo(() => historyItems(registry, B), [registry.entities, B]);
   const [period, setPeriod] = useState<Period>('day'), [sel, setSel] = useState('battery'), item = items.find(i => i.key === sel) ?? items[0];
   const data = useReadings(host, item, period), states = registry.states;
-  const now = (i: HistItem) => { const v = i.roles.map(role => { const s = states[B[role]], x = s ? Number(s.state) : NaN; return Number.isFinite(x) && s.state.trim() !== '' ? x : null; }); const u = unitSuffix(i.unit, t); return v.map(x => x === null ? '—' : `${carNum(x, lang, i.digits, i.digits > 0)}${u}`).join(' · '); };
+  // EC2-12: an idle charger's few volts are stray readings, not a voltage — «—», as «Зарядка» says it
+  const now = (i: HistItem) => { if (i.key === 'chargerVoltage' && !r.isCharging) return '—'; const v = i.roles.map(role => { const s = states[B[role]], x = s ? Number(s.state) : NaN; return Number.isFinite(x) && s.state.trim() !== '' ? x : null; }); const u = unitSuffix(i.unit, t); return v.map(x => x === null ? '—' : `${carNum(x, lang, i.digits, i.digits > 0)}${u}`).join(' · '); };
   const names = (i: HistItem) => i.roles.map(role => i.key === 'temps' ? w(t, `hist.s.${role}`) : w(t, `hist.s.${i.key}`));
   const drawn = data?.series.filter(s => s.pts.length >= 2) ?? [], firstAt = drawn.length ? Math.min(...drawn.map(s => s.pts[0][0])) : null;
   // the journal: every change of what is locked, opened, plugged in and switched, read from Home Assistant's history
@@ -589,7 +593,9 @@ export function CarBody({ view, registry, host, t, lang, wide, tab: placed, onTa
   // the tyres' urgent warning (EC-04) is said over a sleeping car too: it was on «Сервис» only
   const note = r.link === 'offline' ? { tone: 'bad', text: w(t, host.online ? 'note.offline' : 'note.house') } : r.sentryState === 'panic' && r.link !== 'asleep' ? { tone: 'bad', text: w(t, 'note.sentryPanic') } /* EC-03 */ : r.tireAlert === 'hard' ? { tone: 'warn', text: warned } : r.link === 'asleep' ? { tone: '', text: w(t, c.ro ? 'note.asleepRo' : 'note.asleep') }
     : warned ? { tone: 'warn', text: warned } : null;
-  const head = [w(t, `st.${statusWord(r)}`), placeText(r, t), r.soc !== null ? `${carNum(r.soc, lang)}\u00a0%` : null].filter(Boolean).join(' · ');
+  // EC2-09: the page's first line says what the tile says (the guard's alarm, the tyres, not locked, what is open…), not only «Стоит»
+  const line = statusLine(r, now, t, lang), place = placeText(r, t);
+  const head = [line, place && !line.split(' · ').includes(place) ? place : null, r.soc !== null ? `${carNum(r.soc, lang)}\u00a0%` : null].filter(Boolean).join(' · ');
   return <div className={`at-car-page ${wide ? 'is-wide' : ''} is-${r.link}`} data-car-page={statusWord(r)} data-car-tab={tab} data-car-ro={c.ro || undefined}>
     <p className="at-car-headline" data-role="status location battery">{head}</p>
     <div className="ah-segments hm-range-tabs at-car-tabs" role="group" aria-label={w(t, 'tabs')}>{CAR_TABS.map(k => <button type="button" data-keep data-car-tabbtn={k} aria-pressed={tab === k} className={tab === k ? 'is-active' : ''} onClick={() => { if (tab !== k) onTab(k); }}>{w(t, `tab.${k}`)}</button>)}</div>
