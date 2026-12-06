@@ -42,7 +42,7 @@ try {
     check('the live region is «hm-announce»: assertive, see-through, takes no taps', live.region && live.live === 'assertive' && /rgba\(0, 0, 0, 0\)|transparent/.test(live.bg) && (live.blur === 'none' || !live.blur) && live.events === 'none' && !live.midInRegion, live);
     check('nothing called «hm-live» covers the screen or is the shell\'s own child', live.big === 0 && live.shellChild === 0, live);
     await page.evaluate(() => { window.atomPreview.host.setRefusal({ code: 'home_assistant_error', message: 'нет' }); document.querySelector('.hm-light-grid .ah-tile-hit, .ah-tile.kind-light .ah-tile-hit, .ah-scene .hm-scene-hit')?.click(); }); await page.waitForTimeout(700);
-    const toast = await page.evaluate(() => { const t = document.querySelector('.hm-announce .hm-toast'), r = t?.getBoundingClientRect(); return t ? { w: r.width, h: r.height, events: getComputedStyle(t).pointerEvents } : null; });
+    const toast = await page.evaluate(() => { const t = document.querySelector('.hm-announce .hm-toast:not(.is-leaving)'), r = t?.getBoundingClientRect(); return t ? { w: r.width, h: r.height, events: getComputedStyle(t).pointerEvents } : null; });
     check('a toast lives inside it and can be tapped away', !toast || (toast.events === 'auto' && toast.h < 200), toast);
     await page.screenshot({ path: resolve(out, 'home-1070.png') }); await ctx.close(); }
 
@@ -67,17 +67,17 @@ try {
   // ---- 3. a scene says «Готово» when the house accepted, and nothing of the kind when it refused
   { const { ctx, page } = await open({ url: H('#home') });
     const ownLine = await page.evaluate(() => [...document.querySelectorAll('.ah-scene')].at(-1)?.querySelector('small')?.textContent ?? null);
-    const free = await page.evaluate(() => { window.atomPreview.setAccept(true); const hits = [...document.querySelectorAll('.ah-scene .hm-scene-hit')]; if (!hits.length) return null; hits[hits.length - 1].click(); return new Promise(r => setTimeout(() => r(!document.querySelector('.hm-confirm')), 250)); });
+    const free = await page.evaluate(() => { window.atomPreview.setAccept(true); const hits = [...document.querySelectorAll('.ah-scene .hm-scene-hit')]; if (!hits.length) return null; hits[hits.length - 1].click(); return new Promise(r => setTimeout(() => r(!document.querySelector('.hm-confirm:not(.is-leaving *)')), 250)); });
     if (free === null) check('the snapshot has scene tiles (the «Готово» sequence cannot be checked without them)', false);
-    else { if (!free) await page.evaluate(() => [...document.querySelectorAll('.hm-confirm button')].at(-1).click());
+    else { if (!free) await page.evaluate(() => [...document.querySelectorAll('.hm-confirm:not(.is-leaving *) button')].at(-1).click());
       await page.waitForFunction(() => !document.querySelector('.ah-scene.is-pending'), null, { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(150);
       const done = await page.evaluate(() => { const s = [...document.querySelectorAll('.ah-scene')].at(-1); return { cls: s.className, text: s.querySelector('small')?.textContent }; });
       // the tile's own line: what the button does («Свет», «10 ламп»), not the word «Сценарий» (critique 19.11)
       check('after the house accepted, the scene tile says «Готово»', /is-done/.test(done.cls) && done.text === 'Готово', done);
       await page.waitForTimeout(2300); const back = await page.evaluate(() => [...document.querySelectorAll('.ah-scene')].at(-1).querySelector('small')?.textContent); check('…for two seconds, then its own line again', back === ownLine && back !== 'Готово', { back, ownLine });
       await page.evaluate(() => { window.atomPreview.setAccept(false); [...document.querySelectorAll('.ah-scene .hm-scene-hit')].at(-1).click(); }); await page.waitForTimeout(250);
-      await page.evaluate(() => [...document.querySelectorAll('.hm-confirm button')].at(-1)?.click()); await page.waitForTimeout(700);
-      const refused = await page.evaluate(() => ({ text: [...document.querySelectorAll('.ah-scene')].at(-1).querySelector('small')?.textContent, toast: document.querySelector('.hm-toast')?.textContent ?? null }));
+      await page.evaluate(() => [...document.querySelectorAll('.hm-confirm:not(.is-leaving *) button')].at(-1)?.click()); await page.waitForTimeout(700);
+      const refused = await page.evaluate(() => ({ text: [...document.querySelectorAll('.ah-scene')].at(-1).querySelector('small')?.textContent, toast: document.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? null }));
       check('a refused scene does not say «Готово» (the toast says why)', refused.text !== 'Готово' && !!refused.toast, refused); }
     await ctx.close(); }
 
@@ -121,7 +121,7 @@ try {
   // ---- 6. the vacuum: the button waits for the robot; off the line the panel is dimmed and takes no commands
   { const { ctx, page } = await open({ url: C('vacuum', 'docked', '#cleaning') });
     await page.evaluate(() => window.atomPreview.setAccept(true)); const n0 = await sent(page);
-    await page.click('.at-vac-big'); await page.waitForTimeout(300); const vacAsked = !!(await page.$('.hm-confirm')); if (vacAsked) await page.click('.hm-confirm .is-primary'); await page.waitForTimeout(1200); // starting the robot asks first (19.11)
+    await page.click('.at-vac-big'); await page.waitForTimeout(300); const vacAsked = !!(await page.$('.hm-confirm:not(.is-leaving *)')); if (vacAsked) await page.click('.hm-confirm:not(.is-leaving *) .is-primary'); await page.waitForTimeout(1200); // starting the robot asks first (19.11)
     check('starting the robot asks first', vacAsked);
     const held = await page.evaluate(() => { const b = document.querySelector('.at-vac-big'); const r = { busy: b.getAttribute('aria-busy'), disabled: b.getAttribute('aria-disabled') }; b.click(); return r; }); await page.waitForTimeout(300);
     check('after the house accepted «start» the button still waits for the robot', held.busy === 'true' && held.disabled === 'true', held);
@@ -180,16 +180,16 @@ try {
 
   // ---- 8. an update without a restart of Home Assistant: the administrator is told once
   { const { ctx, page } = await open({ url: H('#home') });
-    check('no note while the versions agree', await page.evaluate(() => !document.querySelector('.hm-toast')));
+    check('no note while the versions agree', await page.evaluate(() => !document.querySelector('.hm-toast:not(.is-leaving)')));
     await page.evaluate(() => window.atomPreview.setRestartNeeded(true)); await page.waitForTimeout(350);
-    const said = await page.evaluate(() => document.querySelector('.hm-toast')?.textContent ?? null);
+    const said = await page.evaluate(() => document.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? null);
     check('«нужен перезапуск Home Assistant» is said', /нужен перезапуск Home Assistant/.test(said ?? ''), said);
-    await page.evaluate(() => { document.querySelector('.hm-toast')?.click(); }); await page.waitForTimeout(200); await page.evaluate(() => { window.atomPreview.setRestartNeeded(false); window.atomPreview.setRestartNeeded(true); window.atomPreview.redraw(); }); await page.waitForTimeout(350);
-    check('once: closed, it does not come back', await page.evaluate(() => !document.querySelector('.hm-toast')));
+    await page.evaluate(() => { document.querySelector('.hm-toast:not(.is-leaving)')?.click(); }); await page.waitForTimeout(200); await page.evaluate(() => { window.atomPreview.setRestartNeeded(false); window.atomPreview.setRestartNeeded(true); window.atomPreview.redraw(); }); await page.waitForTimeout(350);
+    check('once: closed, it does not come back', await page.evaluate(() => !document.querySelector('.hm-toast:not(.is-leaving)')));
     await ctx.close();
     const b = await open({ url: H('#home'), init: () => { window.__beforeDraw = h => h.setAdmin(false); } });
     await b.page.evaluate(() => window.atomPreview.setRestartNeeded(true)); await b.page.waitForTimeout(350);
-    check('a household member who cannot restart is not told', await b.page.evaluate(() => !document.querySelector('.hm-toast')), await b.page.evaluate(() => document.querySelector('.hm-toast')?.textContent ?? null));
+    check('a household member who cannot restart is not told', await b.page.evaluate(() => !document.querySelector('.hm-toast:not(.is-leaving)')), await b.page.evaluate(() => document.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? null));
     await b.ctx.close(); }
 
   // ---- 9. the house's time zone: a browser in New York shows the house's clock
@@ -215,8 +215,8 @@ try {
   const where = page => page.evaluate(() => { const a = document.activeElement; if (!a || a === document.body) return null; const r = a.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), rail: !!a.closest('.hm-sidebar, .hm-tabbar'), main: !!a.closest('.hm-main'), sheet: !!a.closest('.hm-sheet'), tag: a.tagName, type: a.type ?? '', inView: r.top >= -1 && r.bottom <= innerHeight + 1 }; });
   const cmds = page => page.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws').map(c => `${c.domain}.${c.service}`));
   const allCmds = page => page.evaluate(() => window.atomPreview.host.log.map(c => c.domain === 'ws' ? `ws:${c.data?.type ?? c.service}` : `${c.domain}.${c.service}`));
-  const state = page => page.evaluate(() => ({ hash: location.hash, confirm: !!document.querySelector('.hm-confirm'), sheet: !!document.querySelector('.hm-sheet'), toast: document.querySelector('.hm-toast')?.textContent ?? null }));
-  const toast = page => page.evaluate(() => document.querySelector('.hm-toast')?.textContent ?? null);
+  const state = page => page.evaluate(() => ({ hash: location.hash, confirm: !!document.querySelector('.hm-confirm:not(.is-leaving *)'), sheet: !!document.querySelector('.hm-sheet'), toast: document.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? null }));
+  const toast = page => page.evaluate(() => document.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? null);
   const watchLive = page => page.evaluate(() => { window.__said = []; new MutationObserver(list => { for (const m of list) { for (const n of m.addedNodes) if (!(n.nodeType === 1 && n.closest('[aria-hidden="true"]'))) window.__said.push((n.textContent ?? '').trim()); } }).observe(document.querySelector('.hm-shell > .hm-announce'), { childList: true, subtree: true }); });
   // a television as the round-2 auditor emulated it: no hover, no pointer (and no touch points: the context has none)
   const TV = () => { const mm = window.matchMedia.bind(window); window.matchMedia = q => /any-hover:\s*none|any-pointer:\s*none/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false } : mm(q); };
@@ -243,7 +243,7 @@ try {
       await loc.focus(); const before = await active(page), n0 = await sent(page);
       await page.keyboard.press('Enter'); await page.waitForTimeout(200); const during = await active(page);
       // a control that asks first (the robot's start): «Отмена» has the focus, Tab + Enter is «Выполнить»; the focus must come back to the control
-      if (await page.$('.hm-confirm')) { await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); }
+      if (await page.$('.hm-confirm:not(.is-leaving *)')) { await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); }
       await page.waitForTimeout(5200); const after = await active(page);
       check(`focus kept: ${name}${tag}`, before !== 'body' && after === before && (await sent(page)) > n0, { before, during, after, sent: (await sent(page)) - n0 });
       await ctx.close();
@@ -361,17 +361,17 @@ try {
     await page.evaluate(() => window.atomPreview.setAccept(true));
     const openBtn = page.locator('.hm-sheet button', { hasText: /^Открыть$/ }).first(); const has = await openBtn.count();
     if (has) { await openBtn.click(); await page.waitForTimeout(300);
-      const q = await page.evaluate(() => { const c = document.querySelector('.hm-confirm'); return c ? { text: c.querySelector('p').textContent, buttons: [...c.querySelectorAll('button')].map(b => b.textContent.trim()), focus: document.activeElement?.textContent?.trim() } : null; });
+      const q = await page.evaluate(() => { const c = document.querySelector('.hm-confirm:not(.is-leaving *)'); return c ? { text: c.querySelector('p').textContent, buttons: [...c.querySelectorAll('button')].map(b => b.textContent.trim()), focus: document.activeElement?.textContent?.trim() } : null; });
       check('f45: from the valve\'s sheet, during a leak the question names the leak, first button «Оставить закрытым»', q && /Сейчас протечка/.test(q.text) && /Ванная/.test(q.text) && q.buttons[0] === 'Оставить закрытым' && q.buttons.length === 2, q);
-      const n0 = await sent(page); await page.locator('.hm-confirm button').first().click(); await page.waitForTimeout(300); check('f45: «Оставить закрытым» sends nothing and closes the question', (await sent(page)) === n0 && await page.evaluate(() => !document.querySelector('.hm-confirm'))); }
+      const n0 = await sent(page); await page.locator('.hm-confirm:not(.is-leaving *) button').first().click(); await page.waitForTimeout(300); check('f45: «Оставить закрытым» sends nothing and closes the question', (await sent(page)) === n0 && await page.evaluate(() => !document.querySelector('.hm-confirm:not(.is-leaving *)'))); }
     else check('f45: the valve\'s sheet has «Открыть»', false, await page.evaluate(() => [...document.querySelectorAll('.hm-sheet button')].map(b => b.textContent.trim()).slice(0, 12)));
     // the room page
     await go(C('security', 'leak', '#rooms')); const rooms = await page.locator('.hm-room-grid.is-page button').count(); let found = false;
     for (let i = 0; i < rooms && !found; i++) { await go(C('security', 'leak', '#rooms')); await page.locator('.hm-room-grid.is-page button').nth(i).click(); await page.waitForTimeout(400); found = (await page.locator('.rm-tile-act', { hasText: /Открыть воду/ }).count()) > 0; }
     if (found) { await page.evaluate(() => window.atomPreview.setAccept(true)); await page.locator('.rm-tile-act', { hasText: /Открыть воду/ }).first().click(); await page.waitForTimeout(300);
-      const q = await page.evaluate(() => { const c = document.querySelector('.hm-confirm'); return c ? { text: c.querySelector('p').textContent, buttons: [...c.querySelectorAll('button')].map(b => b.textContent.trim()) } : null; });
+      const q = await page.evaluate(() => { const c = document.querySelector('.hm-confirm:not(.is-leaving *)'); return c ? { text: c.querySelector('p').textContent, buttons: [...c.querySelectorAll('button')].map(b => b.textContent.trim()) } : null; });
       check('f45: from the room page too', q && /Сейчас протечка/.test(q.text) && q.buttons[0] === 'Оставить закрытым', q);
-      const n0 = await sent(page); await page.locator('.hm-confirm button').nth(1).click(); await page.waitForTimeout(400); check('f45: the second button opens the valve', (await cmds(page)).slice(n0).includes('valve.open_valve'), (await cmds(page)).slice(n0)); }
+      const n0 = await sent(page); await page.locator('.hm-confirm:not(.is-leaving *) button').nth(1).click(); await page.waitForTimeout(400); check('f45: the second button opens the valve', (await cmds(page)).slice(n0).includes('valve.open_valve'), (await cmds(page)).slice(n0)); }
     else check('f45: a room with «Открыть воду»', false);
     await ctx.close(); }
   // ---- 14. questions, «Back», cold links, saves
@@ -382,7 +382,7 @@ try {
     await page.evaluate(() => { const k = document.querySelector('.ah-thermo')?.dataset.deviceKey; if (k) window.atomPreview.setStates({ [k.replace(/^e:/, '')]: 'off' }); }); await page.waitForTimeout(300);
     const chev = page.locator('.ah-thermo .ah-chev.is-up:not([disabled])').first();
     if (!(await chev.count())) check('l88: a thermostat tile on Home', false);
-    else { await chev.click(); await page.waitForTimeout(300); const asked = (await state(page)).confirm; if (asked) { await page.locator('.hm-confirm button').first().click(); await page.waitForTimeout(250); }
+    else { await chev.click(); await page.waitForTimeout(300); const asked = (await state(page)).confirm; if (asked) { await page.locator('.hm-confirm:not(.is-leaving *) button').first().click(); await page.waitForTimeout(250); }
       await page.evaluate(() => window.atomPreview.setOnline(false)); await page.waitForTimeout(250); const n0 = await sent(page);
       await chev.click({ force: true }); await page.waitForTimeout(350); const s = await state(page);
       check('l88: the step that asks «Включить нагрев…» online opens no question offline: «Нет связи с домом» at once, nothing sent', asked && !s.confirm && /Нет связи с домом/.test(s.toast ?? '') && (await sent(page)) === n0, { asked, s }); }
@@ -391,12 +391,12 @@ try {
   { const { ctx, page } = await open({ url: C('security', 'leak', '#systems?device=' + encodeURIComponent('e:valve.bath_water')) });
     await page.evaluate(() => { window.atomPreview.setAccept(true); window.atomPreview.setDelay(1500); });
     const btn = page.locator('.hm-sheet button', { hasText: /^Открыть$/ }).first();
-    await btn.click(); await page.waitForTimeout(250); await page.locator('.hm-confirm .at-confirm-yes').click(); await page.waitForTimeout(200); // the first command: on its way for 1.5 s
+    await btn.click(); await page.waitForTimeout(250); await page.locator('.hm-confirm:not(.is-leaving *) .at-confirm-yes').click(); await page.waitForTimeout(200); // the first command: on its way for 1.5 s
     await btn.click({ force: true }); await page.waitForTimeout(250); const asked = (await state(page)).confirm;
     if (!asked) check('l33: (the sheet holds its button while the command is on its way: a second question cannot be asked)', (await cmds(page)).length === 1, await cmds(page));
-    else { await page.locator('.hm-confirm .at-confirm-yes').click(); await page.waitForTimeout(200);
-      const mid = await page.evaluate(() => ({ confirm: !!document.querySelector('.hm-confirm'), busy: document.querySelector('.hm-confirm .at-confirm-yes')?.getAttribute('aria-busy') }));
-      await page.locator('.hm-confirm .at-confirm-yes').click().catch(() => {}); // an impatient second press
+    else { await page.locator('.hm-confirm:not(.is-leaving *) .at-confirm-yes').click(); await page.waitForTimeout(200);
+      const mid = await page.evaluate(() => ({ confirm: !!document.querySelector('.hm-confirm:not(.is-leaving *)'), busy: document.querySelector('.hm-confirm:not(.is-leaving *) .at-confirm-yes')?.getAttribute('aria-busy') }));
+      await page.locator('.hm-confirm:not(.is-leaving *) .at-confirm-yes').click().catch(() => {}); // an impatient second press
       await page.waitForTimeout(3800); const s = await state(page), sentNow = await cmds(page);
       check('l33: the answer waits for the command before it (the button says so), is then carried out once, and the dialog is gone', mid.confirm && mid.busy === 'true' && !s.confirm && sentNow.length === 2, { asked, mid, s, sentNow }); }
     await ctx.close(); }
@@ -443,7 +443,7 @@ try {
   { const { ctx, page } = await open({ url: `${H('#home')}`.replace('/#home', '/?card=x#home').replace('?card=x', '') });
     const before = await page.evaluate(() => document.querySelector('.hm-shell').getAttribute('lang'));
     await page.locator('.at-lang .at-pill-btn').click(); await page.waitForTimeout(200);
-    const r = await page.evaluate(async () => { const P = window.atomPreview; if (!P.store.failNext) return 'no memory store'; P.store.failNext('too_large'); [...document.querySelectorAll('.at-lang-menu button')].find(b => /English/.test(b.textContent)).click(); const st = P.host.states(), id = Object.keys(st).find(k => k.startsWith('sensor.')); P.setStates({ [id]: st[id].state }); await new Promise(r => setTimeout(r, 500)); P.redraw(); await new Promise(r => setTimeout(r, 200)); return { lang: document.querySelector('.hm-shell').getAttribute('lang'), cfg: P.config.home.language, toast: document.querySelector('.hm-toast')?.textContent ?? null }; });
+    const r = await page.evaluate(async () => { const P = window.atomPreview; if (!P.store.failNext) return 'no memory store'; P.store.failNext('too_large'); [...document.querySelectorAll('.at-lang-menu button')].find(b => /English/.test(b.textContent)).click(); const st = P.host.states(), id = Object.keys(st).find(k => k.startsWith('sensor.')); P.setStates({ [id]: st[id].state }); await new Promise(r => setTimeout(r, 500)); P.redraw(); await new Promise(r => setTimeout(r, 200)); return { lang: document.querySelector('.hm-shell').getAttribute('lang'), cfg: P.config.home.language, toast: document.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? null }; });
     check('l26: the language the house refused to save is not left on the screen', typeof r === 'object' && r.lang === before && r.cfg === before && !!r.toast, { before, r });
     await ctx.close(); }
   // ---- f57: the re-read after the alarm flag takes the settings whole
@@ -469,9 +469,9 @@ try {
     check('l90: back on the line, the «Нет связи с домом» message is gone', !/Нет связи/.test(await toast(page) ?? ''), await toast(page));
     await page.locator('.at-house-banner:not(.is-alarm) button', { hasText: 'Стоп' }).click(); await page.waitForTimeout(500);
     check('f44: a refusal of «Стоп» is told (the banner stays)', /Дом отклонил команду|будильник занят|Команда не выполнена/.test(await toast(page) ?? '') && await page.evaluate(() => !!document.querySelector('.at-house-banner:not(.is-alarm)')), await toast(page));
-    const extra = page.locator('.at-house-banner:not(.is-alarm) button').first(); if ((await extra.textContent())?.trim() !== 'Стоп') { await page.evaluate(() => document.querySelector('.hm-toast')?.click()); await extra.click(); await page.waitForTimeout(500); check('f44: a refusal of «Ещё 9 минут» is told too', !!(await toast(page)), await toast(page)); }
+    const extra = page.locator('.at-house-banner:not(.is-alarm) button').first(); if ((await extra.textContent())?.trim() !== 'Стоп') { await page.evaluate(() => document.querySelector('.hm-toast:not(.is-leaving)')?.click()); await extra.click(); await page.waitForTimeout(500); check('f44: a refusal of «Ещё 9 минут» is told too', !!(await toast(page)), await toast(page)); }
     // pending state and one command per press
-    await page.evaluate(() => { window.atomPreview.setRefusal(null); window.atomPreview.setAccept(true); window.atomPreview.setDelay(900); document.querySelector('.hm-toast')?.click(); }); const n1 = (await allCmds(page)).length;
+    await page.evaluate(() => { window.atomPreview.setRefusal(null); window.atomPreview.setAccept(true); window.atomPreview.setDelay(900); document.querySelector('.hm-toast:not(.is-leaving)')?.click(); }); const n1 = (await allCmds(page)).length;
     const stop = page.locator('.at-house-banner:not(.is-alarm) button', { hasText: 'Стоп' }); await stop.click(); await page.waitForTimeout(150); const busy = await stop.getAttribute('aria-busy'); await stop.click({ force: true }); await page.waitForTimeout(1500);
     const sentStop = (await allCmds(page)).slice(n1); check('f44: «Стоп» waits (aria-busy) and a second press sends nothing more', busy === 'true' && sentStop.length >= 1 && new Set(sentStop).size === sentStop.length, { busy, sentStop });
     await ctx.close(); }
@@ -486,20 +486,20 @@ try {
     await watchLive(page);
     await page.evaluate(() => window.atomPreview.setOnline(false)); await page.waitForTimeout(300);
     await page.locator('.ah-tile.kind-light .ah-tile-hit:not([disabled])').first().click({ force: true }); await page.waitForTimeout(300);
-    const t = await page.evaluate(() => { const x = document.querySelector('.hm-toast'); return x ? { text: x.textContent, hidden: x.getAttribute('aria-hidden'), tab: x.tabIndex } : null; });
+    const t = await page.evaluate(() => { const x = document.querySelector('.hm-toast:not(.is-leaving)'); return x ? { text: x.textContent, hidden: x.getAttribute('aria-hidden'), tab: x.tabIndex } : null; });
     const said = await page.evaluate(() => window.__said.filter(Boolean)), lines = await page.evaluate(() => [...document.querySelectorAll('.hm-shell > .hm-announce > span.at-vh')].map(s => s.textContent));
     check('l165: offline and a refused tap: the live region holds «Нет связи с домом» in one line, the visible message is not read a second time', t && /Нет связи/.test(t.text) && t.hidden === 'true' && lines.filter(s => /Нет связи/.test(s)).length === 1 && said.filter(s => /Нет связи/.test(s)).length === 2 /* the outage, then the tap's answer */, { t, said, lines });
     await page.evaluate(() => window.atomPreview.setOnline(true)); await page.waitForTimeout(300);
     check('l90: the message «Нет связи с домом» leaves with the outage', (await toast(page)) === null, await toast(page));
     // a refusal: held while it has the focus
     await page.evaluate(() => window.atomPreview.setRefusal({ code: 'home_assistant_error', message: 'нет' })); await page.locator('.ah-tile.kind-light .ah-tile-hit:not([disabled])').first().focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
-    const before = await active(page); await page.locator('.hm-toast').focus(); await page.waitForTimeout(7200);
+    const before = await active(page); await page.locator('.hm-toast:not(.is-leaving)').focus(); await page.waitForTimeout(7200);
     check('l8: a message that has the keyboard\'s focus stays past its six seconds', !!(await toast(page)), await toast(page));
     await page.keyboard.press('Escape'); await page.waitForTimeout(300); check('l8: Escape on it dismisses it (and closes nothing else)', (await toast(page)) === null && (await page.evaluate(() => location.hash)) === '#lights');
     await ctx.close(); }
   // ---- l31: «нужен перезапуск» stays findable
   { const { ctx, page } = await open({ url: H('#home') });
-    await page.evaluate(() => window.atomPreview.setRestartNeeded(true)); await page.waitForTimeout(300); await page.evaluate(() => document.querySelector('.hm-toast')?.click()); await page.waitForTimeout(200);
+    await page.evaluate(() => window.atomPreview.setRestartNeeded(true)); await page.waitForTimeout(300); await page.evaluate(() => document.querySelector('.hm-toast:not(.is-leaving)')?.click()); await page.waitForTimeout(200);
     const badge = await page.evaluate(() => { const b = document.querySelector('.hm-head .at-restart-needed'); return b ? { text: b.textContent, title: b.title, over: document.querySelector('.hm-head').scrollWidth > document.querySelector('.hm-head').clientWidth + 1 } : null; });
     check('l31: after the toast is closed a badge in the header still says «Перезапустите Home Assistant»', badge && /Перезапустите Home Assistant/.test(badge.text) && /нужен перезапуск/.test(badge.title), badge);
     await page.evaluate(() => { location.hash = '#lights'; }); await page.waitForTimeout(300); check('l31: …on every page', await page.evaluate(() => !!document.querySelector('.hm-head .at-restart-needed')));

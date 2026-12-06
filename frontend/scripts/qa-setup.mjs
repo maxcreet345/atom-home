@@ -45,8 +45,8 @@ try {
   await page.evaluate(() => (location.hash = '#home')); await page.waitForTimeout(600);
   check('button-on-overview', await $('.hm-scene-custom'));
   await page.evaluate(() => document.querySelector('.hm-scene-custom .hm-scene-hit')?.click()); await page.waitForTimeout(300);
-  check('button-asks-confirmation', await $('.hm-confirm'));
-  await page.evaluate(() => document.querySelector('.hm-confirm .is-primary')?.click()); await page.waitForTimeout(500);
+  check('button-asks-confirmation', await $('.hm-confirm:not(.is-leaving *)'));
+  await page.evaluate(() => document.querySelector('.hm-confirm:not(.is-leaving *) .is-primary')?.click()); await page.waitForTimeout(500);
   const log = await page.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws'));
   check('button-calls-service-once', log.length === 1 && log[0].domain === 'light' && log[0].service === 'turn_off' && log[0].data.entity_id === 'all', { log });
   await shot('overview-after-button');
@@ -59,7 +59,7 @@ try {
   await page.evaluate(() => { const ta = document.querySelector('.at-json'); const c = JSON.parse(ta.value); c.home.name = 'Casa Atom'; delete c.rooms.kukhnia; ta.value = JSON.stringify(c); ta.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.evaluate(() => [...document.querySelectorAll('.at-setup-home .hm-chips button')].find(b => b.innerText.includes('Импорт'))?.click()); await page.waitForTimeout(300); await shot('setup-home-import-ask');
   // a valid import first says what it replaces («было → станет») and waits for the answer
-  const askText = await page.evaluate(() => document.querySelector('.at-setup-ask .hm-confirm p')?.innerText ?? '');
+  const askText = await page.evaluate(() => document.querySelector('.at-setup-ask .hm-confirm:not(.is-leaving *) p')?.innerText ?? '');
   check('import-asks-with-counts', /Заменить все настройки/.test(askText) && /комнат 1 → 0/.test(askText) && /кнопки 1 → 1/.test(askText) && /будильники 0 → 0/.test(askText) && /тарифы 0 → 0/.test(askText), { askText });
   check('import-not-applied-before-yes', await page.evaluate(() => JSON.parse(localStorage.getItem('atom-home:config')).home.name !== 'Casa Atom'));
   await page.evaluate(() => document.querySelector('.at-setup-ask [data-answer="yes"]')?.click()); await page.waitForTimeout(500); await shot('setup-home-after-import');
@@ -132,10 +132,10 @@ try {
   await page.evaluate(() => (location.hash = '#setup')); await page.waitForTimeout(400);
   // 8a. «Импорт JSON»: broken, truncated and wrong-shaped text changes nothing and is said as an error, in Russian, in red
   await tabTo('Дом'); const hold = await cfg();
-  // SET-02 (03.12.2026): «Сохранено» is now the shell's toast (.hm-toast), and it outlives the save that said it (the art switch above): it is tapped
+  // SET-02 (03.12.2026): «Сохранено» is now the shell's toast (.hm-toast:not(.is-leaving)), and it outlives the save that said it (the art switch above): it is tapped
   // away before each paste, so a «Сохранено» / «импортирован» seen after the import can only be the import's own
-  const clearToast = async () => { for (let i = 0; i < 5 && await page.$('.hm-toast'); i++) { await page.evaluate(() => document.querySelector('.hm-toast')?.click()); await page.waitForTimeout(250); } return !(await page.$('.hm-toast')); };
-  const tryImport = async text => { const clear = await clearToast(); await page.evaluate(v => { const ta = document.querySelector('.at-json'); ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); }, text); await page.evaluate(() => document.querySelector('.at-setup-home [data-action="import"]')?.click()); await page.waitForTimeout(400); return page.evaluate(() => { const e = document.querySelector('.at-setup-home .at-setup-err'); return { err: e?.innerText ?? '', role: e?.getAttribute('role') ?? '', red: e ? getComputedStyle(e).color : '', asked: !!document.querySelector('.at-setup-ask'), note: document.querySelector('.hm-toast')?.innerText ?? '' }; }).then(r => ({ ...r, clear })); };
+  const clearToast = async () => { for (let i = 0; i < 5 && await page.$('.hm-toast:not(.is-leaving)'); i++) { await page.evaluate(() => document.querySelector('.hm-toast:not(.is-leaving)')?.click()); await page.waitForTimeout(250); } return !(await page.$('.hm-toast:not(.is-leaving)')); };
+  const tryImport = async text => { const clear = await clearToast(); await page.evaluate(v => { const ta = document.querySelector('.at-json'); ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); }, text); await page.evaluate(() => document.querySelector('.at-setup-home [data-action="import"]')?.click()); await page.waitForTimeout(400); return page.evaluate(() => { const e = document.querySelector('.at-setup-home .at-setup-err'); return { err: e?.innerText ?? '', role: e?.getAttribute('role') ?? '', red: e ? getComputedStyle(e).color : '', asked: !!document.querySelector('.at-setup-ask'), note: document.querySelector('.hm-toast:not(.is-leaving)')?.innerText ?? '' }; }).then(r => ({ ...r, clear })); };
   const full = await page.evaluate(() => localStorage.getItem('atom-home:config'));
   for (const [name, text, want] of [['truncated', full.slice(0, Math.floor(full.length / 2)), /не JSON/], ['broken', '{not json', /не JSON/], ['array', '[1,2,3]', /нет настроек панели/], ['empty-object', '{}', /нет настроек панели/], ['wrong-shape', '{"schemaVersion":1,"home":{"name":"X"},"rooms":[]}', /нет настроек панели/], ['other-json', '{"name":"package","version":"1.0.0"}', /нет настроек панели/]]) {
     const r = await tryImport(text), [cr, cg, cb] = (r.red.match(/\d+/g) ?? []).map(Number);
@@ -184,7 +184,7 @@ try {
   check('typing-a-date-deletes-nothing', (await tariffs()).length === first.length && (await page.evaluate(() => document.querySelectorAll('.at-setup-row[data-tariff-from]').length)) === first.length, { now: await tariffs() });
   await page.keyboard.press('Escape'); await page.evaluate(s => document.querySelector(s)?.blur(), `${row0} input[type=date]`); await page.waitForTimeout(300);
   check('escape-returns-the-stored-date', JSON.stringify(await tariffs()) === JSON.stringify(first));
-  const setField = async (sel, v) => { await page.evaluate(([s, v]) => { const i = document.querySelector(s); i.focus(); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); }, [sel, v]); await page.waitForTimeout(400); return page.evaluate(s => ({ err: document.querySelector(s)?.closest('.at-field')?.querySelector('.at-field-err')?.innerText ?? '', value: document.querySelector(s)?.value ?? null, note: document.querySelector('.hm-toast')?.innerText ?? '' }), sel); };
+  const setField = async (sel, v) => { await page.evaluate(([s, v]) => { const i = document.querySelector(s); i.focus(); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); }, [sel, v]); await page.waitForTimeout(400); return page.evaluate(s => ({ err: document.querySelector(s)?.closest('.at-field')?.querySelector('.at-field-err')?.innerText ?? '', value: document.querySelector(s)?.value ?? null, note: document.querySelector('.hm-toast:not(.is-leaving)')?.innerText ?? '' }), sel); };
   for (const [name, v, want] of [['half-typed', '', /Введите дату полностью/], ['year-0002', '0002-11-09', /Введите дату полностью/], ['future', '2999-01-01', /не позже сегодняшнего/], ['taken', todayKey, /уже есть цена/]]) {
     const r = await setField(`${row0} input[type=date]`, v);
     check(`tariff-date-${name}-refused-row-kept`, JSON.stringify(await tariffs()) === JSON.stringify(first) && want.test(r.err) && r.value === first[0].from, r);
@@ -197,7 +197,7 @@ try {
   const okPrice = await setField(`${row0} .at-field:nth-child(2) input`, '3,21');
   check('tariff-price-with-comma-saved', (await tariffs())[0].lei === 3.21 && !okPrice.err, { okPrice, now: await tariffs() });
   // the first keystroke after a save (while the toast «Сохранено» is still shown) is not eaten
-  await page.focus(`${row0} .at-field:nth-child(2) input`); await page.keyboard.press('End'); const hadNote = await page.evaluate(() => /Сохранено/.test(document.querySelector('.hm-toast')?.textContent ?? '')); await page.keyboard.type('7');
+  await page.focus(`${row0} .at-field:nth-child(2) input`); await page.keyboard.press('End'); const hadNote = await page.evaluate(() => /Сохранено/.test(document.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? '')); await page.keyboard.type('7');
   check('first-keystroke-after-a-save-is-kept', hadNote && (await page.evaluate(s => document.querySelector(s).value, `${row0} .at-field:nth-child(2) input`)) === '3,217', { hadNote, value: await page.evaluate(s => document.querySelector(s).value, `${row0} .at-field:nth-child(2) input`) });
   await page.keyboard.press('Escape'); await page.evaluate(s => document.querySelector(s).blur(), `${row0} .at-field:nth-child(2) input`); await page.waitForTimeout(200);
   const okDay = await setField(`${row0} input[type=date]`, '2024-02-29');
@@ -349,7 +349,7 @@ try {
     const refuseOnce = () => rel.evaluate(() => { const st = window.atomPreview.store, orig = st.save; st.save = async () => { st.save = orig; throw new Error('preview: refused once'); }; });
     const slowSaves = ms => rel.evaluate(ms => { const st = window.atomPreview.store; window.__origSave ??= st.save; st.save = ms ? async (c, o) => { await new Promise(r => setTimeout(r, ms)); return window.__origSave.call(st, c, o); } : window.__origSave; }, ms);
     const go = async hash => { await rel.evaluate(h => { location.hash = h; }, hash); await rel.waitForTimeout(450); };
-    const dropToast = async () => { if (await rel.$('.hm-toast')) { await rel.click('.hm-toast').catch(() => {}); await rel.waitForTimeout(300); } }; // the shell says the refusal in a toast over the foot of a phone's page; a person taps it away
+    const dropToast = async () => { if (await rel.$('.hm-toast:not(.is-leaving)')) { await rel.click('.hm-toast:not(.is-leaving)').catch(() => {}); await rel.waitForTimeout(300); } }; // the shell says the refusal in a toast over the foot of a phone's page; a person taps it away
     const form = () => rel.evaluate(() => { const f = document.querySelector('.at-setup-new'), i = [...f.querySelectorAll('input[type=text]')], sw = f.querySelector('.hm-setting [role=switch]'); return { label: i[0].value, service: i[1].value, entity: i[2].value, data: i[3].value, icon: f.querySelector('select').value, confirm: sw.getAttribute('aria-checked'), held: sw.getAttribute('aria-disabled'), hint: sw.getAttribute('aria-describedby') ? sw.getRootNode().getElementById(sw.getAttribute('aria-describedby'))?.textContent ?? '' : '' }; });
     const fill = (label, service, entity, data) => rel.evaluate(([label, service, entity, data]) => { const i = document.querySelectorAll('.at-setup-new input[type=text]'), set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }; set(i[0], label); set(i[1], service); set(i[2], entity); set(i[3], data); }, [label, service, entity, data]);
     const addBtn = '.at-setup-new > button.hm-pill.is-primary'; // («Добавить кнопку»; found the same way on the build before this step)
@@ -386,7 +386,7 @@ try {
     const row = await rel.evaluate(() => [...document.querySelectorAll('.at-setup-buttons .at-setup-row')].find(r => /Свет у всех/.test(r.innerText))?.innerText ?? '');
     check('release CODEX-001: what is stored is the owner\'s own flag (off); the list says the button asks', all?.confirm === false && /Спрашивать подтверждение/.test(row), { all, row });
     await go('#home'); await rel.evaluate(() => [...document.querySelectorAll('.hm-scene-custom')].find(x => /Свет у всех/.test(x.innerText))?.querySelector('.hm-scene-hit')?.click()); await rel.waitForTimeout(400);
-    check('release CODEX-001: …and on «Дом» it asks first, nothing sent before the answer', !!(await rel.$('.hm-confirm')) && (await rel.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws').length)) === 0);
+    check('release CODEX-001: …and on «Дом» it asks first, nothing sent before the answer', !!(await rel.$('.hm-confirm:not(.is-leaving *)')) && (await rel.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws').length)) === 0);
     await rel.keyboard.press('Escape'); await rel.waitForTimeout(300); await go('#setup?filter=buttons');
     // water, a lock, the alarm system: the form holds the switch exactly when «Дом» asks (the shared core's `mandatoryRisk` decides — the form never disagrees)
     for (const [service, entity, label] of [['valve.open_valve', 'valve.bath_water', 'Вода'], ['lock.unlock', 'lock.front_door', 'Замок'], ['alarm_control_panel.alarm_disarm', 'alarm_control_panel.home', 'Охрана']]) {
@@ -394,7 +394,7 @@ try {
       // SET-02 (03.12.2026): the previous button's «Сохранено» is the shell's toast now and still stands over «Добавить кнопку» at the foot of the phone's page: tapped away first, as a person would
       await dropToast(); await rel.click(addBtn); await rel.waitForTimeout(500);
       await go('#home'); await rel.evaluate(l => [...document.querySelectorAll('.hm-scene-custom')].find(x => x.innerText.includes(l))?.querySelector('.hm-scene-hit')?.click(), label); await rel.waitForTimeout(400);
-      const asks = !!(await rel.$('.hm-confirm')); if (asks) await rel.keyboard.press('Escape'); await rel.evaluate(() => { window.atomPreview.host.log.length = 0; }); await rel.waitForTimeout(250);
+      const asks = !!(await rel.$('.hm-confirm:not(.is-leaving *)')); if (asks) await rel.keyboard.press('Escape'); await rel.evaluate(() => { window.atomPreview.host.log.length = 0; }); await rel.waitForTimeout(250);
       check(`release CODEX-001: ${service} — the switch is held on exactly when «Дом» asks (held: ${f.held === 'true'}, asks: ${asks})`, (f.held === 'true') === asks && (f.held !== 'true' || f.confirm === 'true'), f);
       await go('#setup?filter=buttons'); }
     // CODEX-004: «Убрать фото» — the settings without it first; a refused save asks the house to delete nothing and keeps the photo; a saved one, then the file

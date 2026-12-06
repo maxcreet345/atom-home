@@ -42,7 +42,7 @@ try {
     // command path: light toggle calls callService once and shows the rejection
     await go('Свет'); await page.waitForTimeout(400);
     await page.evaluate(() => document.querySelector('atom-home-panel').shadowRoot.querySelector('.hm-light-hit')?.click()); await page.waitForTimeout(500);
-    check(`${tag}/command-via-callService`, await page.evaluate(() => window.calls.length === 1 && window.calls[0][0] === 'light' && !!document.querySelector('atom-home-panel').shadowRoot.querySelector('.hm-toast')), { calls: await page.evaluate(() => window.calls) });
+    check(`${tag}/command-via-callService`, await page.evaluate(() => window.calls.length === 1 && window.calls[0][0] === 'light' && !!document.querySelector('atom-home-panel').shadowRoot.querySelector('.hm-toast:not(.is-leaving)')), { calls: await page.evaluate(() => window.calls) });
     await page.close();
   }
   // release 0: an integration with config revisions — saves carry the revision, a conflict or a failed write is shown and never reported as saved
@@ -67,7 +67,7 @@ try {
     await page.waitForFunction(() => !!document.querySelector('atom-home-panel')?.shadowRoot?.querySelector('.at-shell .hm-page'), null, { timeout: 15000 });
     await page.evaluate(() => { location.hash = '#setup'; }); await page.waitForTimeout(600);
     const flip = () => page.evaluate(() => document.querySelector('atom-home-panel').shadowRoot.querySelector('.at-setup-row .hm-switch')?.click());
-    const ui = () => page.evaluate(() => { const r = document.querySelector('atom-home-panel').shadowRoot; return { note: r.querySelector('.at-note')?.innerText ?? '', toast: r.querySelector('.hm-toast')?.innerText ?? '', on: r.querySelector('.at-setup-row .hm-switch')?.getAttribute('aria-checked') ?? r.querySelector('.at-setup-row .hm-switch')?.className }; });
+    const ui = () => page.evaluate(() => { const r = document.querySelector('atom-home-panel').shadowRoot; return { note: r.querySelector('.at-note')?.innerText ?? '', toast: r.querySelector('.hm-toast:not(.is-leaving)')?.innerText ?? '', on: r.querySelector('.at-setup-row .hm-switch')?.getAttribute('aria-checked') ?? r.querySelector('.at-setup-row .hm-switch')?.className }; });
     const before = await ui();
     await flip(); await page.waitForTimeout(400);
     const ok = await ui(), sent = await page.evaluate(() => window.sets.slice());
@@ -86,7 +86,7 @@ try {
     const failed = await ui();
     check('revision/failed-write-undone', /Не удалось сохранить/.test(failed.toast) && failed.on === pre.on && !/^Сохранено$/.test(failed.toast) && await page.evaluate(() => JSON.stringify(window.backend.stored) === window.storedBefore), { pre, failed });
     // after the errors the panel saves normally again
-    await page.evaluate(() => document.querySelector('atom-home-panel').shadowRoot.querySelector('.hm-toast')?.click());
+    await page.evaluate(() => document.querySelector('atom-home-panel').shadowRoot.querySelector('.hm-toast:not(.is-leaving)')?.click());
     await flip(); await page.waitForTimeout(500);
     check('revision/recovers-after-errors', (await ui()).toast === 'Сохранено', await ui());
     check('revision/before-state-recorded', !!before.on, before);

@@ -70,7 +70,7 @@ try {
       check(`${label}: l6 — «−» of a radiator at its minimum is disabled, «+» is not`, atMin.length >= 1 && atMin.every(x => x.down === true && x.up === false), atMin);
       if (offOne) {
         const n0 = (await cmds()).length; await page.click(`.ah-thermo[data-device-key="${offOne.key}"] .ah-chev.is-up`); await page.waitForTimeout(350);
-        const ask = await page.evaluate(() => document.querySelector('.hm-confirm p')?.textContent ?? null);
+        const ask = await page.evaluate(() => document.querySelector('.hm-confirm:not(.is-leaving *) p')?.textContent ?? null);
         check(`${label}: f67 — «+» of a switched-off thermostat in «Климат» asks «Включить отопление на N°?» and sends nothing`, /Включить отопление на \d/.test(ask ?? '') && (await cmds()).length === n0, { ask, sent: (await cmds()).length - n0 });
         await page.keyboard.press('Escape'); await page.waitForTimeout(250);
         // f75 / l32 / l55: the same thermostat heating — three quick «+» are ONE command with the sum, the number on the tile follows every tap
@@ -113,7 +113,7 @@ try {
         const on = await page.evaluate(() => ({ badge: document.querySelector('.hm-sheet-head .hm-badge')?.textContent ?? null, aria: document.querySelector('.hm-sheet .ah-power')?.getAttribute('aria-disabled') ?? null }));
         await page.evaluate(() => window.atomPreview.setOnline(false)); await page.waitForTimeout(300); const n0 = (await cmds()).length;
         const off = await page.evaluate(() => { const b = document.querySelector('.hm-sheet .ah-power'); return { badge: document.querySelector('.hm-sheet-head .hm-badge')?.textContent ?? null, aria: b?.getAttribute('aria-disabled') ?? null, busy: b?.getAttribute('aria-busy') ?? null, disabled: b?.disabled ?? null }; });
-        await page.click('.hm-sheet .ah-power', { force: true }); /* Playwright itself will not press an aria-disabled button */ await page.waitForTimeout(350); const toast = await page.evaluate(() => document.querySelector('.hm-toast')?.textContent ?? null);
+        await page.click('.hm-sheet .ah-power', { force: true }); /* Playwright itself will not press an aria-disabled button */ await page.waitForTimeout(350); const toast = await page.evaluate(() => document.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? null);
         check(`${label}: f56 — on the line the sheet has no «Нет связи» and its power row is not marked`, on.badge === null && on.aria === null, on);
         check(`${label}: f56 — off the line the sheet's head says «Нет связи с домом» and the power row is aria-disabled, not disabled`, off.badge === 'Нет связи с домом' && off.aria === 'true' && off.busy === null && off.disabled === false, off);
         check(`${label}: f56 — a press sends nothing and says why`, (await cmds()).length === n0 && /Нет связи с домом/.test(toast ?? ''), { toast, sent: (await cmds()).length - n0 });
@@ -148,7 +148,7 @@ try {
     check(`${label}: the snapshot has scene tiles (the owner's buttons) — the wait cannot be checked without them`, scenes.length > 0);
     if (scenes.length) {
       await page.evaluate(() => { window.atomPreview.setAccept(true); window.atomPreview.setDelay(1500); window.__n = window.atomPreview.host.log.length; });
-      const confirmFree = await page.evaluate(() => { const hits = [...document.querySelectorAll('.ah-scene .hm-scene-hit')]; hits[hits.length - 1].click(); return new Promise(r => setTimeout(() => r(!document.querySelector('.hm-confirm')), 250)); });
+      const confirmFree = await page.evaluate(() => { const hits = [...document.querySelectorAll('.ah-scene .hm-scene-hit')]; hits[hits.length - 1].click(); return new Promise(r => setTimeout(() => r(!document.querySelector('.hm-confirm:not(.is-leaving *)')), 250)); });
       if (confirmFree) {
         const wait = await page.evaluate(() => { const hits = [...document.querySelectorAll('.ah-scene .hm-scene-hit')], b = hits[hits.length - 1]; const r = { pending: b.closest('.ah-scene').classList.contains('is-pending'), busy: b.getAttribute('aria-busy'), aria: b.getAttribute('aria-disabled'), disabled: b.disabled, text: b.querySelector('small')?.textContent }; b.click(); return r; });
         await page.waitForFunction(() => !document.querySelector('.ah-scene.is-pending'), null, { timeout: 15000 }).catch(() => {});

@@ -85,7 +85,7 @@ for (const [w, h, theme] of [[360, 792, 'light'], [320, 568, 'dark']]) {
   await add.evaluate(b => { const sc = (() => { let e = b.parentElement; while (e && !(e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e ?? document.scrollingElement; })(); const r = b.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (innerHeight - 110); }); await page.waitForTimeout(250);
   await page.evaluate(() => { const st = window.atomPreview.store, orig = st.save; st.save = async () => { st.save = orig; throw new Error('preview: refused once'); }; });
   await add.click(); await page.waitForTimeout(700);
-  const m = await page.evaluate(() => { const t = document.querySelector('.hm-toast'), b = document.querySelector('.at-setup-new > button.hm-pill.is-primary'); if (!t || !b) return { toast: !!t };
+  const m = await page.evaluate(() => { const t = document.querySelector('.hm-toast:not(.is-leaving)'), b = document.querySelector('.at-setup-new > button.hm-pill.is-primary'); if (!t || !b) return { toast: !!t };
     const a = t.getBoundingClientRect(), c = b.getBoundingClientRect(); return { toast: true, top: t.classList.contains('is-top'), meets: a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom, t: [Math.round(a.top), Math.round(a.bottom)], b: [Math.round(c.top), Math.round(c.bottom)] }; });
   await page.screenshot({ path: resolve(out, '4-refused-add-360.png') });
   check('4 360x792: the refusal is said (a toast) and it does not lie over «Добавить кнопку» — it stands at the top instead', m.toast && m.meets === false && m.top === true, m);
