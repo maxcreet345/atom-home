@@ -105,7 +105,7 @@ type View = 'main' | 'journal' | 'plan' | 'stats' | 'desiccant' | 'settings';
 /** ST-15: the sheet scrolls so that `el` — or, when `el` is taller than what is seen, `safe` — stands whole in the part of the sheet a person sees:
  * the sheet ∩ the scrim ∩ the visual viewport, under the sheet's head when it stays on top, 8 px inside. `hidden`: only when `el` is not whole in sight already. */
 function reveal(sheet: HTMLElement, el: HTMLElement, safe: HTMLElement, hidden = false) {
-  const s = sheet.getBoundingClientRect(), vv = window.visualViewport, scrim = (sheet.getRootNode() as Document | ShadowRoot).querySelector?.('.hm-scrim')?.getBoundingClientRect();
+  const s = sheet.getBoundingClientRect(), vv = window.visualViewport, scrim = (sheet.getRootNode() as Document | ShadowRoot).querySelector?.('.hm-scrim:not(.is-leaving)')?.getBoundingClientRect();
   let top = Math.max(s.top, vv ? vv.offsetTop : 0), bottom = Math.min(s.bottom, vv ? vv.offsetTop + vv.height : innerHeight);
   if (scrim && scrim.height > 0) { top = Math.max(top, scrim.top); bottom = Math.min(bottom, scrim.bottom); }
   const head = sheet.querySelector<HTMLElement>('.hm-sheet-head'); if (head && /sticky|fixed/.test(getComputedStyle(head).position)) { const h = head.getBoundingClientRect(); if (h.bottom > top && h.top < bottom) top = Math.max(top, h.bottom); }

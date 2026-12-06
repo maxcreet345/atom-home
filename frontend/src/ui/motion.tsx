@@ -30,6 +30,9 @@ export function useLeaveGhost(root: { current: HTMLElement | null }) {
   useEffect(() => {
     const host = root.current; if (!host || typeof MutationObserver !== 'function') return;
     const reduce = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+    const scrolled = new WeakMap<Element, number>(); // a detached sheet reads scrollTop 0: its last scroll is kept while it lives
+    const onScroll = (e: Event) => { const el = e.target as Element; if (el instanceof HTMLElement && el.classList.contains('hm-sheet')) scrolled.set(el, el.scrollTop); };
+    host.addEventListener('scroll', onScroll, { capture: true, passive: true });
     const ghostOf = (gone: HTMLElement, parent: Node, next: Node | null) => {
       if (reduce?.matches || !parent.isConnected || gone.classList.contains('is-leaving')) return;
       const sheet = gone.querySelector<HTMLElement>('.hm-sheet');
@@ -40,7 +43,7 @@ export function useLeaveGhost(root: { current: HTMLElement | null }) {
       ghost.removeAttribute('id'); ghost.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
       ghost.querySelectorAll('audio').forEach(m => m.remove());
       parent.insertBefore(ghost, next && next.parentNode === parent ? next : null);
-      const top = sheet?.scrollTop ?? 0, g = ghost.querySelector<HTMLElement>('.hm-sheet'); if (g && top) g.scrollTop = top;
+      const top = sheet ? scrolled.get(sheet) ?? 0 : 0, g = ghost.querySelector<HTMLElement>('.hm-sheet'); if (g && top) g.scrollTop = top;
       setTimeout(() => ghost.remove(), 220);
     };
     const mo = new MutationObserver(list => { for (const m of list) m.removedNodes.forEach(n => {
@@ -48,6 +51,6 @@ export function useLeaveGhost(root: { current: HTMLElement | null }) {
       if (n.matches(LEAVES)) ghostOf(n, m.target, m.nextSibling);
     }); });
     mo.observe(host, { childList: true, subtree: true });
-    return () => mo.disconnect();
+    return () => { mo.disconnect(); host.removeEventListener('scroll', onScroll, { capture: true }); };
   }, []);
 }

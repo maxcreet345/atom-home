@@ -287,7 +287,7 @@
 .hm-shell .ah-tile:has(.ah-tile-hit:active),.hm-shell .hm-room:active,.hm-shell .ah-pill:active,.hm-shell .hm-pill:active:not(:disabled),.hm-shell .ah-mode:active .ah-mode-glyph,.hm-shell .hm-round:active:not(:disabled),.hm-shell .ah-power:active:not(:disabled){transform:scale(.95);transition-duration:.08s}
 .hm-shell .ah-glyph,.hm-shell .ah-row-icon,.hm-shell .ah-value-head,.hm-shell .hm-status-icon{transition:background-color .22s ease,color .22s ease,transform .32s var(--ah-spring)}
 .hm-shell .ah-tile.is-turning-on .ah-glyph{animation:ah-glyph .4s var(--ah-spring)}
-@keyframes ah-glyph{0%{transform:scale(.85)}60%{transform:scale(1.08)}100%{transform:none}}
+@keyframes ah-glyph{0%{transform:scale(.85)}60%{transform:scale(1.08)}100%{transform:none}}@keyframes ah-glyph-on{0%{transform:scale(.85)}60%{transform:scale(1.08)}100%{transform:none}}
 /* waiting for Home Assistant = breathing */
 .hm-shell .ah-tile.is-pending,.hm-shell .hm-row.is-pending{animation:ah-breathe 1.2s ease-in-out infinite}
 @keyframes ah-breathe{0%,100%{opacity:1}50%{opacity:.6}}
