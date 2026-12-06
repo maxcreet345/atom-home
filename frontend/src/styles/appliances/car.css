@@ -29,7 +29,7 @@
 .hm-shell.is-wide:not(.is-compact) .ah-grid>.at-car-tile .at-car-tile-pic,.hm-shell .at-slot .at-car-tile .at-car-tile-pic{flex:1 1 0;min-height:0;max-width:none;display:flex;justify-content:center;align-items:flex-end;margin-bottom:6px}
 .hm-shell.is-wide:not(.is-compact) .ah-grid>.at-car-tile .at-car-tile-pic .at-car-photo,.hm-shell .at-slot .at-car-tile .at-car-tile-pic .at-car-photo{height:100%;width:auto;max-width:min(100%,250px)}
 .hm-shell .at-car-tile .at-car-photo.is-tall img{width:84%;left:8%}
-.hm-shell .at-car-soc{display:flex;align-items:baseline;justify-content:space-between;gap:8px;width:100%}
+.hm-shell .at-car-soc{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 8px;width:100%;min-width:0}
 .hm-shell .at-car-soc b{font-size:2.5rem;font-weight:300;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.hm-shell .at-car-soc b i{font-style:normal;font-size:1.125rem;color:var(--ah-muted);margin-left:1px}
 .hm-shell .at-car-soc span{font-size:1.0625rem;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hm-shell .at-car-bar{position:relative;flex:none;height:12px;border-radius:999px;background:var(--car-fill);width:100%}

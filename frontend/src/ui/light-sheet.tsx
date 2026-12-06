@@ -48,7 +48,7 @@ function VSlider({ pct, on, kelvin, disabled, offline, label, offText, onChange,
   // a held arrow goes through the throttle like a drag (the last value always arrives): not one command per repeat of the key
   const key = (e: KeyboardEvent) => { const base = on ? pct : 0, v = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? base + 5 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? base - 5 : e.key === 'PageUp' ? base + 20 : e.key === 'PageDown' ? base - 20 : e.key === 'Home' ? 1 : e.key === 'End' ? 100 : null; if (v !== null) { e.preventDefault(); onChange(Math.max(1, Math.min(100, v))); } };
   return <div ref={ref} className={`at-vs ${on ? 'is-on' : ''} ${drag ? 'is-drag' : ''} ${disabled ? 'is-disabled' : ''}`} role="slider" aria-orientation="vertical" aria-valuemin={1} aria-valuemax={100} aria-valuenow={Math.max(1, pct)} aria-valuetext={on && !disabled ? `${pct} %` : offText} aria-disabled={disabled || offline || undefined} aria-label={label} tabIndex={disabled ? -1 : 0} style={`--p:${on ? pct : 0}%;--k:${kelvinColor(kelvin ?? 4000)}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(false)} onKeyDown={key}>
-    <div className="at-vs-fill" /><b className="at-vs-pct">{on ? <>{pct}<i> %</i></> : '—'}</b><span className="at-vs-bulb"><Icon name="light" size={26} /></span>
+    <div className="at-vs-fill" /><b className="at-vs-pct">{on ? <>{pct}<i> %</i></> : '—'}</b>{on && <b className="at-vs-pct is-lit" aria-hidden="true">{pct}<i> %</i></b>}<span className="at-vs-bulb"><Icon name="light" size={26} /></span>
   </div>;
 }
 /** Colour temperature strip: warm → cold, drag or tap, commits on release. */

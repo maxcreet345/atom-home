@@ -239,8 +239,10 @@
 .hm-shell .at-vs.is-disabled{opacity:.5;cursor:default}
 .hm-shell .at-vs-fill{position:absolute;left:0;right:0;bottom:0;height:var(--p,0%);background:linear-gradient(180deg,#fff3dc,var(--k,#ffe9c7));transition:height .2s var(--ah-ease),background .3s ease}
 .hm-shell .at-vs.is-drag .at-vs-fill{transition:background .3s ease}
-.hm-shell .at-vs-pct{position:absolute;left:0;right:0;top:22px;text-align:center;font-size:1.875rem;font-weight:700;letter-spacing:-1px;color:var(--ah-ink);font-variant-numeric:tabular-nums;pointer-events:none}.hm-shell .at-vs-pct i{font-style:normal;font-size:1rem;font-weight:600}
+.hm-shell .at-vs-pct{position:absolute;inset:0;padding-top:22px;text-align:center;line-height:1.15;font-size:1.875rem;font-weight:700;letter-spacing:-1px;color:var(--ah-ink);font-variant-numeric:tabular-nums;pointer-events:none}.hm-shell .at-vs-pct i{font-style:normal;font-size:1rem;font-weight:600}
 .hm-shell .at-vs:not(.is-on) .at-vs-pct{color:var(--ah-muted)}
+/* audit 06.12.2026 (RL-23): the cream fill reaches the number from 80 % up, and white on cream was 1.1:1 in the dark theme; the number is drawn twice — the theme's ink where the fill is not, dark ink where it is — so even a number half over the fill's edge stays readable; the cut follows the fill */
+.hm-shell .at-vs.is-on .at-vs-pct{clip-path:inset(0 0 var(--p,0%) 0);transition:clip-path .2s var(--ah-ease)}.hm-shell .at-vs.is-on .at-vs-pct.is-lit{color:#1c1c1e;clip-path:inset(calc(100% - var(--p,0%)) 0 0 0)}.hm-shell .at-vs:not(.is-on) .at-vs-pct.is-lit{display:none}.hm-shell .at-vs.is-drag .at-vs-pct{transition:none}
 .hm-shell .at-vs-bulb{position:absolute;left:0;right:0;bottom:18px;display:grid;place-items:center;color:var(--ah-muted);pointer-events:none;transition:color .3s}.hm-shell .at-vs.is-on .at-vs-bulb{color:#6b4e12}
 .hm-shell .at-light-side{display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-width:0}
 .hm-shell .at-light-state b{display:block;font-size:1.375rem;font-weight:600;letter-spacing:-.4px;line-height:1.15}.hm-shell .at-light-state small{display:block;color:var(--ah-muted);font-size:.8125rem;font-variant-numeric:tabular-nums}
@@ -268,7 +270,7 @@
 .hm-shell button.at-amb-dot.is-white{width:28px;height:28px;margin-left:4px}
 .hm-shell .at-amb-range{width:100%;accent-color:var(--c,#ff7eb6)}
 .hm-shell .at-relay-hero .ah-hero-glyph{width:84px;height:84px;transition:background-color .3s,color .3s,box-shadow .3s}
-.hm-shell .at-relay-glyph.is-on{background:#ffcc00;color:#2a1d06;box-shadow:0 0 36px 4px #ffcc0088}.hm-shell .at-relay-glyph.is-turning-on{animation:ah-glyph-on .5s var(--ah-spring),at-glow .9s ease-out}
+.hm-shell.ah-shell[data-theme] .at-relay-glyph.is-on,.hm-shell .at-relay-glyph.is-on{background:#ffcc00;color:#2a1d06;box-shadow:0 0 36px 4px #ffcc0088}.hm-shell .at-relay-glyph.is-turning-on{animation:ah-glyph-on .5s var(--ah-spring),at-glow .9s ease-out}
 .hm-shell .hm-sheet.is-roomy{width:min(860px,100%);max-width:860px}
 .hm-shell .hm-sheet.is-roomy .at-light-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .is-narrow .at-vs{width:110px;height:250px}
@@ -1290,7 +1292,7 @@
 /* 30.11.2026 — the street's sheet (ui/weather-sheet.tsx): the shade's temperature large, the sky's word, four readings, the sensors */
 .hm-shell .at-street .at-boiler-tile{background:var(--ah-group);border:0;padding:12px 14px;border-radius:18px}
 .hm-shell .at-street-hero{display:grid;gap:6px;padding:18px 20px;border-radius:18px;background:var(--ah-group)}
-.hm-shell .at-street-now{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:16px;align-items:end}
+.hm-shell .at-street-now{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:16px;align-items:end}
 .hm-shell .at-street-now b{grid-row:1/3;font-size:4.25rem;line-height:.95;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .hm-shell .at-street-now b i{font-style:normal;font-weight:400;opacity:.55}
 .hm-shell .at-street-now span{font-size:1.25rem;font-weight:600}
@@ -1316,3 +1318,49 @@
 .hm-shell .hm-head>.at-head-row>.at-add-card-row{padding:0;flex-wrap:nowrap;gap:8px}
 .hm-shell:is(.is-narrow,.is-short) .hm-head>.at-head-row .hm-pill{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;border-radius:50%;gap:0}
 .hm-shell:is(.is-narrow,.is-short) .hm-head>.at-head-row .at-pill-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* ── Audit 06.12.2026, lane «visual»: a readable pair per theme for every coloured word (A-04). The theme colours, the wall and the look stay;
+   only the text over them gets the shade that holds 4.5:1, and in the dark theme a tinted pad gets a smoked base under its tint, so the
+   wall's bright patches (glass-clear's blue and violet light, the classic wall's green stripes) no longer read through it. ── */
+.hm-shell.ah-shell{--ah-red-ink:#b3261e;--ah-red-fill:#c4221a;--ah-red-on:#fff;--ah-smoke:#0b1e22e6}
+.hm-shell.ah-shell[data-theme="dark"]{--ah-red-ink:#ffb0a8;--ah-red-fill:#ff3b30;--ah-red-on:#1c1c1e}
+/* SYS6-01, SETUP-01: red words and red answers (white on #ff3b30 was 3.55:1, red on a grey chip 2.7:1 in the light theme) */
+.hm-shell.ah-shell :is(.at-setup-home .at-setup-reset,.at-sys-attn.is-danger:not(.is-active),.at-gas.is-off .at-gas-note,.hm-badge.tone-danger){color:var(--ah-red-ink)}
+.hm-shell.ah-shell :is(.hm-confirm .is-primary:is(.risk-security,.risk-system),.at-vac-pill.is-danger,.at-sys-attn.is-danger.is-active){background:var(--ah-red-fill);border-color:var(--ah-red-fill);color:var(--ah-red-on)}
+/* SYS6-04: «обязательно» in the accent's ink, not its fill colour */
+.hm-shell.ah-shell .at-cards-field em.at-cards-req{color:var(--ah-accent-ink)}
+/* SYS6-07: «‹ Комнаты» over the lavender light of the light wall */
+.hm-shell.ah-shell:not([data-theme="dark"]) .hm-back{color:#4a42b0}
+/* SYS6-07: small words lying on the dark wall itself take the full ink (as the light look takes #4a4a50 for the same places) */
+.hm-shell.ah-shell[data-theme="dark"] :is(header.hm-head .hm-head-title p,p.at-car-headline,.at-lights-bar span,.at-sys-room>h3,.rm-live-head small){color:var(--ah-ink)}
+/* the dark theme's cards and chips were a white veil (7.5 %) that lifted the wall's bright patches under white words: now smoked glass with the
+   same veil on top — over the dark wall they look as before, over a bright patch they stay dark (SYS6-07, SYS6-19, the heating and room cards) */
+.hm-shell.ah-shell.ah-shell[data-theme="dark"]{--rm-card:rgba(51,70,75,.45);--hz-card:rgba(51,70,75,.45);--vz-card:rgba(51,70,75,.45);--at-fd-card:rgba(51,70,75,.45);--at-air-card:rgba(51,70,75,.45);--os-card:rgba(51,70,75,.45)}
+.hm-shell.ah-shell[data-theme="dark"] .rm-live-list li{background:#ffffff0d}.hm-shell.ah-shell[data-theme="dark"] .rm-live-name small{color:#ffffffeb}
+/* SYS6-02: «Греет», «Запрос тепла»; SYS6-03: the room's header in warning (and its blue «всё в порядке»); SYS6-19: the dock's buttons — the tint over a smoked base */
+.hm-shell.ah-shell[data-theme="dark"] :is(.at-heat-badge.is-heating,.at-heat-relay.is-on){background:linear-gradient(#ff7a1a33,#ff7a1a33),var(--ah-smoke);color:#ffc394}
+.hm-shell.ah-shell[data-theme="dark"] .at-heat-badge.is-window{background:linear-gradient(#0a84ff2e,#0a84ff2e),var(--ah-smoke)}.hm-shell.ah-shell[data-theme="dark"] .at-heat-badge.is-offline{background:linear-gradient(#ff3b302e,#ff3b302e),var(--ah-smoke)}
+.hm-shell.ah-shell[data-theme="dark"] .rm-hero{background-color:#0b1e22c7}
+.hm-shell.ah-shell[data-theme="dark"] :is(.at-vac-routine,.at-vac-dockbtn:not(.is-on)){background:linear-gradient(rgba(76,157,255,.22),rgba(76,157,255,.22)),var(--ah-smoke);color:#d9eaff}
+.hm-shell.ah-shell[data-theme="dark"] .at-vac-room-n{color:var(--ah-ink)}
+.hm-shell.ah-shell[data-theme="dark"] .at-heat-mode button.is-on{background:linear-gradient(#ffffff2e,#ffffff2e),var(--ah-smoke)}
+.hm-shell.ah-shell:not([data-theme="dark"]) :is(.at-heat-badge.is-heating,.at-heat-relay.is-on){color:#9a3c08}
+.hm-shell.ah-shell.ah-shell[data-theme="dark"] .rm-tile:not(.is-on) .rm-tile-act{background:linear-gradient(color-mix(in srgb,var(--rm-tint) 22%,transparent),color-mix(in srgb,var(--rm-tint) 22%,transparent)),var(--ah-smoke)}
+/* the last words under 4.5:1 in the full pass (06.12.2026): the free-building warning of «Доступ», the charge details of «Машина» over the light wall's warm patch, «Выключить NAS» */
+.hm-shell.ah-shell:not([data-theme="dark"]) .at-access-warn{color:#8a4500}.hm-shell.ah-shell[data-theme="dark"] .at-access-warn{color:#ffcf8a}
+.hm-shell.ah-shell:not([data-theme="dark"]) .at-car-dl small{color:#4a4a50}
+.hm-shell.ah-shell .at-nas-power-btn.is-shutdown{color:var(--ah-red-ink)}
+/* SC-30: a switch's refusal stands under the switch itself */
+.hm-shell .at-sec-set-loads li{flex-wrap:wrap}.hm-shell .at-sec-set-loads li>.at-sec-err-row{flex-basis:100%;margin:-6px 0 8px}
+/* SYS6-06: a checked radio (the heating's «Авто / Ручной») is marked in forced colours like the pressed segments */
+@media (forced-colors:active){.hm-shell :is([role="radio"][aria-checked="true"],[role="tab"][aria-selected="true"],[role="switch"][aria-checked="true"]){outline:2px solid Highlight;outline-offset:-2px}}
+/* SYS6-05 (audit 06.12.2026), text at 150–200 %: a list never grows wider than its sheet (a long setting's name pushed its switch and slider
+   past the edge), a slider's name wraps above its value instead of being cut; the heating card's title shrinks with a narrow panel instead of
+   running under the radiator */
+.hm-shell :is(.ah-rows,.ah-group){grid-template-columns:minmax(0,1fr)}
+.hm-shell .ah-slider .ah-row-text{flex-wrap:wrap;column-gap:8px}.hm-shell .ah-slider .ah-row-text strong{white-space:normal;min-width:0}
+.hm-shell .at-heat-hero-text h2{font-size:min(1.5rem,calc(var(--hm-width)*.075));overflow-wrap:break-word}
+/* the street's big number gives way to the sky's word on a narrow panel with large text («Облачно» was cut at 150 %) */
+.hm-shell .at-street-hero{container-type:inline-size}.hm-shell .at-street-now span{min-width:0;overflow-wrap:break-word}
+@container (max-width:17em){.hm-shell .at-street-now{grid-template-columns:minmax(0,1fr)}.hm-shell .at-street-now b{grid-row:auto}}
+.hm-shell .at-street-grid.at-boiler-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
+.hm-shell .at-heat-room header{flex-wrap:wrap}.hm-shell .at-heat-room header strong{min-width:0;overflow-wrap:break-word}
