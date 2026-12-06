@@ -48,7 +48,7 @@ import { WeatherSheet, SKY_ICON, deg } from './weather-sheet.tsx';
 import { GasCard } from './gas-card.tsx';
 import { gasMeters } from '../model/gas.ts';
 import { readHeating } from '../model/heating.ts';
-import { readSecurity, delayClock } from '../model/security.ts';
+import { readSecurity, delayClock, type Security } from '../model/security.ts';
 import { SecurityTile, SecurityPanel, secTabOf, type MotionSensor } from './security.tsx';
 import { deviceVerdicts, LIST_GROUPS, APPLIANCE_MODULES, type ListVerdict, type ListGroup } from '../model/device-list.ts';
 import { kindOf } from '../model/room.ts';
@@ -308,7 +308,8 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     alarms.forEach((x, i) => {
       if (!ringOpensOnce(x.a.entityId, before[i], after[i], houseNow(registry.states))) return; // a real ring only: not the entity coming back from «unavailable», an HA restart or a reconnect with an old ring
       const dev = enabled.find(d => d.primary.id === x.m.entities.camera); if (!dev) return;
-      if (view.device && view.device !== dev.key) { setRingBanner({ key: dev.key, seconds: x.a.seconds }); setTimeout(() => { setRingBanner(b => b?.key === dev.key ? null : b); ringGone(); }, x.a.seconds * 1000); return; }
+      // SC-35 (audit 06.12.2026): an open question («Снять дом с охраны?») is not dropped by a ring: the ring waits beside it as over an open sheet
+      if ((view.device && view.device !== dev.key) || confirmNow.current) { setRingBanner({ key: dev.key, seconds: x.a.seconds }); setTimeout(() => { setRingBanner(b => b?.key === dev.key ? null : b); ringGone(); }, x.a.seconds * 1000); return; }
       openAlarm(dev.key, x.a.seconds);
     });
   }, [alarmStates]);
@@ -468,6 +469,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   if (host.online) { for (const m of modules) { const text = m.def.alert?.(registry, m.entities, t); if (text) applianceAlerts.push({ id: `mod:${m.def.id}`, text, place: m.def.sheetKey ? { section: 'systems' as const, device: m.def.sheetKey } : { section: 'systems', filter: 'attention' } }); }
     for (const f of fountains) { const key = fountainKey(f.deviceId); applianceAlerts.push({ id: f.id, text: t('fx.alert' as Key, { name: t('fx.fountain' as Key), what: f.what.join(', ') }), place: key ? { section: 'systems' as const, device: key } : { section: 'systems', filter: 'attention' } }); } }
   const status: HouseStatus = houseStatus({ carAlarms, carTires, applianceAlerts, resting, online: host.online, security, heating, vacuum, boiler: boilerMod ? { pressure: Number.isFinite(boilerP) ? boilerP : null } : null, devices: enabled, roomName, nameOf: d => inRoomName(d, roomName(d.roomId)), pages: new Set(pages) }, t);
+  // SC-29 (audit 06.12.2026): the rooms' overview marks gas, water and an open entrance door, as the room's own page does
   const SEC_KINDS = new Set(['alarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'deadBattery', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'quiet']), secItems = status.items.filter(i => SEC_KINDS.has(i.kind));
   const secStatus: HouseStatus = { tone: secItems.some(i => i.tone === 'danger') ? 'danger' : secItems.length ? 'warn' : 'ok', title: secItems.length ? t('status.attention' as Key, { n: secItems.length }) : t('status.secOk' as Key), items: secItems };
   const title = view.section === 'setup' ? t('setup.title') : view.section === 'rooms' && view.room ? roomName(view.room) : view.section === 'home' ? home.name : inSystems ? t('section.systems') /* «Устройства» */ : t(`section.${view.section}` as Key);
@@ -571,7 +573,8 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   useEffect(() => { if (repaired) { replaceView(navigationWindow, repaired); setConfirm(null); setView(repaired); } });
   // A question about a device that has gone silent meanwhile is withdrawn: its answer could not be carried out.
   const asked = confirm ? enabled.find(d => d.key === confirm.device.key) : undefined;
-  useEffect(() => { if (confirm && asked && !asked.primary.available) { setConfirm(null); notify(`${asked.name}: ${t('state.unavailable').toLowerCase()}`); } });
+  // SC-33 (audit 06.12.2026): the question goes when the entity it would command is gone — a camera's shutter answers while its picture does not; the name as its tile says it
+  useEffect(() => { const target = confirm ? registry.states[confirm.action.entityId] : undefined; if (confirm && asked && (target ? target.state === 'unavailable' : !asked.primary.available)) { setConfirm(null); notify(`${inRoomName(asked, roomName(asked.roomId))}: ${t('state.unavailable').toLowerCase()}`); } });
   return <PhotoOf.Provider value={photoOf}><div className={`hm-shell daily-shell at-shell ah-shell ${bannersH ? 'has-banners' : ''} ${host.online ? '' : 'is-offline'} ${wide && !short ? 'daily-fit-screen' : ''} ${panel.classes} hm-route-${view.section} ${settled.current ? 'is-settled' : ''}`} ref={shellRef} onPointerDownCapture={e => { lastPress.current = { el: e.target as Element, at: Date.now() }; }} lang={lang} data-theme={config.home.theme} data-look={config.home.look} style={`--hm-height:${viewport.height}px;--hm-width:${viewport.width}px;--ah-banners-h:${bannersH}px${panel.scale !== 1 ? `;zoom:${panel.scale}` : ''}`}><LayoutProvider host={host} t={t}>
     <div className="ah-wallpaper" aria-hidden="true" />
     <button type="button" className="at-skip" inert={modal || undefined} onClick={() => mainRef.current?.focus()}>{t('ui.skip')}</button>
@@ -598,7 +601,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
         {view.section === 'home' && <HouseStatusStrip status={status} go={go} t={t} />}
         {view.section === 'home' && <Overview ownTile={k => (v => v ? ownTile(v, 'home') : null)(cardViews.find(c => c.device.key === k))} listedCount={listed.length + applianceModules.length} sceneDone={done} shownRooms={rooms} vacPics={vacPics} vacuum={vacuum} security={security} officeSec={officeSec} heating={heating} office={office} grid={grid} home={home} registry={registry} config={config} modules={modules} player={player} tileState={tileState} host={host} runner={runner} toggle={toggle} go={go} t={t} lang={lang} now={now} camViews={camViews} />}
         {view.section === 'rooms' && !view.room && rooms.length === 0 && <p className="hm-muted at-empty">{t('ui.firstRun')}</p>}
-        {view.section === 'rooms' && !view.room && <RoomsPage rooms={rooms.map(r => { const c = roomClimate(home, registry, r.id); return { key: `room:${r.id}`, label: r.name || t('room.none'), node: <RoomTile room={r} temperature={c.temperature} humidity={c.humidity} co2={c.co2} lightsOn={c.lights.filter(l => isOn(l.primary)).length} onClick={() => go({ section: 'rooms', room: r.id })} t={t} lang={lang} label={r.name || t('room.none')} theme={config.home.theme} /> }; })} cards={pageCards('rooms')} size={`${viewport.width}x${viewport.height}:${bannersH}`} admin={host.admin} go={go} t={t} />}
+        {view.section === 'rooms' && !view.room && <RoomsPage rooms={rooms.map(r => { const c = roomClimate(home, registry, r.id); return { key: `room:${r.id}`, label: r.name || t('room.none'), node: <RoomTile room={r} temperature={c.temperature} humidity={c.humidity} co2={c.co2} lightsOn={c.lights.filter(l => isOn(l.primary)).length} onClick={() => go({ section: 'rooms', room: r.id })} t={t} lang={lang} label={r.name || t('room.none')} theme={config.home.theme} hazard={roomHazardOf(home.devices, r.id, r.name, security)} /> }; })} cards={pageCards('rooms')} size={`${viewport.width}x${viewport.height}:${bannersH}`} admin={host.admin} go={go} t={t} />}
         {view.section === 'rooms' && view.room && <RoomPage ownTile={v => ownTile(v, 'rooms', view.room)?.node ?? null} cards={cardViews} appliances={appliances} commands={commands} camViews={camViews} player={player} tileState={tileState} vacPics={vacPics} modules={modules} heating={heating} vacuum={vacuum} host={host} now={now.getTime()} home={home} registry={registry} roomId={view.room} runner={runner} toggle={toggle} go={go} t={t} lang={lang} alarms={clockMod && registry.entities.some(e => e.entity_id.startsWith('media_player.') && e.platform === 'yandex_station' && !e.disabled_by && (e.area_id ?? registry.devices.find(d => d.id === e.device_id)?.area_id) === view.room) ? config.alarms.filter(a => a.room === view.room) : null} />}
         {view.section === 'lights' && <LightsPage cards={pageCards('lights')} devices={enabled.filter(d => d.kind === 'light')} rooms={home.rooms} runner={runner} toggle={toggle} go={go} t={t} lang={lang} roomName={roomName} admin={host.admin} />}
         {/* «Безопасность» as blocks (owner, 23.11.2026): the guard, the cameras' link and the cards put on the page stand in the device's own order */}
@@ -861,7 +864,7 @@ function Overview({ ownTile, home, registry, config, modules, player, tileState,
       {d.length === 0 && rooms.length === 0 && <p className="hm-muted at-empty at-first-run">{t('ui.firstRun')}</p>}
       {(host.admin || lay?.available) && <div className="at-add-card-row">{host.admin && <AddCardButton t={t} onClick={() => go({ section: 'home', device: 'add-card' })} />}<ArrangeButton scope={SCOPE_HOME} /></div>}
       {rooms.length > 0 && <div className="ah-rooms-strip"><div className="hm-section-head"><h2>{t('section.rooms')}</h2><button type="button" className="hm-text-btn" onClick={() => go({ section: 'rooms' })}>{t('ui.all')}<Icon name="next" size={18} /></button></div>
-        <div className="hm-room-grid" style={{ '--n': Math.min(rooms.length, 8) }}>{rooms.slice(0, 8).map(r => { const c = roomClimate(home, registry, r.id); return <RoomTile room={r} temperature={c.temperature} humidity={c.humidity} co2={c.co2} lightsOn={c.lights.filter(l => isOn(l.primary)).length} onClick={() => go({ section: 'rooms', room: r.id })} t={t} lang={lang} label={r.name || t('room.none')} theme={config.home.theme} />; })}</div></div>}
+        <div className="hm-room-grid" style={{ '--n': Math.min(rooms.length, 8) }}>{rooms.slice(0, 8).map(r => { const c = roomClimate(home, registry, r.id); return <RoomTile room={r} temperature={c.temperature} humidity={c.humidity} co2={c.co2} lightsOn={c.lights.filter(l => isOn(l.primary)).length} onClick={() => go({ section: 'rooms', room: r.id })} t={t} lang={lang} label={r.name || t('room.none')} theme={config.home.theme} hazard={roomHazardOf(home.devices, r.id, r.name, security)} />; })}</div></div>}
   </>;
   return <LayoutGrid scope={SCOPE_HOME} className="hm-home ah-home ah-grid ah-face" items={list} tail={tail}
     fallback={mark => <Cascade className="hm-home ah-home ah-grid ah-face" data-face="home-modular">{list.map(mark)}{tail}</Cascade>} />;
@@ -973,6 +976,11 @@ function KindList({ devices, runner, toggle, go, t, lang, roomName, admin }: Com
   return <div className="ah-grid at-list">{devices.map(d => <div className="ah-tile-stack at-device" data-device-key={d.key}><AccessoryTile device={d} name={withRoom(d.name, roomName(d.roomId))} pending={runner.busy.has(d.key)} onToggle={canToggle(d) ? () => toggle(d) : undefined} onOpen={() => go({ section: 'cleaning', device: d.key })} t={t} lang={lang} wide />
     <div className="hm-chips">{actionsFor(d).filter(a => a.kind === 'button').map(a => <button type="button" {...held(runner.busy.has(d.key))} disabled={!d.primary.available} onClick={() => { if (!runner.busy.has(d.key)) void runner.run(d, a); }}>{t(a.label as Key)}</button>)}</div></div>)}</div>;
 }
+/** SC-29 (audit 06.12.2026): a room's worst trouble for its tile in the rooms' overview — gas, water, an open entrance door — as its own page says it */
+export function roomHazardOf(devices: HomeDevice[], roomId: string, roomName?: string, security?: Security | null): 'gas' | 'leak' | 'door' | null {
+  const on = devices.filter(d => d.enabled && d.roomId === roomId && d.primary.available && d.primary.state === 'on'), wet = (what: 'gas' | 'leak') => !!roomName && !!security?.hazards.some(h => h.alarm && h.room === roomName && h.kind === what); // a sensor a module card holds is in the security model, not among the devices
+  return on.some(d => d.kind === 'alarm') || wet('gas') ? 'gas' : on.some(d => d.kind === 'leak') || wet('leak') ? 'leak' : on.some(d => d.kind === 'opening' && (d.primary.deviceClass === 'door' || /door/.test(d.primary.id))) ? 'door' : null;
+}
 /** «Команда принята — ничего не изменилось» (RL-25, CL-02 of the audit of 06.12.2026): the state a command should change, read again until it does.
  *  A switch's toggle (as before), «Выключить весь свет» (every lamp it named is off), a valve's open / close, a thermostat's mode. A command that
  *  asks for what already is (the same mode again) waits for nothing. undefined: nothing to wait for (a button, a slider). */
@@ -1039,7 +1047,8 @@ function SecurityDevices({ devices, runner, toggle, go, t, lang, roomName, rooms
 function CamerasLink({ views: all, t, onOpen, host }: { views: CamView[]; t: ReturnType<typeof translator>; onOpen: () => void; host: Host }) {
   const views = useStillProbe(useShown(all, true), host); // a camera with no picture is not «на связи» here either: one truth with its tile (critique 19.11.2026)
   if (!views.length) return null;
-  const online = views.filter(v => v.online).length, sub = [t('cams.count', { n: views.length }), online === views.length ? t('cams.allOnline') : t('cams.someOnline', { n: online, all: views.length })].join(' · ');
+  // SC-28 (audit 06.12.2026): «Все камеры на связи» only for cameras whose picture was checked; before that the count alone
+  const online = views.filter(v => v.online).length, unsure = online === views.length && views.some(v => v.online && !v.checked), sub = [t('cams.count', { n: views.length }), unsure ? '' : online === views.length ? t('cams.allOnline') : t('cams.someOnline', { n: online, all: views.length })].filter(Boolean).join(' · ');
   return <button type="button" className={`hm-card at-sec-cams ${online < views.length ? 'is-warn' : ''}`} onClick={onOpen}><span className="ah-glyph at-sec-cams-glyph"><Icon name="video" size={24} /></span><span className="at-sec-cams-text"><strong>{t('cams.title')}</strong><small>{sub}</small></span><Icon name="next" size={20} /></button>;
 }
 /** N5 of the audit: an empty section tells the admin where to add devices. */

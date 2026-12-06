@@ -78,7 +78,7 @@ const down = new Set<string>(), watchers = new Set<() => void>(), left = new Map
 export const LEFT_DOWN_MS = 5000;
 /** How long a page with no players (the «Камеры» link on «Безопасность») still believes a tile that was without a picture when it went away
  * (SC-05 of the audit of 02.12.2026: «Все камеры на связи» right after «Камеры» said «3 камеры без связи», the same house the same minute). */
-export const SEEN_DOWN_MS = 3 * 60_000;
+export const SEEN_DOWN_MS = 5 * 60_000; // SC-28 (audit 06.12.2026): five minutes, the time a person goes from «Камеры» to «Безопасность» and back
 export const playerDown = {
   has: (camera: string) => down.has(camera),
   set(camera: string, on: boolean) { left.delete(camera); if (down.has(camera) === on) return; if (on) down.add(camera); else down.delete(camera); for (const f of [...watchers]) f(); },
@@ -89,4 +89,11 @@ export const playerDown = {
   /** Was this camera without a picture when a tile last showed it, a few minutes ago at most (SEEN_DOWN_MS)? */
   lately: (camera: string, now = Date.now()) => down.has(camera) || now - (left.get(camera) ?? -Infinity) < SEEN_DOWN_MS,
   subscribe(fn: () => void) { watchers.add(fn); return () => { watchers.delete(fn); }; },
+};
+/** SC-31 (audit 06.12.2026): tiles whose player is still connecting — the Cameras page says «Подключаем камеры…», not «Все камеры на связи», meanwhile. */
+const waiting = new Set<string>();
+export const playerWaiting = {
+  has: (camera: string) => waiting.has(camera),
+  any: () => waiting.size > 0,
+  set(camera: string, on: boolean) { if (waiting.has(camera) === on) return; if (on) waiting.add(camera); else waiting.delete(camera); for (const f of [...watchers]) f(); },
 };

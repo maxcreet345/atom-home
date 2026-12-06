@@ -6,7 +6,7 @@ import { Icon } from '../ui/primitives.tsx';
 import { mountGo2rtcPlayer, mseAvailable, playVideo, type Player, type PlayerStatus } from './go2rtc-player.ts';
 import { readFrame, writeFrame, posterEnabled } from './doorbell-state.ts';
 import { mountWebrtcPlayer, webrtcAvailable, type WebrtcPlayer } from './webrtc-player.ts';
-import { hdUnsupported, mseBroken, pictureLost, playerDown, posterQuiet } from './camera-state.ts';
+import { hdUnsupported, mseBroken, pictureLost, playerDown, playerWaiting, posterQuiet } from './camera-state.ts';
 /** How long a tile's stream is kept after it went behind a sheet or off the screen: a short look at a lamp's sheet reconnects nothing. */
 const HOLD_SHEET_MS = 20_000, HOLD_OFFSCREEN_MS = 10_000;
 /** Live MSE video from the go2rtc add-on shared by the camera modules: the last frame as a poster until the stream is up, HD/SD switch when a second stream exists, sound toggle on the stage when the stream carries audio. */
@@ -84,6 +84,7 @@ function Go2rtcLive({ options, host, t, mode, poster, live = true, webrtcEntity,
   const lost = useRef(false); lost.current = live && pictureLost(lost.current, status, slow);
   const down = live && mode === 'tile' && (camDown || lost.current);
   useEffect(() => { if (!camera) return; playerDown.set(camera, down); return () => playerDown.leave(camera); }, [camera, down]);
+  useEffect(() => { if (!camera || mode !== 'tile') return; playerWaiting.set(camera, live && !down && status === 'connecting'); return () => playerWaiting.set(camera, false); }, [camera, mode, live, down, status]);
   const showPoster = status !== 'live' || !live, posterSrc = stored?.data ?? (poster && !picBroken ? poster : null);
   const quiet = posterQuiet(!!posterSrc, status, slow, camDown), frameTime = stored ? new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(stored.at) : null;
   const toggleSound = (e: Event) => { e.stopPropagation(); const v = playerRef.current?.video; if (!v) return; v.muted = !v.muted; wish.current = !v.muted; setSound(!v.muted); if (!v.muted) void playVideo(v, refused).catch(() => undefined); };

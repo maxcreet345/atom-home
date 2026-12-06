@@ -43,13 +43,13 @@ export function Switch({ on, pending, disabled, label, onToggle, large, offline 
  * version. The drawn tile is composed (`.ra-box`, atom.css): the name has the top, the readings the bottom left, and the picture takes the
  * space they leave — beside the readings on a wide tile, between the name and the readings on a tall one — standing at its right and bottom.
  * No word lies on the drawing (qa-nav measures every drawn shape against the words). */
-export function RoomTile({ room, temperature, humidity, co2, lightsOn, onClick, t, lang, label, theme = 'light' }: { room: Room; temperature: number | null; humidity: number | null; co2: number | null; lightsOn: number; onClick: () => void; t: T; lang: Lang; label: string; theme?: 'light' | 'dark' }) {
+export function RoomTile({ room, temperature, humidity, co2, lightsOn, onClick, t, lang, label, theme = 'light', hazard = null }: { room: Room; temperature: number | null; humidity: number | null; co2: number | null; lightsOn: number; onClick: () => void; t: T; lang: Lang; label: string; theme?: 'light' | 'dark'; /** SC-29 (audit 06.12.2026): the room's worst trouble — gas, water, an open entrance door */ hazard?: 'gas' | 'leak' | 'door' | null }) {
   // a photo that does not load (the house was unreachable when it was asked for, the file is gone) gives way to the drawn picture — never the browser's broken-image mark
   const [failed, setFailed] = useState<string[]>([]);
   const own = room.photo && !failed.includes(room.photo) ? room.photo : null, kind = roomType(room.name) ?? 'other', uid = useId();
   const lit = lightsOn > 0, svg = useMemo(() => own ? '' : roomArtSvg(kind, theme, false, uid, lit), [own, kind, theme, uid, lit]);
   // the lamps that are on stand before the name in the markup: on a slim tile they float to its right and the name wraps under them
-  const top = <span className="hm-room-top">{lightsOn > 0 && <span className="hm-lit"><Icon name="light" size={14} />{lightsOn}</span>}<strong>{room.name || t('room.none')}</strong></span>;
+  const top = <span className="hm-room-top">{hazard && <span className={`hm-lit hm-haz is-${hazard}`}><Icon name={hazard === 'gas' ? 'flame' : hazard === 'leak' ? 'water' : 'door'} size={14} />{t(`fx.haz.${hazard}` as Key)}</span>}{lightsOn > 0 && <span className="hm-lit"><Icon name="light" size={14} />{lightsOn}</span>}<strong>{room.name || t('room.none')}</strong></span>;
   const bottom = <span className="hm-room-bottom">{temperature !== null && <b>{num(temperature, lang)}°</b>}<small>{humidity === null ? '' : `${num(humidity, lang, 0)}%`}{co2 !== null ? <span className="hm-room-co2">{`${humidity === null ? '' : ' · '}CO₂ ${num(co2, lang, 0)}`}</span> : ''}</small></span>;
   if (own) return <button type="button" className="hm-card hm-room at-room is-photo" data-room-id={room.id} onClick={onClick} title={label}>
     <img className="hm-photo" key={own} src={own} width={960} height={640} alt="" decoding="async" loading="lazy" onError={() => setFailed(f => f.includes(own) ? f : [...f, own])} />{top}{bottom}

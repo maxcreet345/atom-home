@@ -8,7 +8,7 @@ import { locales, type Lang } from './format.ts';
 import type { TileState } from '../modules/types.ts';
 import { ago, eventFilter, historyEvents, houseTime, TONE, topEvent, type CamEvent, type CamEventFilter, type CamEventKind, type CamSensor } from '../model/cameras.ts';
 import { decode, encode } from '../runtime/route.ts';
-import { playerDown } from '../modules/camera-state.ts';
+import { playerDown, playerWaiting } from '../modules/camera-state.ts';
 /** The views as the frames show them: a camera whose tile has no picture (see `playerDown`) is not «на связи», whatever its entity says. Re-renders when a player changes its mind. */
 export function useShown(views: CamView[], /** a page with no players of its own: what the tiles saw a few minutes ago still counts (SC-05) */ remembered = false): CamView[] {
   const [, bump] = useState(0);
@@ -18,7 +18,7 @@ export function useShown(views: CamView[], /** a page with no players of its own
 /** SC-05 (audit 02.12.2026), in full: a page with no players of its own («Безопасность») asks each camera for its still once a minute — a
  *  camera whose HA picture does not load is not «на связи» there, even when nobody has opened «Камеры» before. */
 export function useStillProbe(views: CamView[], host: Host): CamView[] {
-  const [dark, setDark] = useState<ReadonlySet<string>>(new Set()), ids = views.filter(v => v.online).map(v => v.device.primary.id).join(',');
+  const [dark, setDark] = useState<ReadonlySet<string>>(new Set()), [seen, setSeen] = useState<ReadonlySet<string>>(new Set()), ids = views.filter(v => v.online).map(v => v.device.primary.id).join(',');
   useEffect(() => {
     let alive = true; const imgs: HTMLImageElement[] = [];
     const probe = () => {
@@ -27,7 +27,7 @@ export function useStillProbe(views: CamView[], host: Host): CamView[] {
         const id = v.device.primary.id, pic = v.device.primary.attributes.entity_picture;
         if (!v.online || host.previewFrame?.(id) || typeof pic !== 'string' || !pic) continue;
         const img = new Image(); imgs.push(img);
-        const mark = (bad: boolean) => { if (alive) setDark(d => d.has(id) === bad ? d : bad ? new Set([...d, id]) : new Set([...d].filter(x => x !== id))); };
+        const mark = (bad: boolean) => { if (!alive) return; setSeen(s => s.has(id) ? s : new Set([...s, id])); setDark(d => d.has(id) === bad ? d : bad ? new Set([...d, id]) : new Set([...d].filter(x => x !== id))); };
         img.onload = () => mark(false); img.onerror = () => mark(true);
         img.src = `${pic}${pic.includes('?') ? '&' : '?'}probe=${Date.now()}`;
       }
@@ -35,10 +35,11 @@ export function useStillProbe(views: CamView[], host: Host): CamView[] {
     probe(); const i = setInterval(probe, 60_000);
     return () => { alive = false; clearInterval(i); for (const img of imgs) { img.onload = img.onerror = null; } };
   }, [ids]);
-  return dark.size ? views.map(v => v.online && dark.has(v.device.primary.id) ? { ...v, online: false } : v) : views;
+  // SC-28 (audit 06.12.2026): a camera is «checked» when its still answered, when a tile saw it without a picture lately, or when it has a frame of its own here
+  return views.map(v => { const id = v.device.primary.id, checked = seen.has(id) || playerDown.lately(id) || !!host.previewFrame?.(id) || !v.online; return v.online && dark.has(id) ? { ...v, online: false, checked } : checked === v.checked ? v : { ...v, checked }; });
 }
 /** One camera of the house as the Cameras card and panel see it: its card, a short name, what it reports now, the sensors behind it. */
-export interface CamView { device: HomeDevice; name: string; state: TileState | null; events: CamEvent[]; sensors: CamSensor[]; online: boolean }
+export interface CamView { device: HomeDevice; name: string; state: TileState | null; events: CamEvent[]; sensors: CamSensor[]; online: boolean; /** SC-28: what a page without players knows of its picture — its still answered, or a tile saw it lately */ checked?: boolean }
 type Player = (dev: HomeDevice, mode: 'tile' | 'stage') => JSX.Element | null;
 const ICON: Record<CamEventKind, string> = { ring: 'bell', person: 'person', vehicle: 'car', pet: 'paw', motion: 'motion' };
 const clock = (at: number, lang: Lang) => new Intl.DateTimeFormat(locales[lang], { hour: '2-digit', minute: '2-digit' }).format(at);
@@ -128,7 +129,7 @@ export function CamerasPanel({ views: all, player, host, now, t, lang, wide, onC
   // the house off the line: what is on the screen is the last the panel knew — dimmed, and said so, as heating and security do
   const stale = host.online === false;
   return <div className={`at-cams ${wide ? 'is-wide' : ''} ${stale ? 'is-stale' : ''}`} data-cameras={views.length}>
-    <div className={`at-cams-summary ${stale ? 'is-warning' : line.tone && line.tone !== 'muted' ? `is-${line.tone}` : line.off ? 'is-warning' : ''}`} data-offline={line.off} role="status"><span className="at-cams-state">{line.top ? <Icon name={ICON[line.top.kind]} size={18} /> : <Icon name={line.off ? 'warning' : 'check'} size={18} />}{line.text}</span><small className={stale ? 'at-cams-stale' : undefined}>{stale ? t('ui.stale') : online === views.length ? t('cams.allOnline', { n: views.length }) : t('cams.someOnline', { n: online, all: views.length })}</small></div>
+    <div className={`at-cams-summary ${stale ? 'is-warning' : line.tone && line.tone !== 'muted' ? `is-${line.tone}` : line.off ? 'is-warning' : ''}`} data-offline={line.off} role="status"><span className="at-cams-state">{line.top ? <Icon name={ICON[line.top.kind]} size={18} /> : <Icon name={line.off ? 'warning' : 'check'} size={18} />}{line.text}</span><small className={stale ? 'at-cams-stale' : undefined}>{stale ? t('ui.stale') : online === views.length ? (playerWaiting.any() ? t('fx.cams.connecting' as Key) /* SC-31: not «все на связи» before the players said so */ : t('cams.allOnline', { n: views.length })) : t('cams.someOnline', { n: online, all: views.length })}</small></div>
     <div className="at-cams-grid" style={`--n:${views.length}`}>{views.map(v => { const e = topEvent(v.events, now, ringNow), closed = v.state?.closed === true; return <div className={`at-cams-cell hm-card ${e ? `tone-${TONE[e.kind]}` : ''} ${v.online ? '' : 'is-off'}`} data-device-key={v.device.key}>
       <button type="button" className="at-cams-hit" aria-label={`${t('ui.open')}: ${v.name}`} onClick={() => onCamera(v.device.key)} />
       <div className="hm-camera-frame">{closed ? <div className="hm-camera-wait"><Icon name="camera" size={28} /><span>{t('module.camera.closed')}</span></div> : player(v.device, 'tile') ?? <Still device={v.device} host={host} />}</div>

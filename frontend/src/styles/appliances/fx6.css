@@ -9,3 +9,6 @@
 /* SC-27: the guard's keys and its «Гости» / «Отпуск» breathe while their command is on its way, as the valve's button does (aria-busy alone was invisible) */
 .hm-shell :is(.at-osec-key,.at-osec-group.is-btn)[aria-busy="true"]{animation:ah-breathe 1.2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.hm-shell :is(.at-osec-key,.at-osec-group.is-btn)[aria-busy="true"]{animation:none;opacity:.7}}
+/* SC-29: a room's danger on its tile in the rooms' overview, beside the lamps' mark */
+.hm-shell .hm-room .hm-haz{background:#d70015;color:#fff}
+.hm-shell .hm-room .hm-haz.is-door{background:#b35c00;color:#fff}

@@ -33,6 +33,8 @@ const Title = ({ children }: { children: ComponentChildren }) => <div className=
 const KV = ({ k, v }: { k: string; v: ComponentChildren }) => <div className="at-cam-kv"><span>{k}</span><small>{v}</small></div>;
 
 /** The camera sheet, shared by the Xiaomi C700 (MIoT roles) and the Imou Ranger (cloud roles: shutter, pan and tilt, presets, switches): one layout, the roles a camera has decide its rows. */
+/** SC-32 (audit 06.12.2026): closing the lens says what it means, as the siren's and the restart's questions do */
+const LENS_ASK = { ask: 'fx.ask.closeLens' as Key, askYes: 'module.camera.closeLens' as Key };
 export function CameraSheet({ device: shown, registry, entities, options, host, t, lang, runner: baseRunner, onClose, room, stage, wide }: ModuleSheetProps) {
   const own = usePhoto(shown.primary.id), shot = shown.photo ?? own; // the camera's own product photo in the head, when the house has set one
   const [page, setPage] = useState<'main' | 'settings' | 'archive'>('main');
@@ -82,7 +84,7 @@ export function CameraSheet({ device: shown, registry, entities, options, host, 
   const onOffAuto = (o: string) => ({ 'выкл': t('mode.off'), off: t('mode.off'), 'вкл': t('state.on'), on: t('state.on'), 'авто': t('mode.auto'), auto: t('mode.auto') } as Record<string, string>)[o.toLowerCase()] ?? o;
   const sens = (o: string) => ({ low: tx('module.camera.sens.low'), middle: tx('module.camera.sens.middle'), medium: tx('module.camera.sens.middle'), high: tx('module.camera.sens.high') } as Record<string, string>)[o.toLowerCase()] ?? o;
   const rec = (o: string) => ({ 'no record': tx('module.camera.rec.none'), 'motion record': tx('module.camera.rec.motion'), 'all record': tx('module.camera.rec.all') } as Record<string, string>)[o.toLowerCase()] ?? o;
-  const powerAction: Action | null = privacy ? { id: 'toggle', label: closed ? tx('module.camera.openLens') : tx('module.camera.closeLens'), kind: 'toggle', domain: 'switch', service: closed ? 'turn_off' : 'turn_on', entityId: privacy.id, confirm: !closed, risk: 'security' } : power ? { id: 'toggle', label: closed ? tx('module.camera.openLens') : tx('module.camera.closeLens'), kind: 'toggle', domain: 'switch', service: closed ? 'turn_on' : 'turn_off', entityId: power.id, confirm: !closed, risk: 'security' } : null;
+  const powerAction: Action | null = privacy ? { id: 'toggle', label: closed ? tx('module.camera.openLens') : tx('module.camera.closeLens'), kind: 'toggle', domain: 'switch', service: closed ? 'turn_off' : 'turn_on', entityId: privacy.id, confirm: !closed, risk: 'security', ...(closed ? {} : LENS_ASK) } : power ? { id: 'toggle', label: closed ? tx('module.camera.openLens') : tx('module.camera.closeLens'), kind: 'toggle', domain: 'switch', service: closed ? 'turn_on' : 'turn_off', entityId: power.id, confirm: !closed, risk: 'security', ...(closed ? {} : LENS_ASK) } : null;
   const pic = typeof device.primary.attributes.entity_picture === 'string' ? device.primary.attributes.entity_picture : null;
   const snapshot = async () => {
     if (!pic) return; setNote('');
