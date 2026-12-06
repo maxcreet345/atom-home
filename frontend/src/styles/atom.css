@@ -1350,7 +1350,7 @@
 .hm-shell.ah-shell:not([data-theme="dark"]) .at-car-dl small{color:#4a4a50}
 .hm-shell.ah-shell .at-nas-power-btn.is-shutdown{color:var(--ah-red-ink)}
 /* SC-30: a switch's refusal stands under the switch itself */
-.hm-shell .at-sec-set-loads li{flex-wrap:wrap}.hm-shell .at-sec-set-loads li>.at-sec-err-row{flex-basis:100%;margin:-6px 0 8px}
+.hm-shell .at-sec-set-loads li{flex-wrap:wrap}.hm-shell .at-sec-set-loads li>span{flex:1 1 0}.hm-shell .at-sec-set-loads li>.at-sec-err-row{flex-basis:100%;margin:-6px 0 8px}
 /* SYS6-06: a checked radio (the heating's «Авто / Ручной») is marked in forced colours like the pressed segments */
 @media (forced-colors:active){.hm-shell :is([role="radio"][aria-checked="true"],[role="tab"][aria-selected="true"],[role="switch"][aria-checked="true"]){outline:2px solid Highlight;outline-offset:-2px}}
 /* SYS6-05 (audit 06.12.2026), text at 150–200 %: a list never grows wider than its sheet (a long setting's name pushed its switch and slider
