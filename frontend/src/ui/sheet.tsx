@@ -16,6 +16,7 @@ import { LightBody } from './light-sheet.tsx';
 import { parseSleep, SLEEP_MIRROR } from '../model/lights.ts';
 import { familyDescription } from '../model/automation-text.ts';
 import { human } from './setting-name.ts';
+import { batteryOf, batteryDead, BATTERY_KINDS, PROTECT_KINDS } from '../model/house-status.ts';
 
 /** `run` resolves true when the house accepted the command; false when it only asked first, was dropped as a second tap, was refused or the house is offline. */
 export interface Runner { run(device: HomeDevice, action: Action, value?: unknown): Promise<boolean>; busy: ReadonlySet<string> }
@@ -126,6 +127,14 @@ function Settings({ device, runner, t, lang, host, offline }: Common & { host?: 
   </>;
 }
 const e = (d: HomeDevice) => d.primary;
+/** A-01 (audit 06.12.2026): a battery that is low is said at the top of the sheet, for everyone — not only in the administrator's folded
+ *  «Диагностика». A protection device (the valve, a leak / gas / smoke sensor) whose battery is dead says what that means. */
+export function BatteryLine({ device, t }: { device: HomeDevice; t: T }) {
+  if (!device.primary.available || !BATTERY_KINDS.has(device.kind)) return null;
+  const b = batteryOf(device); if (!b || !b.low || b.level === null) return null;
+  const dead = PROTECT_KINDS.has(device.kind) && batteryDead(b.level), n = Math.round(b.level);
+  return <p className={`ah-batt-line ${dead ? 'is-danger' : 'is-warn'}`} role={dead ? 'alert' : undefined} data-battery={n}><Icon name="battery" size={18} /><span>{t((dead ? device.kind === 'valve' ? 'fx.batt.deadValve' : 'fx.batt.deadSensor' : 'fx.batt.low') as Key, { n })}</span></p>;
+}
 /** Big power row: orange circle when on (Xiaomi), grey when off. */
 function PowerRow({ device, action, runner, t, offline }: Common & { action: Action }) {
   const on = action.current === true, busy = runner.busy.has(device.key);
@@ -203,6 +212,7 @@ export function DeviceSheet({ device, runner, onClose, t, lang, stage, host, roo
   return <div className="hm-sheet-body ah-sheet" data-kind={device.kind}>
     {head}
     {stage ? <><div className="hm-camera-frame at-camera-stage" ref={stageRef}>{stage}</div><div className="at-cam-tools"><button type="button" className="at-cam-tool at-cam-full" onClick={fullscreen}><b><Icon name="panel" size={22} /></b>{t('module.camera.tool.fullscreen' as Key)}</button></div></> : <Hero device={device} runner={runner} t={t} lang={lang} host={host} offline={offline} />}
+    <BatteryLine device={device} t={t} />
     {toggle && <PowerRow device={device} action={toggle} runner={runner} t={t} lang={lang} offline={offline} />}
     {buttons.length > 0 && <div className="hm-chips at-actions">{buttons.map(a => <button type="button" className={`hm-pill ${a.confirm ? 'is-primary' : ''}`} aria-label={`${label(a, t)}: ${heading}`} {...held(runner.busy.has(device.key), offline)} disabled={!p.available} onClick={() => { if (!runner.busy.has(device.key)) void runner.run(device, a); }}>{label(a, t)}</button>)}</div>}
     {selects.map(a => <ModeRow device={device} action={a} runner={runner} t={t} lang={lang} nameOf={namesOf(host)} offline={offline} />)}

@@ -22,7 +22,7 @@ export interface Guarded extends DevInfo { id: string; name: string; room: strin
 export interface Hazard extends DevInfo { id: string; name: string; room: string; /** where in the room, from the device's name: «котёл», «раковина» */ spot: string | null; kind: 'gas' | 'leak'; what: 'gas' | 'smoke' | 'co' | 'leak'; alarm: boolean | null; silent: boolean; since: number | null }
 /** `offline` — the valve is `unavailable`: HA would quietly skip a command to it, so the panel sends none; `unknown` — it answers but has not said
  * where it stands. `name` is the device's own words after the room («Кран горячей воды»), null when it has none. */
-export interface Valve { id: string; name: string | null; room: string; state: 'open' | 'closed' | 'moving' | 'unknown' | 'offline' }
+export interface Valve { id: string; name: string | null; room: string; state: 'open' | 'closed' | 'moving' | 'unknown' | 'offline'; /** its battery in percent (a Zigbee valve on batteries), null when it has none or does not answer (A-01, audit 06.12.2026) */ battery: number | null }
 export interface Security {
   alarm: { id: string; state: AlarmState; since: number | null; arming: string | null; bypassed: string[]; changedBy: string | null; delayEnds: number | null };
   guests: { id: string; on: boolean } | null;
@@ -103,7 +103,7 @@ export function readSecurity(reg: Registry, config?: HouseConfig, now: number = 
     .map(e => ({ id: e.entity_id, name: tidy(e.entity_id), room: roomOf(e.entity_id), off: (e.labels ?? []).includes(VACATION_LABEL) }))
     .sort((x, y) => x.room.localeCompare(y.room) || x.name.localeCompare(y.name));
   // the chosen one first, the others by room and name
-  const valves: Valve[] = valveIds.map(id => ({ id, name: valveName(id), room: roomOf(id), state: valveState(S[id].state) }))
+  const valves: Valve[] = valveIds.map(id => { const state = valveState(S[id].state); return { id, name: valveName(id), room: roomOf(id), state, battery: state === 'offline' ? null : infoOf(id).level }; })
     .sort((x, y) => Number(y.id === valveId) - Number(x.id === valveId) || x.room.localeCompare(y.room) || (x.name ?? '').localeCompare(y.name ?? '') || x.id.localeCompare(y.id));
   return {
     alarm: { id: alarmId, state: st, since: ts(a.last_changed), arming: armMode, bypassed, changedBy: typeof a.attributes.changed_by === 'string' ? a.attributes.changed_by : null, delayEnds: (st === 'arming' || st === 'pending') && Number.isFinite(delay) && delay > 0 ? (ts(a.last_changed) ?? Date.now()) + delay * 1000 : null },
@@ -121,7 +121,7 @@ export function secTone(s: Security): SecTone {
   if (s.alarm.state === 'triggered' || s.hazards.some(h => h.alarm)) return 'alarm';
   // a sensor that does not answer guards nothing: the card is never calm with one (audit 09.11.2026)
   // a water valve that does not answer will not close on a leak, by the house's automation or by a button: never calm either
-  if (s.alarm.state === 'pending' || s.alarm.state === 'arming' || s.guarded.some(x => x.tamper) || s.alarm.state === 'unknown' || silentOnes(s).length || lostValves(s).length) return 'warn';
+  if (s.alarm.state === 'pending' || s.alarm.state === 'arming' || s.guarded.some(x => x.tamper) || s.alarm.state === 'unknown' || silentOnes(s).length || lostValves(s).length || s.valves.some(valveDead) || s.hazards.some(hazardDead)) return 'warn';
   if (['away', 'guard', 'vacation'].includes(s.alarm.state)) return s.guarded.some(x => x.open && !x.bypassed) ? 'warn' : 'armed';
   return s.guarded.some(x => x.open) ? 'off' : 'calm';
 }
@@ -129,7 +129,13 @@ export const openOnes = (s: Security) => s.guarded.filter(x => x.open);
 /** The water valves that do not answer (`unavailable`): a leak would not be shut by them. */
 export const lostValves = (s: Security): Valve[] => s.valves.filter(v => v.state === 'offline');
 /** A valve that needs a look: one that does not answer, or one that is closed — except in «Отпуск», where a shut valve is the plan, not trouble. */
-export const valveTrouble = (s: Security, v: Valve): boolean => v.state === 'offline' || (v.state === 'closed' && !s.vacation?.on);
+export const valveTrouble = (s: Security, v: Valve): boolean => v.state === 'offline' || valveDead(v) || (v.state === 'closed' && !s.vacation?.on);
+/** A-01 (audit 06.12.2026): a valve whose battery is dead (≤ 5 %) answers, but may not close on a leak — by the automation or by a button. */
+export const valveDead = (v: Valve): boolean => v.state !== 'offline' && typeof v.battery === 'number' && Number.isFinite(v.battery) && v.battery <= DEAD_BATTERY;
+/** The protection's dead battery threshold (the same as model/house-status.ts BATTERY_DEAD: kept here so this model does not import the strip). */
+export const DEAD_BATTERY = 5;
+/** A leak, gas or smoke sensor that answers with a dead battery: it may not raise the alarm. */
+export const hazardDead = (h: Pick<Hazard, 'silent' | 'level'>): boolean => !h.silent && typeof h.level === 'number' && Number.isFinite(h.level) && h.level <= DEAD_BATTERY;
 /** The sensors that do not answer: a door or a window without a state, a gas, smoke or water sensor that is `silent`. */
 export const silentOnes = (s: Security): Array<Guarded | Hazard> => [...s.guarded.filter(x => x.open === null), ...s.hazards.filter(h => h.silent)];
 /** The delay's countdown: whole seconds rounded up, so the last second reads «0:01» and a minute «1:00», never «0:60». */

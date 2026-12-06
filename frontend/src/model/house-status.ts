@@ -5,7 +5,7 @@
 import type { Key, T } from '../i18n/index.ts';
 import type { HomeDevice, EntityRef } from './discover.ts';
 import type { Security, Hazard } from './security.ts';
-import { openOnes } from './security.ts';
+import { openOnes, DEAD_BATTERY } from './security.ts';
 import type { Heating } from './heating.ts';
 import { heatTrouble } from './heating.ts';
 import type { Vacuum } from './vacuum.ts';
@@ -14,9 +14,9 @@ import type { View } from '../runtime/route.ts';
 
 export type StatusTone = 'danger' | 'warn';
 /** Every kind the strip knows, in the order it lists them: danger first, then what only needs a look. */
-export const KIND_ORDER = ['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'window', 'pressure', 'carTires', 'heating', 'appliance', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
+export const KIND_ORDER = ['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'deadBattery', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'window', 'pressure', 'carTires', 'heating', 'appliance', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
 export type StatusKind = typeof KIND_ORDER[number];
-const DANGER: ReadonlySet<StatusKind> = new Set<StatusKind>(['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'offline']);
+const DANGER: ReadonlySet<StatusKind> = new Set<StatusKind>(['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'deadBattery', 'offline']);
 /** One thing that needs a person: a chip on the strip. `place` is what a tap opens (null: nothing to open — the house is offline). */
 export interface StatusItem { id: string; kind: StatusKind; tone: StatusTone; text: string; place: Partial<View> | null; glyph: string; /** how many things the chip stands for */ count: number }
 export interface HouseStatus { tone: 'ok' | StatusTone; title: string; items: StatusItem[] }
@@ -39,16 +39,23 @@ export interface StatusInput {
  *  them «unavailable» whenever they are switched off at the wall, and a strip that always says «нет связи» is a strip nobody reads. */
 export const CARE_KINDS: ReadonlySet<string> = new Set(['light', 'switch', 'socket', 'climate', 'fan', 'cover', 'lock', 'valve', 'vacuum', 'camera', 'leak', 'opening', 'alarm', 'alarm_panel']);
 /** Devices whose battery the house depends on (a phone's battery is its owner's business). */
-const BATTERY_KINDS: ReadonlySet<string> = new Set(['leak', 'opening', 'motion', 'environment', 'climate', 'lock', 'alarm', 'valve', 'cover']);
+export const BATTERY_KINDS: ReadonlySet<string> = new Set(['leak', 'opening', 'motion', 'environment', 'climate', 'lock', 'alarm', 'valve', 'cover']);
 /** A battery at or under this many percent is «садится». */
 export const BATTERY_LOW = 15;
+/** A-01 (audit 06.12.2026): at or under this a battery is «села», not «садится» — a valve on it may not close on a leak, a leak or gas sensor may
+ *  not raise the alarm. A protection device with such a battery is a danger on the strip, not a battery to buy some day. */
+export const BATTERY_DEAD = DEAD_BATTERY;
+/** The devices that protect the house: the water valve, a leak sensor, a gas / smoke / CO sensor (`alarm`). */
+export const PROTECT_KINDS: ReadonlySet<string> = new Set(['valve', 'leak', 'alarm']);
+/** A battery level that is dead: a number (0 is the case that matters, never read as «no level»), at or under BATTERY_DEAD. */
+export const batteryDead = (level: number | null | undefined): boolean => typeof level === 'number' && Number.isFinite(level) && level <= BATTERY_DEAD;
 const w = (t: T, k: string, p?: Record<string, string | number>) => t(`status.${k}` as Key, p);
 const lower = (s: string) => s ? s[0].toLocaleLowerCase() + s.slice(1) : s;
-const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', offline: 'offline', armedOpen: 'door', alarmLost: 'shield', tamper: 'warning', window: 'door', pressure: 'flame', carTires: 'car', heating: 'heating', appliance: 'warning', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
+const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', deadBattery: 'battery', offline: 'offline', armedOpen: 'door', alarmLost: 'shield', tamper: 'warning', window: 'door', pressure: 'flame', carTires: 'car', heating: 'heating', appliance: 'warning', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
 
 /** The battery of a device, in percent or as «low» (a binary battery sensor), from its own entities; null when it has none or says nothing. */
 export function batteryOf(d: Pick<HomeDevice, 'primary' | 'metrics' | 'diagnostics' | 'parameters'>): { low: boolean; level: number | null } | null {
-  const all: EntityRef[] = [d.primary, ...d.metrics, ...d.diagnostics, ...d.parameters].filter(e => e.deviceClass === 'battery' && e.available);
+  const all: EntityRef[] = [d.primary, ...(d.metrics ?? []), ...(d.diagnostics ?? []), ...(d.parameters ?? [])].filter(e => e && e.deviceClass === 'battery' && e.available);
   const pct = all.find(e => e.domain === 'sensor' && Number.isFinite(Number(e.state)) && e.state !== '');
   if (pct) { const level = Number(pct.state); return { low: level <= BATTERY_LOW, level }; }
   const flag = all.find(e => e.domain === 'binary_sensor' && (e.state === 'on' || e.state === 'off'));
@@ -95,10 +102,17 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
   // the alarm panel itself is told above («Нет связи с охраной»), not twice
   const silent = x.devices.filter(d => !d.primary.available && CARE_KINDS.has(d.kind) && !heatIds.has(d.primary.id) && d.primary.id !== security?.alarm.id && !x.resting?.(d));
   if (silent.length) add('nolink', silent.map(d => d.key).join(','), silent.length === 1 ? w(t, 'nolink1', { name: x.nameOf(silent[0]) }) : w(t, 'nolinkN', { n: silent.length }), silent.length === 1 ? { device: silent[0].key } /* its sheet over the page the strip stands on */ : attention, silent.length);
-  // ---- batteries: the devices', the guarded sensors' «low» flag, the radiator heads'
+  // ---- A-01: a protection device whose battery is dead (the valve, a leak / gas / smoke sensor) is a danger, said once, before the plain batteries
+  const dead = new Map<string, { name: string; valve: boolean }>();
+  for (const d of x.devices) { if (!d.primary.available || !PROTECT_KINDS.has(d.kind)) continue; const b = batteryOf(d); if (b && batteryDead(b.level)) dead.set(d.primary.id, { name: x.nameOf(d), valve: d.kind === 'valve' }); }
+  if (security) { for (const v of security.valves ?? []) if (v.state !== 'offline' && batteryDead(v.battery) && !dead.has(v.id)) dead.set(v.id, { name: v.room ? `${v.room} · ${lower(v.name ?? w(t, 'valve'))}` : v.name ?? w(t, 'valve'), valve: true });
+    for (const h of security.hazards ?? []) if (!h.silent && batteryDead(h.level) && !dead.has(h.id)) dead.set(h.id, { name: h.room ? `${h.room} · ${lower(h.name)}` : h.name, valve: false }); }
+  if (dead.size) { const [id, one] = [...dead][0], dev = x.devices.find(d => d.primary.id === id);
+    add('deadBattery', [...dead.keys()].join(','), dead.size === 1 ? w(t, one.valve ? 'deadValve' : 'dead1', { name: one.name }) : w(t, 'deadN', { n: dead.size }), dead.size === 1 && dev ? { device: dev.key } : sec, dead.size); }
+  // ---- batteries: the devices', the guarded sensors' «low» flag, the radiator heads' (a dead one is told above, not twice)
   const low = new Map<string, string>();
-  for (const d of x.devices) { if (!d.primary.available || !BATTERY_KINDS.has(d.kind)) continue; const b = batteryOf(d); if (b?.low) low.set(d.primary.id, x.nameOf(d)); }
-  if (security) for (const g of [...security.guarded, ...security.hazards] as Array<{ id: string; name: string; room: string; low: boolean }>) if (g.low && !low.has(g.id)) low.set(g.id, g.room ? `${g.room} · ${lower(g.name)}` : g.name);
+  for (const d of x.devices) { if (!d.primary.available || !BATTERY_KINDS.has(d.kind) || dead.has(d.primary.id)) continue; const b = batteryOf(d); if (b?.low) low.set(d.primary.id, x.nameOf(d)); }
+  if (security) for (const g of [...security.guarded, ...security.hazards] as Array<{ id: string; name: string; room: string; low: boolean }>) if (g.low && !low.has(g.id) && !dead.has(g.id)) low.set(g.id, g.room ? `${g.room} · ${lower(g.name)}` : g.name);
   if (heat) for (const r of heat.rooms) if (r.available && r.battery !== null && r.battery <= BATTERY_LOW && !low.has(r.trv)) low.set(r.trv, w(t, 'trv', { room: r.name }));
   if (low.size) { const [id, name] = [...low][0]; add('battery', [...low.keys()].join(','), low.size === 1 ? w(t, 'battery1', { name }) : w(t, 'batteryN', { n: low.size }), low.size === 1 && x.devices.some(d => d.primary.id === id) ? { device: x.devices.find(d => d.primary.id === id)!.key } : attention, low.size); }
   // ---- the robot vacuum: an error, then a tank or a part due (one item: the worst first, «и ещё N»)

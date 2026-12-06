@@ -1,6 +1,6 @@
 /* What the Security tile and panel say (docs/SECURITY.md): pure, so it is tested under Node. */
 import type { Key, T } from '../i18n/index.ts';
-import { allShut, lostValves, openOnes, silentOnes, countdown, valveLabel, type DevInfo, type Guarded, type Hazard, type Security, type Valve } from './security.ts';
+import { allShut, lostValves, openOnes, silentOnes, countdown, valveLabel, valveDead, DEAD_BATTERY, type DevInfo, type Guarded, type Hazard, type Security, type Valve } from './security.ts';
 export const sk = (t: T, k: string, p?: Record<string, string | number>) => t(`sec.${k}` as Key, p);
 const isHazard = (x: Guarded | Hazard): x is Hazard => 'what' in x;
 /** Sentences one after another for a screen reader: a full stop between them, but none after a part that already ends with its own mark
@@ -54,6 +54,9 @@ function calmSentence(s: Security, t: T, home: number, guests: boolean): string 
   // a water valve that does not answer would not shut a leak: said before the sensors that went quiet (SC-11)
   const lost = lostValves(s);
   if (lost.length) return lost.length === 1 ? sk(t, 'say.silent1', { what: valveWhere(lost[0], t) }) : sk(t, 'say.valvesLost', { n: lost.length });
+  // A-01 (audit 06.12.2026): a valve with a dead battery answers but may not close — said like a lost one, before the quiet sensors
+  const dead = s.valves.filter(valveDead);
+  if (dead.length) return t('fx.say.valveDead' as Key, { what: valveWhere(dead[0], t) });
   if (silent.length) return silent.length === 1 ? sk(t, 'say.silent1', { what: where(silent[0], t) }) : sk(t, 'say.silentN', { n: silent.length });
   if (guests && !home) return sk(t, 'say.guests');
   return sk(t, 'say.closed');
@@ -61,8 +64,8 @@ function calmSentence(s: Security, t: T, home: number, guests: boolean): string 
 /** «кран воды · Ванная», «кран горячей воды · Кухня»: a valve as the sentence names it */
 const valveWhere = (v: Valve, t: T): string => { const n = valveLabel(v, sk(t, 'valveName')); return `${n.charAt(0).toLowerCase()}${n.slice(1)}${v.room ? ` · ${v.room}` : ''}`; };
 /** What is wrong with a sensor that still answers, in words beside its state («закрыто · слабый сигнал»; SC-17): the case opened, the battery, the radio. */
-export const faultWords = (info: Pick<DevInfo, 'low' | 'signal'>, tamper: boolean | null, t: T): string[] =>
-  [tamper ? sk(t, 'tamper') : '', info.low ? sk(t, 'fault.battery') : '', info.signal === 'weak' ? sk(t, 'fault.weak') : ''].filter(Boolean);
+export const faultWords = (info: Pick<DevInfo, 'low' | 'signal'> & { level?: number | null }, tamper: boolean | null, t: T): string[] =>
+  [tamper ? sk(t, 'tamper') : '', typeof info.level === 'number' && info.level <= DEAD_BATTERY ? t('fx.batteryDead' as Key) /* A-01: «батарея села», not «садится» */ : info.low ? sk(t, 'fault.battery') : '', info.signal === 'weak' ? sk(t, 'fault.weak') : ''].filter(Boolean);
 /** A group's summary: «Всё закрыто · 10»; with something open, alarmed or silent «Внимание: 2 из 10»; when everything is closed (or calm) and only
  *  a battery, a radio or a case needs a look, it says so beside «всё закрыто» instead of an «Внимание» that contradicts it (SC-17). */
 export function groupSummary(t: T, doors: boolean, x: { n: number; bad: number; faults: number }): string {

@@ -5,11 +5,11 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hook
 import { Art, Ask, Bars, Battery, Case, Chevron, Ring, Row, SecurityFeed } from './office-security.tsx';
 import type { Host } from '../runtime/host.ts';
 import { CommandError, type Commands } from '../runtime/commands.ts';
-import type { T } from '../i18n/index.ts';
+import type { Key, T } from '../i18n/index.ts';
 import type { Registry } from '../model/registry.ts';
 import type { HouseConfig } from '../model/config.ts';
 import { errorText, locales, type Lang } from './format.ts';
-import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, valveLabel, valveTrouble, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
+import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, valveDead, hazardDead, valveLabel, valveTrouble, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
 import { houseToday } from '../runtime/zone.ts';
 import { announcement, armWarning, devicesWord, failLine, faultWords, groupSummary, joined, guardedNow, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, where } from '../model/security-words.ts';
 import { people } from '../model/people.ts';
@@ -153,7 +153,7 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
   // every device of the house's security as a card, by room: the door and windows, gas, the leaks, the valve
   const devs: Dev[] = [
     ...s.guarded.map(g => ({ id: g.id, room: g.room, name: g.name, art: g.kind, info: g, tamper: g.tamper, now: guardedNow(g, t, hm(g.since, lang)), tone: (g.open === null || g.open ? 'is-warn' : '') as Dev['tone'] })),
-    ...s.hazards.map(h => ({ id: h.id, room: h.room, name: hazardName(h, t), art: h.kind, info: h, tamper: null, now: hazardWord(h, t), tone: (h.alarm ? 'is-alarm' : h.silent ? 'is-warn' : '') as Dev['tone'] })),
+    ...s.hazards.map(h => ({ id: h.id, room: h.room, name: hazardName(h, t), art: h.kind, info: h, tamper: null, now: hazardWord(h, t), tone: (h.alarm ? 'is-alarm' : h.silent || hazardDead(h) /* A-01: a dead battery may not raise the alarm */ ? 'is-warn' : '') as Dev['tone'] })),
     // motion only tells; a sensor that says nothing is «нет данных», never «тихо»
     ...motion.map(m => ({ id: m.id, room: m.room, name: m.name, art: 'motion' as const, info: null, tamper: null, now: m.on === null ? sk(t, 'noData') : m.on ? sk(t, 'motionNow') : sk(t, 'motionQuiet'), tone: (m.on === null ? 'is-warn' : m.on ? 'is-live' : '') as Dev['tone'] })),
   ];
@@ -187,7 +187,8 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
       <div className="at-osec-dev-hit is-static">
         <span className="at-osec-pic"><HouseArt kind="valve" /></span>
         <span className="at-osec-dev-text"><b>{name}</b>{v?.room && <small>{v.room}</small>}
-          <span className={`at-osec-now ${v && valveTrouble(s, v) ? 'is-warn' : ''}`}>{!v ? sk(t, 'valveMissing') : vs === 'closed' ? sk(t, s.vacation?.on ? 'valveClosedVac' : 'valveClosed') : vs === 'open' ? sk(t, 'valveOpen') : vs === 'moving' ? sk(t, 'valveMoving') : vs === 'offline' ? sk(t, 'valveOffline') : sk(t, 'noData')}</span>
+          <span className={`at-osec-now ${v && valveTrouble(s, v) ? 'is-warn' : ''}`}>{!v ? sk(t, 'valveMissing') : vs === 'closed' ? sk(t, s.vacation?.on ? 'valveClosedVac' : 'valveClosed') : vs === 'open' ? sk(t, 'valveOpen') : vs === 'moving' ? sk(t, 'valveMoving') : vs === 'offline' ? sk(t, 'valveOffline') : sk(t, 'noData')}{v && valveDead(v) ? ` · ${t('fx.valveDead' as Key)}` /* A-01 (audit 06.12.2026) */ : ''}</span>
+          {v && v.battery !== null && <span className="at-osec-icons"><Battery v={v.battery} /></span>}
           {s.exercise?.on && <small>{sk(t, 'exercise', { n: String(s.exercise.days ?? 7), t: s.exercise.time ?? '03:00' })}</small>}</span>
         {/* closing is one tap (the safe way); opening always asks, and with a wet leak sensor the question says so and keeping it closed comes first */}
         {v && <button type="button" className="hm-pill at-sec-valve-btn" aria-label={sk(t, 'valveAct', { name: `${name}${s.valves.length > 1 && v.room ? ` · ${v.room}` : ''}`, do: valveDo })} disabled={offline || vs === 'offline'} aria-disabled={valveWaits || undefined} aria-busy={valveWaits || undefined} onClick={e => { if (valveWaits) return; if (vs === 'closed') question('valve', e.currentTarget, v.id); else send(`valve:close:${v.id}`, `valve:${v.id}`, call('valve', 'close_valve', { entity_id: v.id })); }}>{valveDo}</button>}

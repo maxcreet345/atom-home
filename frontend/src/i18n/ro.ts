@@ -17,6 +17,7 @@ import { words_gasmeter } from './words-gasmeter.ts';
 import { words_car } from './words-car.ts';
 import { wordsStatus } from './words-status.ts';
 import { wordsStreet } from './words-street.ts';
+import { wordsFx6 } from './words-fx6.ts';
 import type { Dictionary } from './ru.ts';
 export const ro: Dictionary = {
   'systems.attentionMore': 'Toate dispozitivele fără conexiune și senzorii declanșați · {n}', 'ep.unit.bar': 'bar', 'ep.unit.kg': 'kg', 'ep.unit.g': 'g', 'ep.unit.hpa': 'hPa', 'ep.unit.lx': 'lx', 'ep.unit.l': 'l', 'ep.unit.h': 'h', 'ep.unit.min': 'min', 'ep.unit.mm': 'mm', 'ep.unit.m³': 'm³', 'cs.title': 'Senzori de temperatură', 'cs.street': 'Afară', 'cs.offline': 'Fără conexiune', 'cs.hint': 'Senzori de afară și din încăperi', 'gas.title': 'Gaz', 'gas.today': 'Azi', 'gas.month': 'Luna aceasta', 'gas.reading': 'Indexul contorului', 'gas.m3': 'm³', 'gas.offline': 'Contorul nu răspunde', 'climate.heatYes': 'Pornește', 'climate.heatAsk': 'Porniți încălzirea la {t}°?', 'hn.power_on_behavior': 'După o pană de curent', 'hn.power_on_behaviour': 'După o pană de curent', 'hn.child_lock': 'Blocare copii', 'hn.indicator_mode': 'Indicator luminos', 'hn.led_indication': 'Indicator luminos', 'hn.backlight_mode': 'Iluminare', 'hn.switch_type': 'Tip întrerupător', 'hn.operation_mode': 'Mod de lucru', 'hn.detach_relay_mode': 'Decuplare releu', 'hn.window_detection': 'Detectare fereastră deschisă', 'hn.open_window': 'Fereastră deschisă', 'hn.valve_detection': 'Verificare supapă', 'hn.away_mode': 'Mod plecat', 'hn.boost_heating': 'Încălzire rapidă', 'hn.local_temperature_calibration': 'Corecție temperatură', 'hn.temperature_calibration': 'Corecție temperatură', 'hn.linkquality': 'Calitate semnal', 'hn.last_seen': 'Văzut ultima dată', 'hn.restart': 'Repornire', 'hn.identify': 'Identificare', 'hn.toggle': 'Comută', 'hn.firmware': 'Firmware', 'hn.delayed_power_on_state': 'Pornire cu întârziere', 'hn.delayed_power_on_time': 'Întârziere pornire', 'hn.network_indicator': 'Indicator de rețea', 'hn.turbo_mode': 'Semnal radio amplificat', 'hn.countdown': 'Temporizator', 'crash.page': 'Această secțiune nu s-a deschis. Restul panoului funcționează', 'crash.sheet': 'Acest card nu s-a deschis', 'crash.tile': 'Card indisponibil', 'crash.retry': 'Încearcă din nou',
@@ -1121,4 +1122,5 @@ export const ro: Dictionary = {
   ...words_nas.ro,
   ...words_gasmeter.ro,
   ...words_car.ro,
+  ...wordsFx6.ro,
 };

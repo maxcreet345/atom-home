@@ -17,6 +17,7 @@ import { words_gasmeter } from './words-gasmeter.ts';
 import { words_car } from './words-car.ts';
 import { wordsStatus } from './words-status.ts';
 import { wordsStreet } from './words-street.ts';
+import { wordsFx6 } from './words-fx6.ts';
 export const ru = {
   // C-1 of the audit of 17.11.2026: what a part of the panel that failed to draw says instead of a blank screen
   'systems.attentionMore': 'Все устройства без связи и сработавшие датчики · {n}', 'ep.unit.bar': 'бар', 'ep.unit.kg': 'кг', 'ep.unit.g': 'г', 'ep.unit.hpa': 'гПа', 'ep.unit.lx': 'лк', 'ep.unit.l': 'л', 'ep.unit.h': 'ч', 'ep.unit.min': 'мин', 'ep.unit.mm': 'мм', 'ep.unit.m³': 'м³', 'cs.title': 'Датчики температуры', 'cs.street': 'Улица', 'cs.offline': 'Нет связи', 'cs.hint': 'Уличные и комнатные датчики', 'gas.title': 'Газ', 'gas.today': 'Сегодня', 'gas.month': 'За месяц', 'gas.reading': 'Показание счётчика', 'gas.m3': 'м³', 'gas.offline': 'Счётчик не отвечает', 'climate.heatYes': 'Включить', 'climate.heatAsk': 'Включить отопление на {t}°?', 'hn.power_on_behavior': 'После отключения света', 'hn.power_on_behaviour': 'После отключения света', 'hn.child_lock': 'Защита от детей', 'hn.indicator_mode': 'Подсветка индикатора', 'hn.led_indication': 'Индикатор', 'hn.backlight_mode': 'Подсветка', 'hn.switch_type': 'Тип выключателя', 'hn.operation_mode': 'Режим работы', 'hn.detach_relay_mode': 'Отвязать реле', 'hn.window_detection': 'Открытое окно', 'hn.open_window': 'Открытое окно', 'hn.valve_detection': 'Проверка клапана', 'hn.away_mode': 'Режим «Не дома»', 'hn.boost_heating': 'Быстрый нагрев', 'hn.local_temperature_calibration': 'Поправка температуры', 'hn.temperature_calibration': 'Поправка температуры', 'hn.linkquality': 'Качество связи', 'hn.last_seen': 'Последний раз на связи', 'hn.restart': 'Перезапустить', 'hn.identify': 'Мигнуть', 'hn.toggle': 'Переключить', 'hn.firmware': 'Прошивка', 'hn.delayed_power_on_state': 'Включение с задержкой', 'hn.delayed_power_on_time': 'Задержка включения', 'hn.network_indicator': 'Индикатор сети', 'hn.turbo_mode': 'Усиленный радиосигнал', 'hn.countdown': 'Таймер выключения', 'crash.page': 'Этот раздел не открылся. Остальная панель работает', 'crash.sheet': 'Эта карточка не открылась', 'crash.tile': 'Карточка недоступна', 'crash.retry': 'Попробовать снова',
@@ -1121,5 +1122,6 @@ export const ru = {
   ...words_nas.ru,
   ...words_gasmeter.ru,
   ...words_car.ru,
+  ...wordsFx6.ru,
 };
 export type Dictionary = typeof ru;

@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from './primitives.tsx';
 import type { HomeDevice, EntityRef, Room } from '../model/discover.ts';
-import type { T } from '../i18n/index.ts';
+import type { Key, T } from '../i18n/index.ts';
 import { stepTarget, targetDraft, type Action, type TargetDraft } from '../runtime/actions.ts';
 import { stateText, isOn, num, iconOfKind, held, shownName, roomBeside, plainName, type Lang } from './format.ts';
 import { roomType } from './art.ts';
@@ -12,6 +12,7 @@ import { Tick, useTurningOn } from './motion.tsx';
 import { ProductPhoto, usePhoto } from './photo.tsx';
 import { takesPhoto } from '../model/photos.ts';
 import { glowOf, ambientHex, litIds } from '../model/lights.ts';
+import { batteryOf, batteryDead, PROTECT_KINDS } from '../model/house-status.ts';
 export { held, shownName };
 /** − / + of a plain thermostat: quick taps add up into one command (`targetDraft` of runtime/actions.ts). `shown` is the draft while there is one, else the house's target. */
 export function useTargetDraft(target: number | null) {
@@ -104,6 +105,8 @@ export function tileStatus(device: HomeDevice, t: T, lang: Lang): string {
   if (device.kind === 'climate') { const cur = typeof e.attributes.current_temperature === 'number' ? e.attributes.current_temperature : null, target = typeof e.attributes.temperature === 'number' ? e.attributes.temperature : null; return e.state === 'off' ? (cur === null ? t('state.off') : `${t('state.off')} · ${num(cur, lang)}°`) : `${target === null ? '—' : num(target, lang) + '°'}${cur === null ? '' : ` · ${num(cur, lang)}°`}`; }
   if (device.kind === 'light' && isOn(e) && typeof e.attributes.brightness === 'number') return `${t('mode.on')} · ${Math.max(1, Math.round(e.attributes.brightness / 2.55))} %`;
   if (device.kind === 'light' && !isOn(e) && litIds(device).length > 0) return `${t('light.ambient')}: ${t('state.on').toLowerCase()}`; // the lamp off, its ambient light on
+  // A-01 / DM2-04 (audit 06.12.2026): a valve or a leak / gas sensor with a dead battery says so on its tile, for everyone
+  if (PROTECT_KINDS.has(device.kind) && batteryDead(batteryOf(device)?.level)) return `${stateText(e, t, lang)} · ${t('fx.batteryDead' as Key)}`;
   return stateText(e, t, lang);
 }
 const READ_KINDS = ['environment', 'measurement', 'leak', 'opening', 'motion', 'person', 'weather', 'camera', 'energy', 'alarm'];
