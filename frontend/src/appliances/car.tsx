@@ -112,6 +112,8 @@ interface Ctx {
 const TOGGLES = new Set(['turn_on', 'turn_off', 'lock', 'unlock', 'open_cover', 'close_cover', 'media_play', 'media_pause']);
 const WATCHED = new Set(['lock', 'climate', 'switch', 'cover']);
 export const CAR_HOLD_MS = 6000;
+/** EC2-02 (audit 06.12.2026): how long a value the car accepted may take to show before the panel says the car kept its own (a sleeping car wakes first) */
+export const CAR_NO_EFFECT_MS = 20000;
 /** «Last intent wins» (EC-13 of the audit of 02.12.2026): a tap while another command of the car is on its way was dropped without a word — the
  * value blinked and went back. Now each control keeps its latest wish and it goes out as soon as the one before it is answered; a toggle tapped
  * again while its own command waits is the same wish, not a second one. Nothing is sent after the page is closed or while the car is out of reach. */
@@ -132,6 +134,9 @@ function useCarQueue(ui: Run, registry: Registry, off: boolean) {
     const [domain, service, data] = x.steps[0], id = typeof data.entity_id === 'string' ? data.entity_id : '', was = stateOf(id);
     const ok = await uiRef.current.run(x.key, x.steps);
     if (ok && alive.current && TOGGLES.has(service) && WATCHED.has(domain) && id) { free(x.key); held.current.set(x.key, { id, was, timer: setTimeout(() => free(x.key), CAR_HOLD_MS) }); redraw(n => n + 1); }
+    // EC2-01 (audit 06.12.2026): a button of the car («Разбудить») pressed again while the car has not answered was a second paid command: held for
+    // the same time, by the clock only (a button's own state is the moment it was pressed, it changes at once)
+    else if (ok && alive.current && service === 'press') { free(x.key); held.current.set(x.key, { id: '', was: undefined, timer: setTimeout(() => free(x.key), CAR_HOLD_MS) }); redraw(n => n + 1); }
     x.done.forEach(f => f(ok)); return ok;
   };
   const pump = () => {
@@ -144,7 +149,7 @@ function useCarQueue(ui: Run, registry: Registry, off: boolean) {
   };
   const send = (key: string, domain: string, service: string, data: Record<string, unknown>): Promise<boolean> => {
     if (offRef.current || !alive.current) return Promise.resolve(false);
-    const steps: Wish['steps'] = [[domain, service, data]], toggle = TOGGLES.has(service);
+    const steps: Wish['steps'] = [[domain, service, data]], toggle = TOGGLES.has(service) || service === 'press';
     // the same toggle once more while the car has not answered the first: nothing new to send
     if (toggle && (held.current.has(key) || ui.busy === key || wishes.current.get(control(key))?.key === key)) return Promise.resolve(false);
     if (!ui.running() && !wishes.current.size) return go({ key, steps, done: [] });
@@ -365,14 +370,22 @@ function Slide({ c, k, role, label, set: raw, unit, presets, floor }: { c: Ctx; 
   // EC-05 (audit 02.12.2026): a stray touch at the left of «Ток зарядки» set 0 A while charging. The slider starts at `floor` (5 A — what a car
   // charges at, at the least); stopping the charge is the «Остановить» button's job, with its words.
   const set = floor !== undefined && raw.max > floor ? { ...raw, min: Math.max(raw.min, floor) } : raw;
-  const [draft, setDraft] = useState<number | null>(null), id = `at-car-${k}`;
-  useEffect(() => { setDraft(null); }, [set.value]);
-  const shown = draft ?? set.value, put = (v: number) => { setDraft(v); void c.send(k, role, 'number', 'set_value', { value: v }).then(ok => { if (!ok) setDraft(null); }); };
-  const commit = useRangeCommit(v => put(v));
+  const [draft, setDraft] = useState<number | null>(null), id = `at-car-${k}`, [missed, setMissed] = useState<number | null>(null), sent = useRef<{ v: number; was: number | null; timer: ReturnType<typeof setTimeout> } | null>(null), was = useRef(set.value); was.current = set.value;
+  useEffect(() => { setDraft(null); setMissed(null); if (sent.current) { clearTimeout(sent.current.timer); sent.current = null; } }, [set.value]);
+  useEffect(() => () => { if (sent.current) clearTimeout(sent.current.timer); }, []);
+  // EC2-01 (audit 06.12.2026): the same value again while it is on its way, or waits for the car's answer, is not a second command (500 a month).
+  // EC2-02: the car took the command and kept its own value — after the wait the draft goes and a line says so, instead of a limit the car does not have
+  const put = (v: number) => { if (draft === v && (c.busy(k) || sent.current?.v === v)) return; setDraft(v); setMissed(null); if (sent.current) { clearTimeout(sent.current.timer); sent.current = null; }
+    void c.send(k, role, 'number', 'set_value', { value: v }).then(ok => { if (!ok) { setDraft(null); return; } const at = was.current; sent.current = { v, was: at, timer: setTimeout(() => { sent.current = null; if (was.current === at && at !== v) { setDraft(null); setMissed(v); } }, CAR_NO_EFFECT_MS) }; }); };
+  // EC2-06: «Ток зарядки» lowered to under half by one touch of the track (a stray touch while scrolling a phone) asks first; the arrow keys step by one
+  const ask = (v: number) => { if (floor !== undefined && set.value !== null && v < set.value / 2) { setDraft(null); c.ask({ text: w(c.t, 'ask.amps', { v: carNum(v, c.lang), was: carNum(set.value, c.lang) }), yes: w(c.t, 'ask.amps.yes'), run: () => put(v) }); return; } put(v); };
+  const shown = draft ?? set.value;
+  const commit = useRangeCommit(v => ask(v));
   if (!c.can(role)) return null;
   return <div className="at-car-sl" data-role={role}><label for={id}>{label}<span>{shown === null ? '—' : `${carNum(shown, c.lang)}\u00a0${unit}`}</span></label>
     {!c.ro && <input type="range" id={id} min={set.min} max={set.max} step={set.step} value={shown ?? set.min} disabled={c.off || set.value === null} aria-busy={c.ui.busy === k || undefined} aria-valuetext={shown === null ? undefined : `${carNum(shown, c.lang)} ${unit}`} onInput={e => setDraft(Number((e.target as HTMLInputElement).value))} {...commit} />}
     {!c.ro && presets && presets.length > 0 && <div className="at-car-btns">{presets.map(([v, text]) => <button type="button" className={`at-car-chip ${shown === v ? 'is-on' : ''}`} aria-pressed={shown === v} disabled={c.off || set.value === null} onClick={() => { if (set.value !== v) put(v); }}>{text}</button>)}</div>}
+    {missed !== null && <p className="at-car-note is-bad" role="alert">{w(c.t, 'unchanged', { v: set.value === null ? '—' : `${carNum(set.value, c.lang)}\u00a0${unit}` })}</p>}
   </div>;
 }
 function Charge({ c }: { c: Ctx }) {

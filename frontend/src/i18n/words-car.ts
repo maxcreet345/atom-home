@@ -125,6 +125,9 @@ const ru = {
   'car.net.title': 'Сеть машины', 'car.net.wifi': 'Wi-Fi', 'car.net.cell': 'Сотовая', 'car.net.none': 'Нет сети',
   'car.guest.title': 'Гостевой режим', 'car.guest.sub': 'Гостю за рулём не видны личные данные и настройки',
   'car.fail': 'Не получилось', 'car.which': 'Какая машина',
+  // EC2-02 / EC2-06 (audit 06.12.2026, lane core)
+  'car.ask.amps': 'Снизить ток зарядки до {v}\u00a0А? Сейчас {was}\u00a0А — зарядка пойдёт заметно медленнее.', 'car.ask.amps.yes': 'Снизить',
+  'car.unchanged': 'Машина приняла команду, но оставила {v}. Попробуйте ещё раз',
 };
 const ro: Record<keyof typeof ru, string> = {
   'section.car': 'Mașina',
@@ -251,6 +254,9 @@ const ro: Record<keyof typeof ru, string> = {
   'car.net.title': 'Rețeaua mașinii', 'car.net.wifi': 'Wi-Fi', 'car.net.cell': 'Mobilă', 'car.net.none': 'Fără rețea',
   'car.guest.title': 'Modul oaspete', 'car.guest.sub': 'Oaspetele de la volan nu vede datele și setările personale',
   'car.fail': 'Nu a reușit', 'car.which': 'Care mașină',
+  // EC2-02 / EC2-06 (audit 06.12.2026, lane core)
+  'car.ask.amps': 'Reduceți curentul de încărcare la {v}\u00a0A? Acum e {was}\u00a0A — încărcarea va merge mult mai încet.', 'car.ask.amps.yes': 'Reduce',
+  'car.unchanged': 'Mașina a primit comanda, dar a rămas la {v}. Încercați din nou',
 };
 const en: Record<keyof typeof ru, string> = {
   'section.car': 'Car',
@@ -377,5 +383,8 @@ const en: Record<keyof typeof ru, string> = {
   'car.net.title': 'The car’s network', 'car.net.wifi': 'Wi-Fi', 'car.net.cell': 'Mobile', 'car.net.none': 'No network',
   'car.guest.title': 'Guest mode', 'car.guest.sub': 'A guest at the wheel does not see personal data and settings',
   'car.fail': 'It did not work', 'car.which': 'Which car',
+  // EC2-02 / EC2-06 (audit 06.12.2026, lane core)
+  'car.ask.amps': 'Lower the charging current to {v}\u00a0A? It is {was}\u00a0A now — charging will be much slower.', 'car.ask.amps.yes': 'Lower',
+  'car.unchanged': 'The car took the command but kept {v}. Try again',
 };
 export const words_car = { ru, ro, en };
