@@ -1370,3 +1370,13 @@
 .hm-shell.is-portrait:not(.is-narrow):not(.is-compact) .ah-grid>:is(.at-car-tile,.at-cams-tile,.at-heat-tile,.at-oc-tile,.at-vac-tile){aspect-ratio:1}
 /* … and on a landscape grid (a TV, a tablet on its side), where it may span three columns, never lower than two rows of the smallest module */
 .hm-shell:not(.is-narrow):not(.is-compact) .ah-grid>:is(.at-car-tile,.at-cams-tile,.at-heat-tile,.at-oc-tile,.at-vac-tile){min-height:calc(2*var(--ah-tile-min) + var(--ah-gap))}
+/* P3 of the audit 06.12.2026 (lane «visual») */
+/* SYS6-13: the event segments of a camera's sheet («Все · Звонки · Люди · Движение») answer a finger over 44 px, their look unchanged */
+.hm-shell .at-door-seg button{position:relative}.hm-shell .at-door-seg button::after{content:"";position:absolute;inset:-6px -2px}
+/* AP-28: «2 ч 11 мин» of the vacuum's settings stays on one line, smaller on a narrow panel */
+.hm-shell .at-vac-stat b{white-space:nowrap;font-size:min(2.125rem,calc(var(--hm-width)*.075))}
+/* DM2-P3-07: a paused station's track — the empty part visible on the dark sheet */
+.hm-shell.ah-shell[data-theme="dark"] .at-sp-hero:not(.is-playing) .at-sp-bar{background:#ffffff2e}
+/* SC-36, EC2-14: on an ultrawide screen a line's name and its total, the car's picture and its figures stay within one reading width */
+.hm-shell .at-osec-glance{max-width:min(100%,48rem)}
+.hm-shell .at-car-page{max-width:min(100%,105rem)}
