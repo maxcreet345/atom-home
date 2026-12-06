@@ -645,3 +645,15 @@ test('a week of the half-year cut by a tariff change is billed by its days, and 
   assert.ok(Math.abs(r.buckets.reduce((a, b) => a + barCost(r, b), 0) - cost(r)) < 1e-9);
   assert.ok(Math.abs(r.tariff.lei - 230 / 60) < 1e-6, 'the average price over the period follows the days');
 });
+test('EC2-05 (audit 06.12.2026): an apartment\'s rooms are billed at the apartment\'s own price of the period — the rooms\' total is the apartment\'s own sum', async () => {
+  const { ratesOf } = await import('../src/model/energy-load.ts');
+  const { cost, priceOf } = await import('../src/model/energy-report.ts');
+  // a week a tariff changed in: 14 kWh of apartment 9 at 3 lei on the 30th, 86 kWh at 4 lei after; apartment 8 the other way round
+  const rates = ratesOf([{ from: '2026-12-01', lei: 4 }, { from: '2025-01-01', lei: 3 }]);
+  const d30 = new Date(2026, 10, 30).getTime(), d1 = new Date(2026, 11, 1).getTime();
+  const r = { buckets: [{ at: d30, v: { a9: 14, a8: 50 } }, { at: d1, v: { a9: 86, a8: 10 } }], tariff: { rates, lei: (14 * 3 + 86 * 4 + 50 * 3 + 10 * 4) / 160, assumed: false, source: 'panel' as const } };
+  assert.equal(Math.round(100 * priceOf(r, ['a9']) * 100) / 100, cost(r, ['a9']), '100 kWh at the apartment\'s price = its block\'s 386 lei');
+  assert.equal(cost(r, ['a9']), 14 * 3 + 86 * 4);
+  assert.ok(Math.abs(100 * r.tariff.lei - cost(r, ['a9'])) > 5, 'the house\'s average would have said another sum');
+  assert.equal(priceOf({ buckets: [], tariff: r.tariff }, ['a9']), r.tariff.lei, 'no energy: the period\'s average');
+});

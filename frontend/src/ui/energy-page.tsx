@@ -13,7 +13,7 @@ import { dateFormat, houseDay } from '../runtime/zone.ts';
 import type { FloorRow } from '../model/registry.ts';
 import { channels as findChannels, feedNow, feedOfStat, gridIds, placeAt, placeOf, prefChannels, prefName, readPlace, shortName, prefTariff, ratesOf, type EnergyPrefs, firstStatistics, keptSessions, loadReport, meters as findMeters, range } from '../model/energy-load.ts';
 import type { Tariff } from '../model/config.ts';
-import { PERIODS, UNASSIGNED, failedLoad, type LoadState, averageKnown, axis, barAverage, barCost, byRoom, change, cost, costOf, counted, dayTicks, daysElapsed, forecast, hourEnd, houseZone, layoutX, lei, pick as pickSum, settleDelay, sum, tariffSpan, totals, zone, type Bucket, type EnergyReport, type FeedInfo, type Period, type Split } from '../model/energy-report.ts';
+import { PERIODS, UNASSIGNED, failedLoad, type LoadState, averageKnown, axis, barAverage, barCost, byRoom, change, cost, costOf, counted, dayTicks, daysElapsed, forecast, hourEnd, houseZone, layoutX, lei, priceOf, pick as pickSum, settleDelay, sum, tariffSpan, totals, zone, type Bucket, type EnergyReport, type FeedInfo, type Period, type Split } from '../model/energy-report.ts';
 /** The Energy panel (owner, 08.11.2026, approved from the mock): the period and its lei on top, one big animated chart of the house feed split
  * by the SPM's channels, the channels side by side, each apartment by room and device, the comparison and the month's forecast, the network
  * quality of each input and the car's charging sessions. Read-only: nothing here switches anything, the SPM's relays stay off it. */
@@ -330,19 +330,22 @@ function Rooms({ report, group, groups, setGroup, prefsOk, carried, t, fmt, kwh,
   // the feed's meter was silent and its figure is short of what the rooms used (byRoom `short`): no per cent is printed — a share of a total
   // that is not the whole cannot be right — the block says why, and what is left for «Без своего датчика» is not known («—», not 0)
   const r = byRoom(report, group?.key ?? null), pct = (v: number) => r.short ? '' : `${r.total ? fmt(v / r.total * 100, 0) : '0'}\u00a0%`, w = (v: number) => `width:${r.total ? Math.max(1.5, Math.min(100, v / r.total * 100)) : 0}%`;
+  // EC2-05: the apartment's rooms and devices at the apartment's own price of the period (its bars, each at its time's tariff): the total is the sum
+  // the apartment's block says, not the house's average over a week a tariff changed in. «Без ввода» has no bars of its own: the average
+  const price = group?.key === UNASSIGNED ? report.tariff.lei : priceOf(report, group ? [group.key] : report.feeds.filter(f => !f.charger).map(f => f.key)), at = (v: number) => v * price;
   const small = (v: number) => digitsBelow(v, 1, 2) ? `${fmt(v, 2)}\u00a0${unitOf(t, 'kWh')}` : kwh(v), rest = group?.key !== UNASSIGNED; // the same rule for a room, its devices and the rest: «0,01 kWh» under «0,0 kWh» no more
   return <section className="at-ep-card at-ep-rooms" style={`--c:${group?.color ?? '#32ade6'}`}>
     <div className="at-ep-rooms-head"><h3>{t('ep.rooms')}</h3>{groups.length > 1 && <div className="ah-segments is-small" role="group" aria-label={t('ep.apartments')}>{groups.map(f => <button type="button" aria-pressed={group?.key === f.key} className={group?.key === f.key ? 'is-active' : ''} onClick={() => setGroup(f.key)}>{f.name}</button>)}</div>}</div>
     {!report.grouped && <p className="at-ep-note at-ep-rooms-hint">{t('ep.roomsHint', { path: `${t('section.settings')} → ${t('setup.rooms')}` })}</p>}
     {!prefsOk && <p className="at-ep-note at-ep-prefs" role="status">{t('ep.prefsFail')}</p>}
-    <p className="at-ep-rooms-total"><b>{small(r.total)}</b> ≈&nbsp;{money(lei(r.total, report))}</p>
+    <p className="at-ep-rooms-total"><b>{small(r.total)}</b> ≈&nbsp;{money(at(r.total))}</p>
     {r.short && <p className="at-ep-note at-ep-shares">{t('ep.sharesUnknown')}</p>}
     {!r.rooms.length && <p className="hm-muted">{t('ep.noMeters')}</p>}
     <div className="at-ep-room-list" key={`${group?.key}${report.period}${report.offset}`}>
       {r.rooms.map((room, n) => <div className="at-ep-room" style={`--i:${n}`}>
         <div className="at-ep-room-line"><strong>{room.room}</strong><span>{small(room.kwh)}</span><small>{pct(room.kwh)}</small></div>
         <span className="at-ep-meter"><i style={w(room.kwh)} /></span>
-        {room.devices.map(d => <button type="button" className="at-ep-dev" onClick={() => onDevice(d.key)}><span>{d.name}</span><span className="at-ep-meter is-thin"><i style={w(d.kwh)} /></span><b>{small(d.kwh)}</b><small>{money(lei(d.kwh, report))}</small></button>)}
+        {room.devices.map(d => <button type="button" className="at-ep-dev" onClick={() => onDevice(d.key)}><span>{d.name}</span><span className="at-ep-meter is-thin"><i style={w(d.kwh)} /></span><b>{small(d.kwh)}</b><small>{money(at(d.kwh))}</small></button>)}
       </div>)}
       {rest && <div className="at-ep-room is-rest" style={`--i:${r.rooms.length}`}><div className="at-ep-room-line"><strong>{t('ep.rest')}</strong><span>{r.short ? DASH : small(r.rest)}</span><small>{pct(r.rest)}</small></div><span className="at-ep-meter"><i style={w(r.rest)} /></span><p className="at-ep-note">{t('ep.restHint')}</p>{carried && <p className="at-ep-note at-ep-carried"><span aria-hidden="true">*&nbsp;</span>{t('ep.carried')}</p>}</div>}
     </div>
