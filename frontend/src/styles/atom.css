@@ -273,7 +273,7 @@
 .hm-shell .hm-sheet.is-roomy .at-light-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .is-narrow .at-vs{width:110px;height:250px}
 .hm-shell :is(.at-vs,.at-temp-strip):focus-visible{outline:3px solid var(--ah-blue);outline-offset:3px}/* the sliders are role=slider on a div: the shell's focus rule for buttons does not reach them */
-.hm-shell.is-narrow button.at-temp-preset{font-size:.75rem;padding:0 2px}/* «Нейтральный» in a 93 px cell of a 360 px phone */
+.hm-shell.is-narrow button.at-temp-preset{font-size:.75rem;padding:0 2px}.hm-shell .hm-sheet.is-roomy button.at-temp-preset{font-size:.75rem;padding:0 2px}/* RL-30: the two-column sheet of a tablet: 89 px cells too *//* «Нейтральный» in a 93 px cell of a 360 px phone */
 @media (prefers-reduced-motion:reduce){.hm-shell .ah-tile.kind-light.is-turning-on .ah-glyph,.hm-shell .at-relay-glyph.is-turning-on{animation:none}}
 
 /* light rows in a room, the lights page by rooms, «turn off in» */

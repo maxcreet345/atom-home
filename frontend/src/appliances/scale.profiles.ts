@@ -112,4 +112,5 @@ export const family: ApplianceFamily = {
     if (!s.available && !s.last) return t('state.unavailable');
     return s.last ? sk(t, 'tileLast', { when: shortWhen(s.last.at!, t, lang) }) : sk(t, 'tileNone');
   },
+  tileShort(reg: Registry, inst: ProfileInstance, t: T, lang: Lang) { const s = readScale(reg, inst.bindings); return s.last ? shortWhen(s.last.at!, t, lang) : null; },
 };

@@ -70,7 +70,7 @@ export function LightBody({ device, runner, t, lang, host, sleepAt }: Common & {
   const silent = !avail ? t('state.unavailable') : e.state === 'unknown' ? t('state.unknown') : null;
   const ambient = device.controls.find((c, i) => i > 0 && c.domain === 'light') ?? null;
   const [draft, setDraft] = useState<number | null>(null); // brightness shown while dragging, until HA reports it
-  const live = brightnessPct(a) ?? 0;
+  const live = brightnessPct(a) ?? (on ? 100 : 0); // a lit lamp that does not report its brightness is lit, not «0 %» (audit 06.12.2026, rooms-lights)
   useEffect(() => { if (draft !== null && on && Math.abs(live - draft) <= 2) setDraft(null); }, [live, on, draft]);
   useEffect(() => { if (draft === null) return; const id = setTimeout(() => setDraft(null), 2500); return () => clearTimeout(id); }, [draft]);
   // a relay that powers a strip (Atom + Okapi, 09.11.2026: «LED Шоурума» is the S60TPF socket, the Gledopto strip inside it): the big bulb is the

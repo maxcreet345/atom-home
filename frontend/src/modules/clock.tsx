@@ -20,6 +20,7 @@ import type { T, Key } from '../i18n/index.ts';
 import { houseDate, zoneOption } from '../runtime/zone.ts';
 import { errorText, num, type Lang } from '../ui/format.ts';
 import { useSlotSize } from '../ui/slot-size.ts';
+import { FitText } from '../ui/fit-text.tsx';
 
 const locale = (lang: Lang) => lang === 'ru' ? 'ru-RU' : lang === 'ro' ? 'ro-RO' : 'en-GB';
 const pt = (angle: number, r: number) => [50 + r * Math.sin(angle * Math.PI / 180), 50 - r * Math.cos(angle * Math.PI / 180)] as const;
@@ -75,6 +76,7 @@ export function ClockTile({ lang, t, registry, entities, onOpen }: { /** the she
   const labels = parseLabels(registry.states[entities.labels ?? '']?.state);
   const timer = near ? { remainingMs: near.timer.state === 'active' && near.timer.finishesAt ? Math.max(0, near.timer.finishesAt - live.getTime()) : near.timer.remainingMs, durationMs: near.timer.durationMs, label: labelText(labels[near.timer.id]), more: near.running - 1, paused: near.timer.state === 'paused' } : null;
   const date = dtf(lang, { weekday: big ? 'long' : 'short', day: 'numeric', month: 'long' }).format(now);
+  const dateShort = dtf(lang, { weekday: 'short', day: 'numeric', month: 'short' }).format(now); // a narrow tile: «вс, 6 дек.», not «Вс, 6 дека…» (HOME-21)
   const time = clockTime(now.getTime(), lang);
   // the name comes from the content (Lighthouse: an aria-label must contain the visible text, and the numerals of the face are visible); the time is read but not drawn twice
   return <button type="button" className={`ah-tile ah-clock hm-card ${timer ? 'is-timer' : ''} is-${settings.style}`} onClick={onOpen}>
@@ -84,7 +86,7 @@ export function ClockTile({ lang, t, registry, entities, onOpen }: { /** the she
       : <ClockFace now={now} sun={entities.sun ? registry.states[entities.sun] : undefined} settings={settings} timer={timer} />}
     {big && !timer && settings.style !== 'digital' && <b className="ah-clock-time" aria-hidden="true">{time}</b>}
     {timer && <div className="ah-clock-big"><b>{fmtRemaining(timer.remainingMs)}</b><small>{timer.label || t('clock.timer')}{timer.paused ? ` · ${t('clock.paused')}` : ''}{timer.more > 0 ? ` · +${timer.more}` : ''}</small></div>}
-    <span className="ah-clock-date">{timer && timer.more > 0 ? t('clock.more', { n: timer.more }) : date}</span>
+    <span className="ah-clock-date">{timer && timer.more > 0 ? t('clock.more', { n: timer.more }) : <FitText long={date} short={dateShort} />}</span>
   </button>;
 }
 
@@ -226,7 +228,7 @@ export function ClockSheet({ registry, entities, host, t, lang, runner, onClose,
     {sun.rise !== null && sun.set !== null && <div className="at-clock-sun">
       <div className="at-clock-sun-row"><span>{tx('clock.sunrise')} <b>{clockTime(sun.rise, lang)}</b></span><span>{tx('clock.day')} <b>{hm(sun.dayMs ?? 0)}</b></span><span>{tx('clock.sunset')} <b>{clockTime(sun.set, lang)}</b></span></div>
       <svg viewBox="0 0 300 64" className="at-clock-arc" aria-hidden="true"><path d="M20 58 Q150 -40 280 58" className="bg" />{sun.frac !== null && <><path d="M20 58 Q150 -40 280 58" className="fg" stroke-dasharray="330" stroke-dashoffset={(330 * (1 - sun.frac)).toFixed(1)} /><circle cx={(20 + 260 * sun.frac).toFixed(1)} cy={(58 - 196 * sun.frac * (1 - sun.frac)).toFixed(1)} r="7" className="dot" /></>}<line x1="20" y1="58" x2="280" y2="58" className="base" /></svg>
-      <div className="at-clock-sun-row"><span>{sun.night ? tx('clock.untilSunrise') : tx('clock.untilSunset')} <b>{sun.untilNext !== null ? hm(sun.untilNext) : '—'}</b></span>{sun.elevation !== null && <span>{tx('clock.elevation')} <b>{Math.round(sun.elevation)}°</b></span>}</div>
+      <div className="at-clock-sun-row"><span>{sun.night ? tx('clock.untilSunrise') : tx('clock.untilSunset')} <b>{sun.untilNext !== null ? hm(sun.untilNext) : '—'}</b></span>{sun.elevation !== null && <span>{tx('clock.elevation')} <b>{String(Math.round(sun.elevation)).replace('-', '\u2212')}°</b></span>}</div>
     </div>}
   </>;
   const running = timers.filter(x => x.state === 'active' || x.state === 'paused');

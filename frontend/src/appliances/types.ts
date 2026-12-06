@@ -18,6 +18,8 @@ export interface ApplianceFamily {
   profiles: Profile[];
   /** the second line of the card's tile («Идёт стирка · 42 мин», «Нетфликс · 34 %»); null: the generic state of its main field */
   tileLine?(registry: Registry, instance: ProfileInstance, t: T, lang: Lang): string | null;
+  /** the same line in its short form, said when the full one does not fit the tile («1 нояб.» for «Взвешивание · 1 нояб.», HOME-21) */
+  tileShort?(registry: Registry, instance: ProfileInstance, t: T, lang: Lang): string | null;
   /** a fault of the appliance that needs a person, for the house's status strip («NAS сообщает о сбое»); null when there is none */
   alert?(registry: Registry, instance: ProfileInstance, t: T, lang: Lang): string | null;
   /** true: the card itself says its machine does not answer, though its anchor entity still reads — the tile is drawn «Нет связи» (grey) */

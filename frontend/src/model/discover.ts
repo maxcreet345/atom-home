@@ -16,6 +16,7 @@ export interface HomeDevice {
   manufacturer: string | null; model: string | null; haDeviceId: string | null; section: Section | null;
   /** the HA device's own name (the owner's, else the integration's): its entities' names start with it, whatever the card is called */ haName?: string | null;
   /** the second line of its tile, said by its own card (an appliance family: «Идёт стирка · 42 мин»), over the generic state */ tileLine?: string | null;
+  /** its short form, when the full one does not fit (HOME-21) */ tileShort?: string | null;
 }
 export interface Home { name: string; rooms: Room[]; devices: HomeDevice[]; warnings: string[]; counts: Record<string, number> }
 
