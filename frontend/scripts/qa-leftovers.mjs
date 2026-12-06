@@ -79,7 +79,7 @@ for (const [w, h, theme] of [[360, 792, 'light'], [320, 568, 'dark']]) {
 // 4. a refused «Добавить кнопку» on a phone: the message does not cover the button; the retry is one tap on the button itself
 { const { ctx, page, errors } = await open(`${panel}/?theme=light#setup?filter=buttons`, { w: 360, h: 792 });
   const cfg = () => page.evaluate(async () => (await window.atomPreview.store.load()).config?.buttons?.length ?? 0);
-  await page.evaluate(() => { const i = document.querySelectorAll('.at-setup-new input[type=text]'), set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }; set(i[0], 'Ночник'); set(i[1], 'light.turn_on'); set(i[2], 'light.kitchen'); }); await page.waitForTimeout(150);
+  await page.evaluate(() => { const i = document.querySelectorAll('.at-setup-new input[type=text]'), set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }; set(i[0], 'Ночник'); set(i[1], 'light.turn_on'); set(i[2], 'light.kitchen_light'); }); await page.waitForTimeout(150);
   const add = page.locator('.at-setup-new > button.hm-pill.is-primary'), n0 = await cfg();
   // the button where a phone's toast stands: its middle 110 px above the foot of the screen (the toast sits 84 px above it, over the tab bar)
   await add.evaluate(b => { const sc = (() => { let e = b.parentElement; while (e && !(e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e ?? document.scrollingElement; })(); const r = b.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (innerHeight - 110); }); await page.waitForTimeout(250);
