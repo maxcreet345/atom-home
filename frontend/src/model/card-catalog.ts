@@ -278,11 +278,11 @@ const unitOf = (e: EntityRow, s: StateRow | undefined) => e.unit ?? (s?.attribut
 export function candidates(reg: Registry, role: RoleSpec, ctx: { deviceId?: string; areaId?: string | null }): Candidate[] {
   const out: Candidate[] = [];
   const boilerDevices = new Set(reg.devices.filter(d => /boiler|котл|котёл|ebus|nitromix|demir/i.test(`${d.name ?? ''} ${d.model ?? ''}`)).map(d => d.id));
-  // SETUP-11: a car's own entities (its cabin climate, the overheat protection) belong to the car's card only — never a room's thermostat
-  const carOwn = role.labelKey.startsWith('cat.r.car.'), vehicles = carOwn ? new Set<string>() : new Set(reg.devices.filter(d => APPLIANCE_PROFILES.some(p => p.card === 'car' && [d.model, d.model_id].some(m => !!m && p.models.includes(m)))).map(d => d.id));
+  // SETUP-11: a car's own climates (its cabin, the overheat protection) belong to the car's card only — never a room's thermostat
+  const carOwn = role.labelKey.startsWith('cat.r.car.') || !role.domains.includes('climate'), vehicles = carOwn ? new Set<string>() : new Set(reg.devices.filter(d => APPLIANCE_PROFILES.some(p => p.card === 'car' && [d.model, d.model_id].some(m => !!m && p.models.includes(m)))).map(d => d.id));
   for (const e of reg.entities) {
     if (!live(reg, e) || !role.domains.includes(domainOf(e.entity_id))) continue;
-    if (e.device_id && vehicles.has(e.device_id)) continue;
+    if (e.device_id && vehicles.has(e.device_id) && domainOf(e.entity_id) === 'climate') continue;
     const own = !!ctx.deviceId && e.device_id === ctx.deviceId;
     if (role.source === 'own' && ctx.deviceId && !own) continue;
     if (role.sibling && ctx.deviceId && !own) { const chosen = reg.devices.find(d => d.id === ctx.deviceId)?.area_id ?? null; if (!chosen || areaOf(reg, e) !== chosen) continue; }

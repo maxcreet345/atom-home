@@ -353,7 +353,8 @@ function ButtonsTab({ config, patch, save, ask, t, registry, host, lock }: { con
   // ST-03: the six parts of the draft stay until the house has the button — a refused save leaves all of them to send again. `version` counts
   // every edit, so a success clears only the draft that was sent, never what was typed while it was on its way.
   const [draft, setDraftNow] = useState<ButtonDraft>(() => buttonDraft), version = useRef(0);
-  const setDraft = (next: ButtonDraft | ((d: ButtonDraft) => ButtonDraft)) => setDraftNow(d => { const v = typeof next === 'function' ? next(d) : next; buttonDraft = v; return v; });
+  // a value (the emptied form after a success) is kept at once: the tab may already be gone when the house answers
+  const setDraft = (next: ButtonDraft | ((d: ButtonDraft) => ButtonDraft)) => { if (typeof next !== 'function') buttonDraft = next; setDraftNow(d => { const v = typeof next === 'function' ? next(d) : next; buttonDraft = v; return v; }); };
   const edit = (part: Partial<ButtonDraft>) => { version.current++; setDraft(d => ({ ...d, ...part })); };
   // one button per «Добавить кнопку», however fast it is pressed twice; while it is on its way the button waits (aria-disabled + aria-busy, never
   // `disabled`: the focus stays on it), and the note at the foot says «Сохранение…» as for every save here
