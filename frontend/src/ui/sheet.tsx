@@ -197,7 +197,7 @@ export function Automations({ rows, t, lang }: { rows: SheetAutomation[]; t: T; 
   if (!rows.length) return null;
   return <Fold title={`${t('auto.title')} (${rows.length})`}>{rows.map(a => <div className={`ah-row hm-setting at-auto-row ${a.enabled ? '' : 'is-off'}`}><span className="ah-row-icon at-auto-icon"><Icon name="settings" size={18} /></span><span className="ah-row-text"><strong>{a.name}</strong><small>{[familyDescription(a.description), a.byRoom ? t('auto.byRoom') : ''].filter(Boolean).join(' · ')}</small></span><small className="at-auto-when">{a.enabled ? whenRan(a.lastTriggered, lang, t) : t('auto.off')}<i className="at-auto-dot" aria-hidden="true" /></small></div>)}</Fold>;
 }
-export function DeviceSheet({ device, runner, onClose, t, lang, stage, host, room, automations = [], title, kindLabel }: { device: HomeDevice; runner: Runner; onClose: () => void; t: T; lang: Lang; stage?: ComponentChildren; host?: Host; room?: string; automations?: SheetAutomation[]; title?: string; /** what the device is, when its HA kind says it badly (a catalog card: «Очиститель воздуха», not «Вентилятор») */ kindLabel?: string }) {
+export function DeviceSheet({ device, runner, onClose, t, lang, stage, host, room, automations = [], title, kindLabel, notes }: { device: HomeDevice; runner: Runner; onClose: () => void; t: T; lang: Lang; stage?: ComponentChildren; host?: Host; room?: string; automations?: SheetAutomation[]; title?: string; /** AP-21 (audit 06.12.2026): what needs a hand, said at the top («нет воды — долейте») */ notes?: string[]; /** what the device is, when its HA kind says it badly (a catalog card: «Очиститель воздуха», not «Вентилятор») */ kindLabel?: string }) {
   const heading = shownName(title ?? device.name, device.kind, t); // the same short name as on the tile; the room stands above it, once
   // a camera without a sheet of its own (an ONVIF lens) has «Во весь экран» too, the same way as CameraSheet's (owner, 23.11.2026)
   const stageRef = useRef<HTMLDivElement>(null), full = useRef<StageFullscreen | null>(null);
@@ -215,6 +215,7 @@ export function DeviceSheet({ device, runner, onClose, t, lang, stage, host, roo
     {head}
     {stage ? <><div className="hm-camera-frame at-camera-stage" ref={stageRef}>{stage}</div><div className="at-cam-tools"><button type="button" className="at-cam-tool at-cam-full" onClick={fullscreen}><b><Icon name="panel" size={22} /></b>{t('module.camera.tool.fullscreen' as Key)}</button></div></> : <Hero device={device} runner={runner} t={t} lang={lang} host={host} offline={offline} />}
     <BatteryLine device={device} t={t} />
+    {notes?.map(n => <p className="ah-batt-line is-warn">{n.charAt(0).toUpperCase() + n.slice(1)}</p>)}
     {toggle && <PowerRow device={device} action={toggle} runner={runner} t={t} lang={lang} offline={offline} />}
     {buttons.length > 0 && <div className="hm-chips at-actions">{buttons.map(a => <button type="button" className={`hm-pill ${a.confirm ? 'is-primary' : ''}`} aria-label={`${label(a, t)}: ${heading}`} {...held(runner.busy.has(device.key), offline)} disabled={!p.available} onClick={() => { if (!runner.busy.has(device.key)) void runner.run(device, a); }}>{label(a, t)}</button>)}</div>}
     {selects.map(a => <ModeRow device={device} action={a} runner={runner} t={t} lang={lang} nameOf={namesOf(host)} offline={offline} />)}

@@ -167,8 +167,10 @@ export function FryerSheet(props: Props & { room?: string; onClose: () => void; 
   const act = (role: string, label: string, busyLabel: string, cls = '') => E[role] ? <button type="button" className={`hm-pill at-kt-stop ${cls}`} aria-busy={ui.busy === role} disabled={busy} onClick={() => { if (role === 'cancel' && running) setAsking(true); else void press(role); }}>{ui.busy === role ? busyLabel : label}</button> : null;
   const hero = <section className={`at-kt-hero at-af-hero is-${f.phase} ${big === null ? 'is-calm' : ''}`}>
     <ProductPhoto src={photo} className="at-kt-hero-pic" eager />
-    <small>{locked && modeText ? modeText : kk(t, 'title')}</small>
-    {big !== null && <p className="at-kt-temp at-af-time">{big >= 100 ? <><b>{Math.floor(big / 60)}:{String(big % 60).padStart(2, '0')}</b><i>{kk(t, 'hUnit')}</i></> : <><b>{big}</b><i>{kk(t, 'mUnit')}</i></>}</p>}
+    {/* AP-32 (audit 06.12.2026): without a program the hero names no device — the sheet's head already does («Аэрогриль» three times) */}
+    {locked && modeText ? <small>{modeText}</small> : null}
+    {/* AP-27: an hour and more is «1 ч 40 мин», as the laundry says it, not «1:40 ч» */}
+    {big !== null && <p className="at-kt-temp at-af-time">{big >= 60 ? <><b>{Math.floor(big / 60)}</b><i>{kk(t, 'hUnit')}</i>{big % 60 ? <>{' '}<b>{big % 60}</b><i>{kk(t, 'mUnit')}</i></> : null}</> : <><b>{big}</b><i>{kk(t, 'mUnit')}</i></>}</p>}
     <p className="at-kt-status" role="status">{status}</p>
     {progress !== null && <span className="at-kt-bar" role="progressbar" aria-label={kk(t, 'progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}><i style={{ width: `${Math.round(progress * 100)}%` }} /></span>}
     {f.available && locked && <div className="at-af-acts">

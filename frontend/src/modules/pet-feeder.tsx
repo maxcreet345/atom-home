@@ -262,6 +262,8 @@ export function FeederSheet(props: Props & { room?: string; onClose: () => void;
   </div>;
 }
 export const petFeeder: ModuleDef = {
+  // AP-21 (audit 06.12.2026): the faults the tile already shows reach «Нужно внимание» too — stuck food, the dispenser, the food running out
+  alert: (registry, entities, t) => { const s = (r: string) => entities[r] ? registry.states[entities[r]!]?.state : undefined, what = s('stuck') === 'abnormal' ? t('module.feeder.stuckNow' as Key) : s('outStatus') === 'abnormal' ? t('module.feeder.outAbnormal' as Key) : s('stock') === 'low' ? t('module.feeder.stockLow' as Key) : null; return what ? t('fx.alert' as Key, { name: t('fx.feeder' as Key), what: what.charAt(0).toLowerCase() + what.slice(1) }) : null; },
   ...petFeederSpec, sheetKey: 'feeder', // no product photo: the owner keeps the drawn cat (11.11.2026), on the tile, in the sheet's head and its hero
   claims: entities => [...Object.entries(entities).filter(([k]) => k !== 'device' && k !== 'rest').map(([, v]) => v), ...(entities.rest ?? '').split(',')].filter((x): x is string => !!x),
   Card(props) {

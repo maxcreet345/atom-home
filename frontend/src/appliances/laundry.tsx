@@ -47,7 +47,8 @@ function LaundrySheet({ view, registry, host, t, lang, onClose, room, wide }: Ap
   const set = (role: string, domain: string, service: string, data: Record<string, unknown>, key: keyof Draft, value: string | number) => { const id = B[role]; if (!id) return; setDraft(d => ({ ...d, [key]: value })); void ui.run(role, [[domain, service, { entity_id: id, ...data }]]).then(ok => { if (!ok) setDraft(d => { const x = { ...d }; delete x[key]; return x; }); }); };
   // a value the machine now reports wins over the draft
   useEffect(() => { setDraft({}); }, [st('cycle')?.state, st('dryLevel')?.state, st('dryTime')?.state, st('delay')?.state, st('delayEnd')?.state, st('buzzer')?.state, st('finishSound')?.state]);
-  const kind = w(t, `kind.${l.machine}`), title = machineName(registry, inst) ?? kind;
+  // AP-31 (audit 06.12.2026): the device's HA name is Russian; in another language the family's word, unless the card was named by hand
+  const kind = w(t, `kind.${l.machine}`), title = inst.name ?? (lang === 'ru' ? machineName(registry, inst) : null) ?? kind;
   // ---- the hero ----
   const big = (l.phase === 'running' || l.phase === 'paused') && l.left !== null ? l.left : null;
   // no connection to the house is the house's, not the machine's (AP-08); a status the card does not know is «Нет данных» (AP-19); under the big

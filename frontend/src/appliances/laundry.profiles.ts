@@ -101,6 +101,7 @@ export interface Laundry {
   /** remote control allowed on the machine: true / false / not known */ remote: boolean | null;
   error: { code: string | null; key: Key | null } | null; doneAt: number | null;
   /** the machine's notices that are not errors (LocalThings: «FilterAlarm»…) */ alerts: string[];
+  /** AP-24 (audit 06.12.2026): «Готово» read from a machine that already switched itself off after the cycle — nothing to switch off */ selfOff?: boolean;
   childLock: boolean | null; wrinkle: boolean; drumClean: number | null; cycles: number | null;
   /** the cycle began (ms), for the plug's energy of the cycle */ startAt: number | null;
 }
@@ -143,7 +144,7 @@ function readLg(reg: Registry, b: Record<string, string>, now: number): Laundry 
   // «done» while the machine says «end», and after it switched itself off — as long as nothing ran since: the laundry is still inside
   const note = st('notify'), noteAt = ms(note?.state), changed = ms(status?.last_changed);
   if (phase === 'done') doneAt = changed;
-  else if (phase === 'off' && note?.attributes.event_type === 'washing_is_complete' && noteAt !== null && now - noteAt < DONE_KEEP_MS && (changed === null || changed >= noteAt - 10 * 60_000)) { phase = 'done'; doneAt = noteAt; }
+  else if (phase === 'off' && note?.attributes.event_type === 'washing_is_complete' && noteAt !== null && now - noteAt < DONE_KEEP_MS && (changed === null || changed >= noteAt - 10 * 60_000)) { phase = 'done'; doneAt = noteAt; base.selfOff = true; }
   if (phase === 'done' && doneAt !== null && total) startAt = doneAt - total * 60_000;
   return { ...base, phase, step: phase === 'running' || phase === 'paused' ? step : null, steps, endAt, left, overdue, progress, startAt, doneAt, error, delayAt };
 }
@@ -261,7 +262,7 @@ export function actsFor(l: Laundry, reg: Registry, inst: Pick<ProfileInstance, '
   else if (l.phase === 'running') { if (can('pause')) out.push('pause'); if (l.brand === 'samsung' && can('stop')) out.push('stop'); }
   else if (l.phase === 'paused') { if (can('resume')) out.push('resume'); if (l.brand === 'samsung' && can('stop')) out.push('stop'); }
   else if (l.phase === 'delay') { if (l.brand === 'samsung' && can('stop')) out.push('stop'); else if (can('pause')) out.push('pause'); }
-  if (l.brand === 'lg' && (l.phase === 'idle' || l.phase === 'done' || l.phase === 'paused' || l.phase === 'error') && can('powerOff')) out.push('powerOff');
+  if (l.brand === 'lg' && (l.phase === 'idle' || (l.phase === 'done' && !l.selfOff) || l.phase === 'paused' || l.phase === 'error') && can('powerOff')) out.push('powerOff');
   return out;
 }
 
@@ -269,4 +270,6 @@ export const family: ApplianceFamily = {
   id: 'laundry', profiles: [LG_WASHER, SAMSUNG_DRYER],
   tileLine(registry, instance, t, lang) { const l = readLaundry(registry, instance, t); return l ? tileOf(l, t, lang) : null; },
   tileSilent(registry, instance) { const l = readLaundry(registry, instance, null); return !!l && laundrySilent(l); },
+  // AP-21 (audit 06.12.2026): a machine that reports an error is on the house's strip, in its sheet's words
+  alert(registry, instance, t, lang) { const l = readLaundry(registry, instance, t); if (!l || l.phase !== 'error') return null; const line = lineOf(l, t, lang); return `${machineName(registry, instance) ?? t(`laundry.kind.${l.machine}` as Key)}: ${line ? line.charAt(0).toLowerCase() + line.slice(1) : t('laundry.error' as Key).toLowerCase()}`; },
 };

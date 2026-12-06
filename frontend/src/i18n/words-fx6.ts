@@ -11,6 +11,7 @@ const ru = {
   'fx.target.missed': 'Прибор не принял {v}°: команда ушла, а уставка не изменилась. Проверьте его и повторите',
   'fx.nodataHint': 'Состояние ещё не пришло — обычно так минуту после перезапуска дома', 'fx.nas.nodata': 'Нет данных от NAS: состояние ещё не пришло',
   'confirm.svc.setting': 'Изменить «{device}»? Это служебная настройка прибора, а не его включение.',
+  'fx.alert': '{name}: {what}', 'fx.feeder': 'Кормушка', 'fx.fountain': 'Поилка', 'fx.fountain.dry': 'нет воды — долейте', 'fx.fountain.filter': 'фильтр {v} % — замените',
   'fx.batt.low': 'Батарея {n} % — скоро менять', 'fx.batt.fact': 'Батарея {n} %', 'fx.batt.factDead': 'Батарея села · {n} %',
 };
 const en: typeof ru = {
@@ -23,6 +24,7 @@ const en: typeof ru = {
   'fx.target.missed': 'The device did not take {v}°: the command went out but the setpoint did not change. Check it and try again',
   'fx.nodataHint': 'Its state has not come yet — usually for a minute after the house restarts', 'fx.nas.nodata': 'No data from the NAS: its state has not come yet',
   'confirm.svc.setting': 'Change “{device}”? It is a setting of the device, not its power.',
+  'fx.alert': '{name}: {what}', 'fx.feeder': 'Feeder', 'fx.fountain': 'Water fountain', 'fx.fountain.dry': 'out of water — refill', 'fx.fountain.filter': 'filter {v} % — replace',
   'fx.batt.low': 'Battery {n} % — replace soon', 'fx.batt.fact': 'Battery {n} %', 'fx.batt.factDead': 'Battery dead · {n} %',
 };
 const ro: typeof ru = {
@@ -35,6 +37,7 @@ const ro: typeof ru = {
   'fx.target.missed': 'Dispozitivul nu a primit {v}°: comanda a plecat, dar temperatura setată nu s-a schimbat. Verificați-l și încercați din nou',
   'fx.nodataHint': 'Starea nu a sosit încă — de obicei un minut după repornirea casei', 'fx.nas.nodata': 'Nu sunt date de la NAS: starea nu a sosit încă',
   'confirm.svc.setting': 'Schimbați „{device}”? Este o setare a dispozitivului, nu pornirea lui.',
+  'fx.alert': '{name}: {what}', 'fx.feeder': 'Hrănitor', 'fx.fountain': 'Adăpătoare', 'fx.fountain.dry': 'fără apă — completați', 'fx.fountain.filter': 'filtru {v} % — înlocuiți',
   'fx.batt.low': 'Bateria {n} % — de schimbat curând', 'fx.batt.fact': 'Bateria {n} %', 'fx.batt.factDead': 'Bateria descărcată · {n} %',
 };
 export const wordsFx6 = { ru, en, ro };

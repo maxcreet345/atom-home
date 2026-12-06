@@ -177,6 +177,8 @@ function ModeGlyph({ k }: { k: 'heat' | 'boil' | 'mode' }) {
   </svg>;
 }
 export const kettle: ModuleDef = {
+  // AP-21 (audit 06.12.2026): a kettle that does not answer is said on the strip, as the humidifier is
+  alert: (registry, entities, t) => { const h = entities.heater ? registry.states[entities.heater] : undefined; return h && h.state === 'unavailable' ? t('module.kettle.offline' as Key) : null; },
   ...kettleSpec, sheetKey: 'kettle', photoEntity: entities => entities.heater,
   // the kettle's own entities only: the socket it stands on stays a socket of its own
   claims: entities => [entities.heater, ...(entities.rest ?? '').split(',')].filter((x): x is string => !!x),

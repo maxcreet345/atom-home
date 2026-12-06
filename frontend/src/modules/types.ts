@@ -41,6 +41,8 @@ export interface ModuleDef {
   Sheet?: ComponentType<ModuleSheetProps>;
   /** A house-wide notice the shell shows on every device while it holds (a timer that ended): text, optional second line, whether the device should beep once, and what «Stop» does. */
   banner?(registry: Registry, entities: ModuleEntities, t: T, host: Host): { id: string; text: string; sub?: string; icon?: string; sound?: boolean; stop(): Promise<void>; /** a second button (snooze) */ extra?: { label: string; run(): Promise<void> } } | null;
+  /** AP-21 (audit 06.12.2026): the appliance's own fault for the house's status strip («Кормушка: корм застрял»), null when there is none. Pure: states only. */
+  alert?(registry: Registry, entities: ModuleEntities, t: T): string | null;
   /** The entity of the one appliance this module draws (the kettle, the feeder, the boiler): its device carries the product photo (`devices[<key>].photo`, model/photos.ts). */
   photoEntity?(entities: ModuleEntities): string | undefined;
   /** Optional state for the camera tile (second line, closed lens, badge). */
