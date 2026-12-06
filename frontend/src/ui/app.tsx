@@ -30,7 +30,7 @@ import { Fragment } from 'preact';
 import { backLayer } from './back-layer.ts';
 import type { JSX } from 'preact';
 import { SaveError, rebaseAlarms, type ConfigStore } from '../runtime/store.ts';
-import { Cascade } from './motion.tsx';
+import { Cascade, useLeaveGhost } from './motion.tsx';
 import { boilerDeviceIds, isElectric } from '../model/energy.ts';
 import { EnergyTile } from './energy-tile.tsx';
 import { EnergyPanel } from './energy-page.tsx';
@@ -492,6 +492,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   // that is disabled while its command is on its way gets the focus back when it is free again; what opened a sheet or a question is handed to
   // the same net. The arrows of a remote walk the top layer (ui/spatial-nav.ts).
   const shellRef = useRef<HTMLDivElement>(null), keep = useRef<FocusKeep | null>(null), tvNow = useRef(false); tvNow.current = panel.tv;
+  useLeaveGhost(shellRef); // a sheet, a question, a toast leave the way they came (animation audit 06.12.2026)
   useEffect(() => { const el = shellRef.current; if (!el) return; const k = keepFocus(el); keep.current = k; const nav = arrowNav(navigationWindow, () => shellRef.current, { tv: () => tvNow.current, last: () => k.last() }); return () => { nav.stop(); k.stop(); keep.current = null; }; }, [navigationWindow]);
   // Escape while a video of THIS panel is full screen leaves the full screen only (studio ST-08): the browser exits it itself, so the key is not
   // prevented, it just never reaches a question's or the sheet's own Escape. The shadow root's own fullscreenElement first (the document's would be

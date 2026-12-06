@@ -307,6 +307,7 @@
 .hm-shell .hm-confirm{animation:ah-dialog .3s var(--ah-spring) backwards}
 @keyframes ah-dialog{from{opacity:0;transform:scale(.94) translateY(8px)}to{opacity:1;transform:none}}
 .hm-shell .hm-toast{animation:ah-toast .3s var(--ah-spring) backwards}
+.hm-shell .is-leaving :not(.hm-sheet):not(.hm-confirm){animation-delay:-60s!important;transition:none!important}.hm-shell .hm-scrim.is-leaving{pointer-events:none;animation:ah-fade .2s var(--ah-ease) reverse forwards}.hm-shell .hm-scrim.is-leaving .hm-sheet{animation:ah-sheet .2s var(--ah-ease) reverse forwards}.is-wide .hm-scrim.is-leaving .hm-sheet,.hm-shell .hm-scrim.is-leaving .hm-confirm{animation:ah-dialog .2s var(--ah-ease) reverse forwards}.hm-shell .hm-toast.is-leaving{pointer-events:none;animation:ah-toast .2s var(--ah-ease) reverse forwards}
 @keyframes ah-toast{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
 /* numbers tick instead of jumping */
 .hm-shell .ah-tick{position:relative;display:inline-grid;overflow:hidden;vertical-align:bottom}.hm-shell .ah-tick>span{grid-area:1/1;display:block}
