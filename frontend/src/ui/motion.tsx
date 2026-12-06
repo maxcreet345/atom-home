@@ -12,3 +12,14 @@ export function Cascade({ children, className = '', cap = 12, ...rest }: { child
   useEffect(() => { const el = ref.current; if (!el) return; [...el.children].filter(c => !(c as HTMLElement).hidden).forEach((c, i) => (c as HTMLElement).style.setProperty('--i', String(Math.min(i, cap)))); /* the hidden marks of «Расставить» (ui/layout-grid.tsx) take no turn */ });
   return <div ref={ref} className={`ah-cascade ${className}`} {...rest}>{children}</div>;
 }
+/** True for `ms` after `on` goes from false to true — the «it turned on» moment; never on mount (animation audit 06.12.2026). */
+export function useTurningOn(on: boolean, ms = 900): boolean {
+  const prev = useRef(on), [just, setJust] = useState(false);
+  useEffect(() => {
+    const was = prev.current; prev.current = on;
+    if (!on) { setJust(false); return; }
+    if (was) return;
+    setJust(true); const id = setTimeout(() => setJust(false), ms); return () => clearTimeout(id);
+  }, [on]);
+  return just;
+}

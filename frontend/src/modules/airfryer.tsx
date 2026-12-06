@@ -6,6 +6,7 @@ import { HOLD_MS, onOffOf, useRun } from './kettle.tsx';
 import { Icon } from '../ui/primitives.tsx';
 import { Ask } from '../ui/office-security.tsx';
 import { ProductPhoto, usePhoto } from '../ui/photo.tsx';
+import { useTurningOn } from '../ui/motion.tsx';
 import type { Host } from '../runtime/host.ts';
 import type { Registry } from '../model/registry.ts';
 import type { Key, T } from '../i18n/index.ts';
@@ -250,7 +251,8 @@ export const airfryer: ModuleDef = {
     const line = f.phase === 'off' ? kk(t, 'tileOff') : f.phase === 'standby' ? kk(t, 'standby') : f.broken ? kk(t, 'tileFault') : f.phase === 'cooking' ? (left ? kk(t, 'tileCooking', { m: left }) : kk(t, 'tileCookingBare')) : f.phase === 'paused' ? kk(t, 'paused') : f.phase === 'turn' ? kk(t, 'tileTurn')
       : f.phase === 'delay' ? kk(t, 'delay') : f.phase === 'done' ? kk(t, 'done') : f.phase === 'keep' || f.phase === 'keepPaused' ? kk(t, 'keep') : kk(t, 'ready');
     const on = f.phase === 'cooking' || f.phase === 'keep' || f.phase === 'turn' || f.phase === 'paused' || f.phase === 'done';
-    return <div className={`ah-tile hm-card at-kt-tile at-af at-af-tile is-${f.phase} ${on ? 'is-on' : ''}`} data-module-card="airfryer"><button type="button" className="ah-tile-hit" onClick={onOpen} disabled={!onOpen} aria-label={`${kk(t, 'title')}: ${line}`}>
+    const turning = useTurningOn(on);
+    return <div className={`ah-tile hm-card at-kt-tile at-af at-af-tile is-${f.phase} ${on ? 'is-on' : ''} ${turning ? 'is-turning-on' : ''}`} data-module-card="airfryer"><button type="button" className="ah-tile-hit" onClick={onOpen} disabled={!onOpen} aria-label={`${kk(t, 'title')}: ${line}`}>
       <span className="at-kt-tile-art"><ProductPhoto src={photo}><FryerArt phase={f.phase} /></ProductPhoto></span>
       <span className="ah-tile-text"><strong>{kk(t, 'title')}</strong><small>{line}</small></span></button></div>;
   },

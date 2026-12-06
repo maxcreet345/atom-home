@@ -8,7 +8,7 @@ import { stateText, isOn, num, iconOfKind, held, shownName, roomBeside, plainNam
 import { roomType } from './art.ts';
 import { roomArtSvg, roomArtStyle } from './room-art.ts';
 import { DeviceArt, deviceArtType, DEVICE_ART_TYPES, type DeviceArtType } from './device-art.tsx';
-import { Tick } from './motion.tsx';
+import { Tick, useTurningOn } from './motion.tsx';
 import { ProductPhoto, usePhoto } from './photo.tsx';
 import { takesPhoto } from '../model/photos.ts';
 import { glowOf, ambientHex, litIds } from '../model/lights.ts';
@@ -126,7 +126,8 @@ export function AccessoryTile({ device, name, sub, room, pending, onToggle, onOp
   const ambient = device.kind === 'light' ? device.controls.find((c, i) => i > 0 && c.domain === 'light' && c.available && isOn(c)) : undefined; // the lamp's lit ambient light: a coloured dot on the tile
   // the appliance's own photo (its device's `photo` slot) on a plate in the glyph's place; «нет связи» and an alarm keep their glyph — a product photo there would say «всё хорошо»
   const own = usePhoto(e.id), shot = e.available && !alert && takesPhoto(device) ? device.photo ?? own : null; // a sensor, a relay, a plug keeps its pictogram (owner, 11.11.2026)
-  return <div className={`ah-tile hm-card ${active ? 'is-on' : ''} ${alert ? 'is-alert' : ''} ${e.available && !(device.tileLine !== undefined && e.state === 'unknown') ? '' : 'is-off'} ${pending ? 'is-pending' : ''} ${wide ? 'is-wide' : ''} kind-${device.kind}`} data-device-key={device.key} style={`--tile:${color}${device.kind === 'light' ? `;--glow:${glowOf(e.attributes).toFixed(2)}` : ''}`}>
+  const turning = useTurningOn(!!active);
+  return <div className={`ah-tile hm-card ${active ? 'is-on' : ''} ${turning ? 'is-turning-on' : ''} ${alert ? 'is-alert' : ''} ${e.available && !(device.tileLine !== undefined && e.state === 'unknown') ? '' : 'is-off'} ${pending ? 'is-pending' : ''} ${wide ? 'is-wide' : ''} kind-${device.kind}`} data-device-key={device.key} style={`--tile:${color}${device.kind === 'light' ? `;--glow:${glowOf(e.attributes).toFixed(2)}` : ''}`}>
     {ambient && <i className="at-tile-amb" style={`--amb:${ambientHex(ambient.attributes)}`} aria-hidden="true" />}
     <button type="button" className="ah-tile-hit hm-light-hit" aria-label={full !== label ? `${full}${line2 ? `: ${line2}` : ''}` : undefined} aria-pressed={onToggle && e.available && (e.state === 'on' || e.state === 'off') ? e.state === 'on' : undefined} {...held(pending && !!onToggle)} disabled={!e.available && !!onToggle} onClick={click} onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up} onContextMenu={ev => { ev.preventDefault(); if (!longPress.current) onOpen(); }}>
       <span className="ah-glyph"><ProductPhoto src={shot}><Icon name={device.icon ?? (device.kind === 'light' && artOf(device) === 'chandelier' ? 'chandelier' : iconOfKind[device.kind]) ?? 'generic'} size={34} /></ProductPhoto></span>
