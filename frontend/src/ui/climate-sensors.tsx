@@ -5,7 +5,7 @@ import { num, type Lang } from './format.ts';
 /** «Датчики температуры» under the heating on «Климат» (owner, 18.11.2026): the street, then every room — plain readings, no card of their own
  *  (sensors are auxiliary: atom-home-cards-vs-sensors). A sensor that stopped answering says so instead of a stale number. */
 function Reading({ r, street, t, lang }: { r: ClimateReading; street: boolean; t: T; lang: Lang }) {
-  const temp = r.temp === null ? '—' : num(r.temp, lang).replace('-', '−');
+  const temp = r.temp === null ? '—' : r.temp.toLocaleString(lang === 'ru' ? 'ru-RU' : lang === 'ro' ? 'ro-RO' : 'en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).replace('-', '−'); // CL-08 (audit 06.12.2026): a tenth, as the heating and «Воздух» say it
   return <div className={`at-cs-tile ${street ? 'is-street' : ''} ${r.online ? '' : 'is-off'}`} role="group" aria-label={`${street ? `${t('cs.street')} · ` : ''}${r.name}: ${r.online ? `${temp}°${r.hum !== null ? `, ${num(r.hum, lang, 0)} %` : ''}` : t('cs.offline')}`}>
     {street ? <small className="at-cs-name is-street"><b>{t('cs.street')}</b><span>{r.name}</span></small> : <small className="at-cs-name">{r.name}</small>}
     {r.online ? <>

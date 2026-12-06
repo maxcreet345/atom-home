@@ -15,6 +15,9 @@ const ru = {
   'fx.cams.connecting': 'Подключаем камеры…',
   'fx.haz.gas': 'Газ', 'fx.haz.leak': 'Вода', 'fx.haz.door': 'Дверь',
   'fx.ask.closeLens': 'Закрыть объектив камеры «{device}»? Камера перестанет снимать.',
+  // CL-15: «батарея» is the cell, a radiator is a radiator
+  'status.trv': 'Головка радиатора · {room}',
+  'fx.modeUnknown': 'Режим неизвестен', 'fx.heat.finishing': 'Догревает до {v}°', 'fx.boiler.pause': 'Котёл в паузе', 'fx.boiler.pauseFlow': 'Котёл в паузе · подача {v}°',
   'fx.batt.low': 'Батарея {n} % — скоро менять', 'fx.batt.fact': 'Батарея {n} %', 'fx.batt.factDead': 'Батарея села · {n} %',
 };
 const en: typeof ru = {
@@ -31,6 +34,8 @@ const en: typeof ru = {
   'fx.cams.connecting': 'Connecting the cameras…',
   'fx.haz.gas': 'Gas', 'fx.haz.leak': 'Water', 'fx.haz.door': 'Door',
   'fx.ask.closeLens': 'Close the lens of the camera “{device}”? It will stop recording.',
+  'status.trv': 'Radiator head · {room}',
+  'fx.modeUnknown': 'Mode not known', 'fx.heat.finishing': 'Warming up to {v}°', 'fx.boiler.pause': 'Boiler pausing', 'fx.boiler.pauseFlow': 'Boiler pausing · flow {v}°',
   'fx.batt.low': 'Battery {n} % — replace soon', 'fx.batt.fact': 'Battery {n} %', 'fx.batt.factDead': 'Battery dead · {n} %',
 };
 const ro: typeof ru = {
@@ -47,6 +52,8 @@ const ro: typeof ru = {
   'fx.cams.connecting': 'Conectăm camerele…',
   'fx.haz.gas': 'Gaz', 'fx.haz.leak': 'Apă', 'fx.haz.door': 'Ușa',
   'fx.ask.closeLens': 'Închideți obiectivul camerei „{device}”? Camera nu va mai filma.',
+  'status.trv': 'Cap de calorifer · {room}',
+  'fx.modeUnknown': 'Mod necunoscut', 'fx.heat.finishing': 'Încălzește până la {v}°', 'fx.boiler.pause': 'Centrala în pauză', 'fx.boiler.pauseFlow': 'Centrala în pauză · tur {v}°',
   'fx.batt.low': 'Bateria {n} % — de schimbat curând', 'fx.batt.fact': 'Bateria {n} %', 'fx.batt.factDead': 'Bateria descărcată · {n} %',
 };
 export const wordsFx6 = { ru, en, ro };

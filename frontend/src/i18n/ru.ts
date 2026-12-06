@@ -834,7 +834,7 @@ export const ru = {
   'room.say.humidity.bad': "Сыро — нужна вытяжка",
   'room.say.temperature.warn': "Температура вне нормы",
   'room.say.temperature.bad': "Слишком холодно или жарко",
-  'room.heatLine': "Батарея: {w}",
+  'room.heatLine': "Радиатор: {w}",
   'room.heatTo': " · до {v}°",
   'room.on': "Вкл.",
   'room.off': "Выкл.",
