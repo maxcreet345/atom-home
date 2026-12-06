@@ -86,12 +86,12 @@
 .hm-shell.ah-shell[data-look="glass-clear"].is-narrow:not([data-theme="dark"]) .hm-tabbar{box-shadow:var(--lg-edge),0 10px 30px -10px #10182859}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   .hm-shell.ah-shell[data-look="glass-clear"] .hm-sidebar,.hm-shell.ah-shell[data-look="glass-clear"].is-narrow .hm-tabbar{background:var(--ah-bar-solid)}
-  .hm-shell.ah-shell[data-look="glass-clear"][data-theme="dark"] :is(.hm-sheet,.hm-confirm){background:#1c2a2c}
+  .hm-shell.ah-shell[data-look="glass-clear"][data-theme="dark"] :is(.hm-sheet,.hm-confirm,.at-win){background:#1c2a2c}
   .hm-shell.ah-shell[data-look="glass-clear"]:not([data-theme="dark"]) :is(.hm-sheet,.hm-confirm){background:#f2f2f7}
 }
 .hm-shell.ah-shell[data-look="glass-clear"] .hm-scrim{background:#040c0e85;-webkit-backdrop-filter:none;backdrop-filter:none}
 .hm-shell.ah-shell[data-look="glass-clear"]:not([data-theme="dark"]) .hm-scrim{background:#1c243359}
-.hm-shell.ah-shell[data-look="glass-clear"] .hm-sheet,.hm-shell.ah-shell[data-look="glass-clear"] .hm-confirm{
+.hm-shell.ah-shell[data-look="glass-clear"] .hm-sheet,.hm-shell.ah-shell[data-look="glass-clear"] .hm-confirm,.hm-shell.ah-shell[data-look="glass-clear"] .at-win{
   background:var(--ah-sheet);
   -webkit-backdrop-filter:var(--lg-blur-sheet);backdrop-filter:var(--lg-blur-sheet);
   box-shadow:var(--lg-edge),0 30px 80px -10px #00000099;
