@@ -62,7 +62,12 @@ export function AccessTab({ registry, config, save, ask, t, host, onViewAs, lock
     const box = menu ? root.current?.querySelector<HTMLElement>('.at-access-menu') : null; if (!box) return;
     const at = box.parentElement!.getBoundingClientRect(), h = box.offsetHeight, bar = (box.getRootNode() as Document | ShadowRoot).querySelector?.('.hm-tabbar')?.getBoundingClientRect();
     const floor = Math.min(box.ownerDocument.defaultView?.innerHeight ?? 0, bar && bar.height > 0 ? bar.top : Infinity), below = floor - at.bottom, above = at.top;
-    box.classList.toggle('is-up', below < h + 8 && above > below);
+    // SETUP-02 (audit 06.12.2026): upward only when it fits whole under the page's header (it went past the screen's top, under the header that
+    // takes the presses); when it fits neither way it opens downward and scrolls inside itself
+    const head = box.closest('.hm-main')?.querySelector<HTMLElement>('.hm-head'), ceil = Math.max(0, head?.getBoundingClientRect().bottom ?? 0), up = below < h + 8 && above - ceil >= h + 8;
+    box.classList.toggle('is-up', up);
+    let room = below; if (!up && room < h + 8) { const main = box.closest<HTMLElement>('.hm-main'); if (main) { const was = main.scrollTop; main.scrollTop += h + 8 - room; room += main.scrollTop - was; } } // first the page makes room below
+    const tight = !up && room < h + 8; box.style.maxHeight = tight ? `${Math.max(132, room - 8)}px` : ''; box.style.overflowY = tight ? 'auto' : '';
     box.scrollIntoView({ block: 'nearest' });
   }, [menu]);
   // an open list closes on a press anywhere else and on Escape; its checked line takes the focus

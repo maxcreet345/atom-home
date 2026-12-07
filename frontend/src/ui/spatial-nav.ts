@@ -82,6 +82,14 @@ export function arrowNav(win: Window, shell: () => HTMLElement | null, o: { tv: 
       const was = o.last();
       to = (was && list.find(c => c.el === was)?.el) ?? list.find(c => c.el.closest('.hm-confirm, .hm-sheet, .hm-page'))?.el ?? list[0].el;
     }
+    // SYS6-18 (audit 06.12.2026): ↑ ↓ onto a slider that has a button just left of it in the same row (the speaker's «Выключить звук») land on
+    // that button: ← → belong to the slider, so from the slider the button could never be reached; → from the button goes on to the slider
+    if (to && (dir === 'up' || dir === 'down') && keepsArrows(to, 'left')) {
+      const tb = to.getBoundingClientRect(), box = to.closest('.hm-sheet, .hm-confirm, .hm-page'), cy = (tb.top + tb.bottom) / 2;
+      const left = list.filter(c => c.el !== to && c.el !== here && !keepsArrows(c.el, 'left') && (!box || box.contains(c.el)) && c.box.top < cy && c.box.bottom > cy && c.box.right <= tb.left + 1 && tb.left - c.box.right < 120)
+        .sort((a, b) => b.box.right - a.box.right)[0];
+      if (left) to = left.el;
+    }
     // nothing that way: the browser's own scrolling stays — except on a control that would take ↑ ↓ as a new value (the last slider of a sheet,
     // a closed list on Android TV): handed to the walk, the key must not fall back to it and send a command (review 03.12.2026)
     if (!to) { if (keepsArrows(target)) e.preventDefault(); return; }

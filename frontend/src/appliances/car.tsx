@@ -320,7 +320,7 @@ function SeatBtn({ c, h, name }: { c: Ctx; h: Heater; name: string }) {
   const step = useStep<string>(h.value, v => c.send(h.role, h.role, 'select', 'select_option', { option: v })), cur = step.shown;
   const next = h.options.length ? h.options[(Math.max(0, h.options.indexOf(cur ?? '')) + 1) % h.options.length] : null;
   const level = cur && cur !== 'off' ? Math.max(0, h.options.filter(o => o !== 'off').indexOf(cur) + 1) : 0, state = cur === null ? '—' : opt(c.t, 'heat', cur);
-  return <Do c={c} k={h.role} role={h.role} cls={`at-car-seat ${level ? 'is-on' : ''}`} keep label={`${name}: ${w(c.t, 'heat.level', { n: level, of: h.steps })}. ${next ? w(c.t, 'heat.next', { v: opt(c.t, 'heat', next) }) : ''}`} disabled={!next || h.value === null} onClick={() => { if (next) step.set(next); }}>
+  return <Do c={c} k={h.role} role={h.role} cls={`at-car-seat ${level ? 'is-on' : ''}`} keep label={`${name}, ${state}: ${w(c.t, 'heat.level', { n: level, of: h.steps })}. ${next ? w(c.t, 'heat.next', { v: opt(c.t, 'heat', next) }) : ''}`} disabled={!next || h.value === null} onClick={() => { if (next) step.set(next); }}>
     <b>{name}</b><span className="at-car-lv" aria-hidden="true">{Array.from({ length: h.steps }, (_, i) => <i className={i < level ? 'is-f' : ''} />)}</span><small>{state}</small></Do>;
 }
 function Climate({ c }: { c: Ctx }) {

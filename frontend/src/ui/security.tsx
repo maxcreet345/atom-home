@@ -290,9 +290,9 @@ function Held({ value, onCommit, ...rest }: { value: string; onCommit: (v: strin
 }
 /** One save at a time; a refusal in the user's language with the real reason, never a raw object. */
 function useSave(t: T) {
-  const [busy, setBusy] = useState<string | null>(null), [err, setErr] = useState('');
-  const run = async (k: string, f: () => Promise<unknown>) => { setBusy(k); setErr(''); try { await f(); } catch (e) { setErr(errorText(e, t)); } finally { setBusy(null); } };
-  return { busy, err, run, /** a value the panel itself does not take (a date that has passed): said in the same line */ fail: setErr };
+  const [busy, setBusy] = useState<string | null>(null), [err, setErr] = useState(''), [errAt, setErrAt] = useState('');
+  const run = async (k: string, f: () => Promise<unknown>) => { setBusy(k); setErr(''); try { await f(); } catch (e) { setErrAt(k); setErr(errorText(e, t)); } finally { setBusy(null); } };
+  return { busy, err, /** whose press failed: a switch of the list says its refusal under itself (SC-30, audit 06.12.2026 — the shared line was a screen below) */ errAt, run, /** a value the panel itself does not take (a date that has passed): said in the same line */ fail: (m: string) => { setErrAt(''); setErr(m); } };
 }
 function SecuritySettings({ s, host, t, lang }: { s: Security; host: Host; t: T; lang: Lang }) {
   const ui = useSave(t);
@@ -325,9 +325,9 @@ function SecuritySettings({ s, host, t, lang }: { s: Security; host: Host; t: T;
       {s.loads.length > 0 && <div className="at-sec-set-card at-sec-set-loads">
         <b>{sk(t, 'set.loads')}</b><small>{sk(t, 'set.loadsHint')}</small>
         <ul>{s.loads.map(l => { const o = off(l.id, l.off); return <li><span><b>{l.name}</b><small>{l.room}{l.room ? ' · ' : ''}{o ? sk(t, 'set.loadOff') : sk(t, 'set.loadKeep')}</small></span>
-          <button type="button" role="switch" className={`at-sec-sw-btn ${o ? '' : 'is-on'}`} aria-checked={!o} aria-label={`${sk(t, 'set.keep')}: ${l.name}`} aria-disabled={ui.busy !== null || undefined} aria-busy={ui.busy === `load:${l.id}` || undefined} onClick={() => { if (ui.busy === null) void flip(l.id, l.off); }}><i className="at-sec-sw" /></button></li>; })}</ul>
+          <button type="button" role="switch" className={`at-sec-sw-btn ${o ? '' : 'is-on'}`} aria-checked={!o} aria-label={`${sk(t, 'set.keep')}: ${l.name}`} aria-disabled={ui.busy !== null || undefined} aria-busy={ui.busy === `load:${l.id}` || undefined} onClick={() => { if (ui.busy === null) void flip(l.id, l.off); }}><i className="at-sec-sw" /></button>{ui.err && ui.errAt === `load:${l.id}` && <p className="at-sec-err at-sec-err-row" role="alert">{failLine(sk(t, 'set.error'), ui.err)}</p>}</li>; })}</ul>
       </div>}
     </div>
-    {ui.err && <p className="at-sec-err" role="alert">{failLine(sk(t, 'set.error'), ui.err)}</p>}
+    {ui.err && !ui.errAt.startsWith('load:') && <p className="at-sec-err" role="alert">{failLine(sk(t, 'set.error'), ui.err)}</p>}
   </section>;
 }
