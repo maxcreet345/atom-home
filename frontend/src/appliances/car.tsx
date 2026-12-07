@@ -394,7 +394,7 @@ function Charge({ c }: { c: Ctx }) {
   const H = useContext(HeadLevel);
   const { r, t, lang, now } = c, viaRelay = r.kwSource === 'relay', rl = r.relay, noRelay = relayBlocks(r); // EC-09: the home relay is off — nothing would flow
   const source = r.isCharging ? w(t, viaRelay ? 'chg.byRelay' : r.kwSource === 'car' ? (r.place?.kind === 'home' ? 'chg.byCarHome' : 'chg.byCar') : 'chg.noSpeed') : w(t, 'chg.idle');
-  const presets = ([[80, 'limit.daily'], [90, 'limit.p'], [100, 'limit.trip']] as Array<[number, string]>).filter(([v]) => v >= r.limit.min && v <= r.limit.max).map(([v, k]): [number, string] => [v, w(t, k, { p: v })]);
+  const presets = ([[80, 'limit.p'], [90, 'limit.daily'], [100, 'limit.trip']] /* «Каждый день» is the house's daily limit, 90 % (owner, 07.12.2026; input_number.car_ev_daily_limit) */ as Array<[number, string]>).filter(([v]) => v >= r.limit.min && v <= r.limit.max).map(([v, k]): [number, string] => [v, w(t, k, { p: v })]);
   const relayNow = [rl.watts !== null ? withUnit(rl.watts / 1000, 'kW', t, lang, 1) : null, rl.amps !== null ? withUnit(rl.amps, 'A', t, lang, 0) : null, rl.volts !== null ? withUnit(rl.volts, 'V', t, lang, 0) : null].filter(Boolean).join(' · ');
   // the relay draws power and it is not this car's charging: said, so the figure is not read as the car's
   const relayOther = rl.watts !== null && rl.watts > 50 && !viaRelay;
