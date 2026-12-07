@@ -270,3 +270,15 @@ test('a module drives the appliance it found: with two of the same model the car
   assert.equal(devicesFor(reg, kettle).length, 2);
   assert.equal(moduleDevice(reg, kettle), one);
 });
+
+test('audit 06.12.2026: a room\'s thermostat never offers a car\'s cabin climate (SETUP-11), and a card with nothing chosen is called by its title, not «draft» (SETUP-04)', () => {
+  const reg: Registry = structuredClone(live);
+  reg.devices.push({ id: 'teslaDev', name: 'Авто', model: 'Model Y', model_id: null, manufacturer: 'Tesla', area_id: null, entry_type: null, disabled_by: null, via_device_id: null, labels: [] } as never);
+  for (const id of ['climate.car_ev_climate', 'climate.car_ev_cabin_overheat_protection']) { reg.entities.push({ entity_id: id, device_id: 'teslaDev', area_id: null, name: null, original_name: id, platform: 'teslemetry', entity_category: null, disabled_by: null, hidden_by: null } as never); reg.states[id] = { state: 'off', attributes: { friendly_name: id }, last_changed: '', last_updated: '' }; }
+  const single = profileById('heating.single')!, role = single.roles.find(r => r.id === single.anchor)!;
+  const offered = candidates(reg, role, {}).map(c => c.id);
+  assert.ok(!offered.some(id => id.startsWith('climate.car_ev_')), offered.join(', '));
+  assert.ok(offered.length > 0, 'the house\'s own thermostats are still offered');
+  const v = instanceView(reg, 'draft', { profileId: single.id, profileVersion: single.version, bindings: {}, placement: ['home'] }, () => null, PROFILES, k => t(k as never));
+  assert.equal(v?.device.name, title(single));
+});

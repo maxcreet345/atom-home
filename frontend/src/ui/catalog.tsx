@@ -9,7 +9,8 @@ import type { HouseConfig } from '../model/config.ts';
 import type { Room } from '../model/discover.ts';
 import { NO_ROOM } from '../model/discover.ts';
 import type { T, Key } from '../i18n/index.ts';
-import type { Lang } from './format.ts';
+import { num, type Lang } from './format.ts';
+import { unavailable } from '../model/registry.ts';
 import type { Host } from '../runtime/host.ts';
 import { AccessoryTile, ThermostatTile, ClockTile as PlainClockTile } from './cards.tsx';
 import { DeviceSheet, type Runner } from './sheet.tsx';
@@ -24,7 +25,7 @@ import { CameraTile } from './camera-tile.tsx';
 import { familyOf } from '../appliances/profiles.ts';
 import { applianceUi } from '../appliances/index.ts';
 import { pageable as canPage,
-  CATEGORIES, PROFILES, parameterChoices, tellModule, untellModule, type ModuleUndo, brandsOf, candidates, candidateValue, anchorRoom, defaultPlacement, devicesFor, likelyBindings, foundHere, instanceView, moduleDevice, moduleMatch, newInstanceId, ofDevice, profileById, searchProfiles, selfDrawn, suggestBindings, suggestRoom,
+  CATEGORIES, PROFILES, parameterChoices, tellModule, untellModule, type ModuleUndo, brandsOf, candidates, anchorRoom, defaultPlacement, devicesFor, likelyBindings, foundHere, instanceView, moduleDevice, moduleMatch, newInstanceId, ofDevice, profileById, searchProfiles, selfDrawn, suggestBindings, suggestRoom,
   type Category, type Place, type Profile, type ProfileInstance, type RoleSpec, type InstanceRoom, PAGE_PLACES, type PagePlace } from '../model/card-catalog.ts';
 
 export interface CatalogProps { registry: Registry; config: HouseConfig; rooms: Room[]; t: T; lang: Lang; host: Host;
@@ -52,7 +53,7 @@ export function CardCatalog(props: CatalogProps) {
   if (picked) return <CardForm key={`${picked.id}:${round}`} {...props} profile={picked} instanceId={editing ? editId! : null} onBack={editing ? props.onClose : () => setPicked(null)} onRestart={() => { drafts.delete(picked.id); setRound(r => r + 1); }} />;
   return <CatalogList {...props} list={list} onPick={setPicked} />;
 }
-function CatalogList({ registry, rooms, t, roomId, onClose, list, onPick }: CatalogProps & { list: Profile[]; onPick: (p: Profile) => void }) {
+function CatalogList({ registry, rooms, t, roomId, page, onClose, list, onPick }: CatalogProps & { list: Profile[]; onPick: (p: Profile) => void }) {
   const [tab, setTab] = useState<Tab>('found'), [q, setQ] = useState(''), [cat, setCat] = useState<Category | null>(null), [brand, setBrand] = useState<string | null>(null);
   const title = (p: Profile) => t(p.titleKey as Key);
   const found = useMemo(() => new Map(list.map(p => [p.id, foundHere(registry, p)])), [registry, list]);
@@ -62,7 +63,7 @@ function CatalogList({ registry, rooms, t, roomId, onClose, list, onPick }: Cata
   const sorted = [...hits].sort((a, b) => Number(inRoom(b)) - Number(inRoom(a)) || Number(found.get(b.id)) - Number(found.get(a.id)));
   const roomName = roomId ? rooms.find(r => r.id === roomId)?.name : null;
   return <div className="hm-sheet-body at-cards" data-step="list">
-    <div className="hm-sheet-head"><span className="hm-sheet-photo"><Icon name="more" size={26} /></span><div><small>{roomName ? ck(t, 'forRoom', { room: roomName }) : ck(t, 'forHome')}</small><h2>{ck(t, 'title')}</h2></div><button type="button" className="hm-icon-btn" aria-label={t('ui.closeSheet')} onClick={onClose}>×</button></div>
+    <div className="hm-sheet-head"><span className="hm-sheet-photo"><Icon name="more" size={26} /></span><div><small>{roomName ? ck(t, 'forRoom', { room: roomName }) : page ? t(`section.${page}` as Key) /* SETUP-09: opened from «Свет», the card goes onto «Свет» */ : ck(t, 'forHome')}</small><h2>{ck(t, 'title')}</h2></div><button type="button" className="hm-icon-btn" aria-label={t('ui.closeSheet')} onClick={onClose}>×</button></div>
     <label className="at-search-wrap at-cards-search"><span className="at-vh">{ck(t, 'search')}</span><input type="search" className="at-search" aria-label={ck(t, 'search')} placeholder={ck(t, 'searchHint')} enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck={false} value={q} onInput={e => setQ((e.target as HTMLInputElement).value)} /></label>
     <div className="hm-range-tabs at-cards-tabs" role="group" aria-label={ck(t, 'title')}>{(['found', 'all'] as Tab[]).map(id => <button type="button" aria-pressed={tab === id} className={tab === id ? 'is-active' : ''} data-tab={id} onClick={() => setTab(id)}>{ck(t, `tab.${id}`)}</button>)}</div>
     <div className="hm-chips at-cards-cats" role="group" aria-label={ck(t, 'category')}>{CATEGORIES.map(c => <button type="button" data-category={c} aria-pressed={cat === c} className={cat === c ? 'is-active' : ''} onClick={() => { setCat(cat === c ? null : c); setBrand(null); }}>{ck(t, `cat.${c}`)}</button>)}</div>
@@ -174,7 +175,9 @@ function CardForm({ registry, config, rooms, t, lang, host, roomId, page, fromHo
           return <button type="button" role="radio" aria-checked={deviceId === d.id} className={`hm-row at-cards-device ${deviceId === d.id ? 'is-active' : ''}`} data-device={d.id} onClick={() => chooseDevice(d.id)}><span className="hm-row-text"><strong>{d.name}</strong><small>{[d.areaId ? areaName(d.areaId) : t('room.none'), d.model].filter(Boolean).join(' · ')}</small>{taken && <small className="at-cards-miss">{ck(t, 'deviceTaken')}</small>}</span><span className="at-cards-radio" aria-hidden="true" /></button>; })}</div>}
     </section>}
     {(!needDevice || deviceId) && <section className="at-cards-sec" data-part="fields"><h3>{ck(t, 'step.fields')}</h3>
-      {profile.roles.map(r => <Field role={r} value={bindings[r.id] ?? ''} registry={registry} deviceId={deviceId} home={deviceId ?? (r.id !== profile.anchor ? anchorDevice : undefined)} areaId={room || dev?.area_id || null} areaName={areaName} t={t} lost={view?.lost.includes(r.id) ?? false} likely={likely[r.id]} onChange={v => setRole(r.id, v)} />)}
+      {profile.roles.map(r => <Field role={r} value={bindings[r.id] ?? ''} registry={registry} deviceId={deviceId} home={deviceId ?? (r.id !== profile.anchor ? anchorDevice : undefined)} areaId={room || dev?.area_id || null} areaName={areaName} t={t} lang={lang} lost={view?.lost.includes(r.id) ?? false} likely={likely[r.id]} onChange={v => setRole(r.id, v)}
+        /* SETUP-11: a setting of the appliance waits for the card's main field — until then it would offer every entity of the house (1 093) */
+        waitFor={r.as === 'parameter' && !deviceId && profile.anchor && r.id !== profile.anchor && !bindings[profile.anchor] && !bindings[r.id] ? t((profile.roles.find(x => x.id === profile.anchor)?.labelKey ?? profile.titleKey) as Key) : undefined} />)}
     </section>}
     {(!needDevice || deviceId) && optionFields.length > 0 && <section className="at-cards-sec" data-part="options"><h3>{ck(t, 'step.options')}</h3>
       {optionFields.map(f => <label className="at-field" data-option={f.key}><span>{t(f.labelKey as Key)}{f.required ? '' : ` · ${ck(t, 'optional')}`}</span><input type="text" autocomplete="off" spellcheck={false} required={f.required} aria-required={f.required || undefined} aria-invalid={!optOk(opts[f.key]) || undefined} value={opts[f.key] ?? ''} placeholder={f.placeholder ?? ''} onInput={e => { const v = (e.target as HTMLInputElement).value; setOpts(o => ({ ...o, [f.key]: v })); }} /></label>)}
@@ -182,7 +185,7 @@ function CardForm({ registry, config, rooms, t, lang, host, roomId, page, fromHo
     {profile.roomRoles && <section className="at-cards-sec" data-part="rooms"><h3>{ck(t, 'step.rooms')}</h3>
       {roomsDraft.map((rm, i) => <div className="hm-card at-cards-room" data-room-row={rm.id}>
         <label className="at-field"><span>{ck(t, 'room')}</span><select value={rm.areaId} onChange={e => { const a = (e.target as HTMLSelectElement).value; setRooms(l => l.map((x, k) => k === i ? { ...x, areaId: a, bindings: suggestRoom(registry, profile, a) } : x)); }}>{roomList.map(r => <option value={r.id}>{r.name}</option>)}</select></label>
-        {profile.roomRoles!.map(r => <Field role={r} value={rm.bindings[r.id] ?? ''} registry={registry} areaId={rm.areaId} areaName={areaName} t={t} lost={view?.lost.includes(`${rm.id}.${r.id}`) ?? false} onChange={v => setRooms(l => l.map((x, k) => { if (k !== i) return x; const b = { ...x.bindings }; if (v) b[r.id] = v; else delete b[r.id]; return { ...x, bindings: b }; }))} />)}
+        {profile.roomRoles!.map(r => <Field role={r} value={rm.bindings[r.id] ?? ''} registry={registry} areaId={rm.areaId} areaName={areaName} t={t} lang={lang} lost={view?.lost.includes(`${rm.id}.${r.id}`) ?? false} onChange={v => setRooms(l => l.map((x, k) => { if (k !== i) return x; const b = { ...x.bindings }; if (v) b[r.id] = v; else delete b[r.id]; return { ...x, bindings: b }; }))} />)}
         <button type="button" className="hm-pill" data-action="remove-room" onClick={() => setRooms(l => l.filter((_, k) => k !== i))}>{ck(t, 'removeRoom')}</button>
       </div>)}
       <button type="button" className="hm-pill" data-action="add-room" disabled={!roomList.length} onClick={() => { const used = new Set(roomsDraft.map(x => x.areaId)), next = roomList.find(r => !used.has(r.id)) ?? roomList[0]; setRooms(l => [...l, { id: `r${l.length + 1}${Date.now().toString(36).slice(-3)}`, areaId: next.id, bindings: suggestRoom(registry, profile, next.id) }]); }}>＋ {ck(t, 'addRoom')}</button>
@@ -203,21 +206,30 @@ function CardForm({ registry, config, rooms, t, lang, host, roomId, page, fromHo
 }
 /** One field: what it is for, whether it is needed, the source found and its value now. The list is the field's candidates, its own device first;
  * another device's entity may be chosen on purpose (an external sensor) and says so. */
-function Field({ role, value, registry, deviceId, home, areaId, areaName, t, lost, likely, onChange }: { role: RoleSpec; value: string; registry: Registry; deviceId?: string; /** the appliance a setting belongs to (`parameterChoices`) */ home?: string; areaId: string | null; areaName: (a: string) => string | null; t: T; lost: boolean; /** an entity the form thinks is this field's but is not sure of */ likely?: string; onChange: (v: string) => void }) {
+/** A candidate's value as the panel says it (SETUP-11, EC2-12): a number rounded to what matters, in the language's way, with its unit; a state in
+ * words («выкл», not «off»); nothing for one that is not known. */
+const valueText = (c: { value: string; unit: string | null }, t: T, lang: Lang): string => {
+  if (unavailable(c.value)) return '';
+  const n = Number(c.value); if (c.value.trim() !== '' && Number.isFinite(n)) { const a = Math.abs(n); return `${num(n, lang, a >= 100 ? 0 : a >= 10 ? 1 : 2)}${c.unit ? `\u00a0${c.unit}` : ''}`; }
+  const k = `state.${c.value}` as Key, w = t(k); return w === k ? c.value : w;
+};
+/** A candidate's name without its room, when the room is said beside it: «Авто · Подогрев водителя · Авто» was the room twice (EC2-12). */
+const bareName = (name: string, area: string | null): string => area && name.startsWith(`${area} · `) && name.length > area.length + 3 ? name.slice(area.length + 3) : name;
+function Field({ role, value, registry, deviceId, home, areaId, areaName, t, lang, lost, likely, onChange, waitFor }: { role: RoleSpec; value: string; registry: Registry; deviceId?: string; /** the appliance a setting belongs to (`parameterChoices`) */ home?: string; areaId: string | null; areaName: (a: string) => string | null; t: T; lang: Lang; lost: boolean; /** an entity the form thinks is this field's but is not sure of */ likely?: string; onChange: (v: string) => void; /** the field waits until this one (the card's main field) is chosen */ waitFor?: string }) {
   const every = useMemo(() => candidates(registry, role, { deviceId, areaId }), [registry, role, deviceId, areaId]);
   const [all, setAll] = useState(false), { shown: list, rest } = parameterChoices(registry, every, role, home, value, all);
   const chosen = list.find(c => c.id === value), label = t(role.labelKey as Key), maybe = !value && likely ? list.find(c => c.id === likely) : undefined;
-  const opt = (c: typeof list[number]) => [c.name, c.areaId ? areaName(c.areaId) : null, candidateValue(c)].filter(Boolean).join(' · ');
+  const opt = (c: typeof list[number]) => { const area = c.areaId ? areaName(c.areaId) : null; return [bareName(c.name, area), area, valueText(c, t, lang)].filter(Boolean).join(' · '); };
   return <div className={`at-field at-cards-field ${lost ? 'is-lost' : ''}`} data-role={role.id} data-required={role.required || undefined}>
     <span>{label} {role.required ? <em className="at-cards-req">{ck(t, 'required')}</em> : <em className="at-cards-opt">{ck(t, 'optional')}</em>}</span>
     {role.hintKey && <small className="hm-muted">{t(role.hintKey as Key)}</small>}
-    <select aria-label={label} value={value} onChange={e => onChange((e.target as HTMLSelectElement).value)}>
-      <option value="">{list.length ? (role.required ? ck(t, 'choose') : ck(t, 'none')) : ck(t, 'noCandidates')}</option>
+    <select aria-label={label} value={value} disabled={!!waitFor} onChange={e => onChange((e.target as HTMLSelectElement).value)}>
+      <option value="">{waitFor ? ck(t, 'waitFor', { name: waitFor }) : list.length ? (role.required ? ck(t, 'choose') : ck(t, 'none')) : ck(t, 'noCandidates')}</option>
       {lost && value && !chosen && <option value={value}>{ck(t, 'lostOption', { id: value })}</option>}
-      {list.map(c => <option value={c.id}>{opt(c)}</option>)}
+      {!waitFor && list.map(c => <option value={c.id}>{opt(c)}</option>)}
     </select>
-    {lost ? <small className="at-field-err" role="alert">{ck(t, 'lost')}</small> : chosen ? <small className="at-cards-src">{chosen.own ? ck(t, 'srcOwn') : deviceId ? ck(t, 'srcExternal') : ck(t, 'srcFound')} · <code>{chosen.id}</code>{candidateValue(chosen) ? ` · ${candidateValue(chosen)}` : ''}</small> : null}
-    {rest > 0 && <button type="button" className="hm-pill at-cards-all" data-action="show-all" onClick={() => setAll(true)}>{ck(t, 'showAll', { n: rest })}</button>}
+    {lost ? <small className="at-field-err" role="alert">{ck(t, 'lost')}</small> : chosen ? <small className="at-cards-src">{chosen.own ? ck(t, 'srcOwn') : deviceId ? ck(t, 'srcExternal') : ck(t, 'srcFound')} · <code>{chosen.id}</code>{valueText(chosen, t, lang) ? ` · ${valueText(chosen, t, lang)}` : ''}</small> : null}
+    {rest > 0 && !waitFor && <button type="button" className="hm-pill at-cards-all" data-action="show-all" onClick={() => setAll(true)}>{ck(t, 'showAll', { n: rest })}</button>}
     {maybe && <p className="at-cards-likely" data-likely={maybe.id}><span>{ck(t, 'likely', { name: maybe.name })} <code>{maybe.id}</code></span><button type="button" className="hm-pill" data-action="take-likely" onClick={() => onChange(maybe.id)}>{ck(t, 'takeLikely')}</button></p>}
   </div>;
 }

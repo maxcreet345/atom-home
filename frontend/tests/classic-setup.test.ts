@@ -29,7 +29,7 @@ const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url),
 type Draft = { label: string; service: string; entity: string; data: string; confirm: boolean; icon: string };
 type Logic = {
   EMPTY_BUTTON: Readonly<Draft>; BUTTON_FIELDS: readonly string[];
-  checkButtonDraft(d: Draft): { ok: false; field: string; key: string } | { ok: true; button: { label: string; icon?: string; service: string; target?: { entity_id: string | string[] }; data?: Record<string, unknown>; confirm: boolean } };
+  checkButtonDraft(d: Draft, known?: (id: string) => boolean): { ok: false; field: string; key: string } | { ok: true; button: { label: string; icon?: string; service: string; target?: { entity_id: string | string[] }; data?: Record<string, unknown>; confirm: boolean } };
   alwaysAsks(b: { service: string; target?: { entity_id: string | string[] }; data?: Record<string, unknown> }): boolean;
   draftAlwaysAsks(d: Draft): boolean;
   removePhoto(url: string | null, save: () => Promise<boolean>, photos?: { remove(url: string): Promise<void> }): Promise<boolean>;
@@ -75,7 +75,7 @@ test('ST-03: the button the form makes is what it always made — lower-case act
 
 test('ST-03: the form keeps its draft until the house has the button, and the import its text — the save answers (source)', () => {
   const s = src('ui/setup.tsx'), tab = s.slice(s.indexOf('function ButtonsTab('), s.indexOf('function HomeTab(')), home = s.slice(s.indexOf('function HomeTab('), s.indexOf('/** Downsizes an image'));
-  assert.match(s, /const commit = async \(next: HouseConfig, done: string\): Promise<boolean> =>/, 'a save answers whether the house has it');
+  assert.match(s, /const commit = async \(next: HouseConfig, done: string \| \(\(say: T\) => string\)\): Promise<boolean> =>/, 'a save answers whether the house has it (SETUP-07, 06.12.2026: its words may wait for a new language)');
   assert.match(tab, /if \(await save\(c => \{ c\.buttons\.push\(\{ id: `b\$\{Date\.now\(\)\.toString\(36\)\}`, \.\.\.r\.button \}\); \}\) && version\.current === sent\) setDraft\(EMPTY_BUTTON\);/, 'the draft goes only after a success, and only the one that was sent');
   assert.match(tab, /if \(busy\.current\) return;/, 'two quick taps are one save');
   assert.doesNotMatch(tab, /setDraft\(\{ label: '', service: ''/, 'the old «clear at once»');
@@ -230,3 +230,23 @@ test('SET-09: a name the house made from an id is not shown as a name — with a
   for (const n of ['Гостиная · CO2', 'Kitchen', 'co2', 'Living CO2', 'Living_CO2']) assert.equal(L.rawName(n), false, n);
 });
 
+
+test('audit 06.12.2026: a button for an entity the house has not got is refused in words (it was saved and did nothing); `all` and a known id pass', () => {
+  const known = (id: string) => id === 'light.kitchen';
+  const r = L.checkButtonDraft(draft({ label: 'Ночь', service: 'light.turn_off', entity: 'light.no_such_light' }), known);
+  assert.deepEqual(r.ok ? null : [r.field, r.key], ['entity', 'setup.err.entityUnknown']);
+  assert.equal(L.checkButtonDraft(draft({ label: 'Ночь', service: 'light.turn_off', entity: 'light.kitchen, light.no_such_light' }), known).ok, false, 'one of a list unknown');
+  assert.equal(L.checkButtonDraft(draft({ label: 'Ночь', service: 'light.turn_off', entity: 'light.kitchen' }), known).ok, true);
+  assert.equal(L.checkButtonDraft(draft({ label: 'Ночь', service: 'light.turn_off', entity: 'all' }), known).ok, true);
+  assert.equal(L.checkButtonDraft(draft({ label: 'Ночь', service: 'light.turn_off', entity: 'light.no_such_light' })).ok, true, 'without the house\'s list the form checks the shape only, as before');
+  assert.match(translator('ru')('setup.err.entityUnknown' as never, { id: 'light.x' }), /light\.x/);
+});
+test('SYS6-16 (audit 06.12.2026): the hints of «Кнопки» read the house\'s actions in either shape — the panel\'s lists or Home Assistant\'s `hass.services`', async () => {
+  const { serviceNames } = await import('../src/model/registry.ts');
+  assert.deepEqual(serviceNames({ light: ['turn_on', 'turn_off'] }), { light: ['turn_on', 'turn_off'] });
+  assert.deepEqual(serviceNames({ light: { turn_on: { fields: {} }, toggle: {} }, notify: {} }), { light: ['turn_on', 'toggle'] });
+  for (const bad of [null, undefined, 3, 'x', [1, 2]]) assert.deepEqual(serviceNames(bad), {}, String(bad));
+  const { liveHost } = await import('../src/runtime/host.ts');
+  const hass = { states: {}, services: { script: { night: {} } }, callWS: async () => [], callService: async () => undefined } as never;
+  assert.deepEqual(liveHost(() => hass).services?.(), { script: ['night'] }, 'the live panel reads hass.services');
+});

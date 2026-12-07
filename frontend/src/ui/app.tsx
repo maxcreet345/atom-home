@@ -236,6 +236,10 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const dropToast = () => { const was = toastSticky.current, next = toastWaiting.current; toastSticky.current = false; toastWaiting.current = null; holdToast(null); setToast(null); if (was && next) setTimeout(() => say.current(next.text, next.ms, next.again), 0); };
   useLayoutEffect(() => { const el = toastEl.current, near = toastNear.current; if (!toast || !el || !near?.isConnected) { setToastTop(false); return; }
     const c = near.closest('button,a,input,select,textarea,[role=button],[role=switch]') ?? near; setToastTop(rectsMeet(el.getBoundingClientRect(), c.getBoundingClientRect())); }, [toast?.id]);
+  // SETUP-05: a sheet opened while a message is up (the catalogue's form again right after «Карточка сохранена»): the message never lies over its
+  // buttons — it goes to the top, as over the control pressed last. Checked on each redraw while a message is at the bottom, cheap and short
+  useLayoutEffect(() => { const el = toastEl.current; if (!toast || toastTop || !el) return; const top = [...(shellRef.current?.querySelectorAll<HTMLElement>('.hm-scrim') ?? [])].filter(x => !x.closest('[inert]')).at(-1); if (!top) return;
+    const r = el.getBoundingClientRect(); if ([...top.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,[role=button],[role=switch]')].some(b => { const q = b.getBoundingClientRect(); return q.width > 0 && q.height > 0 && rectsMeet(r, q); })) setToastTop(true); });
   say.current = notify;
   /** Good news from «Настройка» and the catalog («Сохранено», «Карточка убрана · Вернуть»): the shell's own toast, where every refusal is said. */
   const tell = (text: string, undo?: { label: string; run: () => void }) => notify(text, undo ? 8000 : 3000, undo?.run, false, undo?.label, 'ok');
@@ -272,7 +276,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
       setConfirm(null);
       const c = serviceCall(action, value), was = statesNow.current[action.entityId]?.state;
       // a switch stays pending until its new state arrives (at most 3 s), so a second tap cannot land between the answer and the state
-      const ok = await commands.run(device.key, () => host.call(c.domain, c.service, c.data), { onError: text => { if (text) notify(text, 8000, action.kind === 'number' || action.confirm ? undefined : () => { void runner.run(device, action, value); }); }, stream: action.kind === 'number', until: effectOf(action, value, was, id => statesNow.current[id]?.state), untilMs: 3000, noEffectMs: action.domain === 'valve' || action.domain === 'climate' ? 15000 : undefined });
+      const ok = await commands.run(device.key, () => host.call(c.domain, c.service, c.data), { onError: (text, e) => { if (text) notify(text, 8000, action.kind === 'number' || action.confirm || (e as { code?: string } | null)?.code === 'access_viewing_as' /* «Посмотреть глазами»: «Повторить» would be refused the same way */ ? undefined : () => { void runner.run(device, action, value); }); }, stream: action.kind === 'number', until: effectOf(action, value, was, id => statesNow.current[id]?.state), untilMs: 3000, noEffectMs: action.domain === 'valve' || action.domain === 'climate' ? 15000 : undefined });
       // a scene has no state of its own to change: its tile says «Готово» for two seconds, whether it was sent at once or after the question
       if (ok && device.key.startsWith('button:')) { setDone(device.key); clearTimeout(doneTimer.current); doneTimer.current = setTimeout(() => setDone(null), 2000); }
       return ok;

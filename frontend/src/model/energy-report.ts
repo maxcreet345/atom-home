@@ -82,6 +82,9 @@ export const cost = (r: Pick<EnergyReport, 'buckets' | 'tariff'>, keys?: string[
 export const costOf = (r: Pick<EnergyReport, 'tariff'>, kwh: number, at: number): number => kwh * priceAt(r.tariff.rates, at);
 /** A share of the period's energy at the period's average price: a device, a room, the daily average have no bars of their own. */
 export const lei = (kwh: number, r: Pick<EnergyReport, 'tariff'>): number => kwh * r.tariff.lei;
+/** EC2-05: the average price of a kWh of these feeds over the period — their own bars priced each at its own time, divided by their energy. An
+ * apartment's rooms are billed by it, so «По комнатам» says the very sum the apartment's own block says; with no energy, the period's average. */
+export const priceOf = (r: Pick<EnergyReport, 'buckets' | 'tariff'>, keys: string[]): number => { let kwh = 0; for (const b of r.buckets) kwh += pick(b.v, keys); return kwh > 0 ? cost(r, keys) / kwh : r.tariff.lei; };
 /** Change against the same stretch of the previous period, in per cent; null when the previous one used nothing. */
 export const change = (now: number, before: number | null | undefined): number | null => before ? (now - before) / before * 100 : null;
 const DAY = 86400000, HOUR = 3600000;

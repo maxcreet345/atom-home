@@ -3,12 +3,13 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'pr
 import { createPortal } from 'preact';
 import { Icon } from './primitives.tsx';
 import type { Registry } from '../model/registry.ts';
+import { serviceNames } from '../model/registry.ts';
 import { rememberDiscover, NO_ROOM, type Home, type HomeDevice } from '../model/discover.ts';
 import { useReads } from './use-reads.ts';
 import { airRooms, houseRoomAir, AIR_ACTIONS, type RoomAir, type AirActionKind } from '../model/air.ts';
 import { SECTIONS, type Kind } from '../model/kinds.ts';
 import { LOOKS, isLook, SETUP_TABS, setupTabOrder, dayKey, normaliseConfig, normaliseTariffs, offeredSections, tariffDayProblem, tariffDeleteEffect, tariffPrice, withNewTariff, type HouseConfig, type CustomButton, type Tariff } from '../model/config.ts';
-import { languages, type T, type Key } from '../i18n/index.ts';
+import { languages, loadDictionary, translator, type T, type Key } from '../i18n/index.ts';
 import { checkImport, configCounts, exportConfig, type PhotoStore } from '../runtime/store.ts';
 import { MODULES, claimedEntities } from '../modules/index.ts';
 import { stockRoomArt } from './art.ts';
@@ -70,8 +71,9 @@ export function Setup({ registry, config, onChange, admin, t, lang, warnings, ph
   const given = useRef(config), live = useRef(config); if (given.current !== config) { given.current = config; live.current = config; }
   // A save answers whether the house has it (ST-03): «Добавить кнопку» and «Импорт» keep what they sent until then and after a refusal; a photo's
   // file is asked to go only after (CODEX-004). The shell has already said why a save was refused; nothing more here.
-  const commit = async (next: HouseConfig, done: string): Promise<boolean> => { live.current = next; try { await onChange(next); tell?.(done); return true; } catch { live.current = given.current; return false; } };
-  const save: Save = fn => { const next = structuredClone(live.current); fn(next); return commit(normaliseConfig(next).config, t('setup.saved')); };
+  // SETUP-07: «Сохранено» after a change of language is said in the new one — its words are loaded first (en and ro come as files in the house)
+  const commit = async (next: HouseConfig, done: string | ((say: T) => string)): Promise<boolean> => { live.current = next; try { await onChange(next); const to = next.home.language; if (typeof done === 'string' || to === lang) tell?.(typeof done === 'string' ? done : done(t)); else { await loadDictionary(to).catch(() => undefined); tell?.(done(translator(to))); } return true; } catch { live.current = given.current; return false; } };
+  const save: Save = fn => { const next = structuredClone(live.current); fn(next); return commit(normaliseConfig(next).config, say => say('setup.saved')); };
   const patch: Patch = fn => save(fn);
   // a question belongs to the tab it was asked on: «Назад» or a tap on another tab takes it away with the page under it
   useEffect(() => { ask(null); }, [tab]);
@@ -82,7 +84,7 @@ export function Setup({ registry, config, onChange, admin, t, lang, warnings, ph
   if (!admin) return <div className="hm-card at-placeholder"><Icon name="lock" size={40} /><p className="hm-muted">{t('setup.adminOnly')}</p></div>;
   const tabs: Array<[Tab, Key]> = order.map(id => [id, `setup.${id}` as Key]);
   return <div className="at-setup" data-tab={tab} data-told={[pending !== undefined && 'pending', haPrice !== undefined && 'price', sections && 'sections'].filter(Boolean).join(' ') || undefined}>
-    <div className="hm-range-tabs at-setup-tabs" role="group" aria-label={t('setup.title')} ref={el => { const on = el?.querySelector<HTMLElement>('.is-active'); if (el && on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - 8; /* a phone: the open tab is never beyond the edge of the bar */ }}>{tabs.map(([id, key]) => <button type="button" key={id} aria-pressed={tab === id} className={tab === id ? 'is-active' : ''} onClick={() => setTab(id)}>{t(key)}</button>)}</div>
+    <div className="hm-range-tabs at-setup-tabs" role="group" aria-label={t('setup.title')} ref={el => { const on = el?.querySelector<HTMLElement>('.is-active'); if (!el || !on) return; const bar = el.getBoundingClientRect(), r = on.getBoundingClientRect(), cs = getComputedStyle(el), padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0; if (r.left < bar.left + padL || r.right > bar.right - padR) el.scrollLeft += r.left - bar.left - padL - 8; /* a phone: the open tab is never beyond the edge of the bar — measured on the screen, inside the bar's own padding (SETUP-08: the first letter was cut) */ }}>{tabs.map(([id, key]) => <button type="button" key={id} aria-pressed={tab === id} className={tab === id ? 'is-active' : ''} onClick={() => setTab(id)}>{t(key)}</button>)}</div>
     {offline && <div className="hm-card at-setup-cardhint" role="status" data-setting="offline"><p>{t('setup.offline')}</p></div>}
     {warnings.length > 0 && <details className="hm-fold"><summary><span>{t('setup.warnings')} ({warnings.length})</span><Icon name="next" size={18} /></summary><div className="hm-fold-body">{warnings.map(w => <p className="hm-muted">{w}</p>)}</div></details>}
     {tab === 'devices' && <DevicesTab onModules={() => setTab('modules')} home={home} config={config} patch={patch} save={save} ask={ask} t={t} lang={lang} photos={photos} friendly={friendly} lock={lock} />}
@@ -92,9 +94,9 @@ export function Setup({ registry, config, onChange, admin, t, lang, warnings, ph
     {/* «Погода» is no page of the panel (its tile lives on the main screen), so it is not offered as a section; nor is a section this house
         has nothing for (no cameras, no alarm) — unless it is hidden now, when its switch is the way back */}
     {/* two groups, as the panel has them: the points of the menu, and the tabs inside «Устройства» — each row says what its switch does */}
-    {tab === 'sections' && <div className="at-setup-sections" inert={lock}>{([['menu', SECTION_MENU], ['tabs', SECTION_TABS]] as const).map(([group, ids]) => { const list = offeredSections(ids, sections, config.sections); return list.length > 0 && <section key={group} data-group={group}><h3 className="at-setup-h">{t(`setup.sections.${group}` as Key)}</h3><div className="hm-rows">{list.map(s => { const n = t(`section.${s}` as Key); return <div className="hm-setting at-setting-row" data-section={s} key={s}><span>{n}<small className="hm-muted">{s === 'systems' ? t('setup.sections.systemsLine') : t(group === 'menu' ? 'setup.sections.menuLine' : 'setup.sections.tabLine', { name: n })}</small></span><Toggle on={!config.sections[s]?.hidden} label={`${t('setup.show')}: ${n}`} onToggle={() => patch(c => { c.sections[s] = { hidden: !c.sections[s]?.hidden }; })} /></div>; })}</div></section>; })}</div>}
+    {tab === 'sections' && <div className="at-setup-sections" inert={lock}>{([['menu', SECTION_MENU], ['tabs', SECTION_TABS]] as const).map(([group, ids]) => { const list = offeredSections(ids, sections, config.sections); return list.length > 0 && <section key={group} data-group={group}><h3 className="at-setup-h">{t(`setup.sections.${group}` as Key)}</h3><div className="hm-rows">{list.map(s => { const n = t(`section.${s}` as Key); return <div className="hm-setting at-setting-row" data-section={s} key={s}><span>{n}<small className="hm-muted">{s === 'systems' ? t('setup.sections.systemsLine') : t(group === 'menu' ? 'setup.sections.menuLine' : 'setup.sections.tabLine', { name: n })}</small>{group === 'tabs' && config.sections.systems?.hidden && !config.sections[s]?.hidden && <small className="hm-muted" data-note="systems-off">{t('setup.sections.tabsOff')}</small> /* SETUP-10: «Устройства» hidden from the menu — the tab is reached by its tile on the main screen only */}</span><Toggle on={!config.sections[s]?.hidden} label={`${t('setup.show')}: ${n}`} onToggle={() => patch(c => { c.sections[s] = { hidden: !c.sections[s]?.hidden }; })} /></div>; })}</div></section>; })}</div>}
     {tab === 'access' && <AccessTab registry={registry} config={config} save={save} ask={ask} t={t} host={host} onViewAs={onViewAs} lock={lock} />}
-    {tab === 'buttons' && <ButtonsTab config={config} patch={patch} save={save} ask={ask} t={t} registry={registry} lock={lock} />}
+    {tab === 'buttons' && <ButtonsTab config={config} patch={patch} save={save} ask={ask} t={t} registry={registry} host={host} lock={lock} />}
     {tab === 'home' && <HomeTab onReorder={() => { if (onTab) onTab('home'); else { setOwn('home'); setOwnPicked(true); } }} config={config} fresh={() => live.current} patch={patch} ask={ask} onImport={(cfg, done) => commit(cfg, done ?? t('setup.imported'))} t={t} lock={lock} />}
     {question && <Ask q={question} t={t} onClose={() => ask(null)} />}
   </div>;
@@ -147,7 +149,8 @@ const slotOf = (d: HomeDevice) => d.haDeviceId ? `d:${d.haDeviceId}` : d.key;
 /** A row that moved after its own change (another place in the order, another room): back into sight once it is drawn there, the focus in the
  * same field — the open card used to stay where the row had been, its field scrolled away. */
 const follow = (root: HTMLElement | null, sel: string, field: string) => requestAnimationFrame(() => { const row = root?.querySelector<HTMLElement>(sel); if (!row) return; const f = row.querySelector<HTMLElement>(`[data-field="${field}"] :is(input,select)`); (f?.closest('.at-field') ?? row).scrollIntoView({ block: 'nearest' }); if (f && activeIn(f) !== f) f.focus({ preventScroll: true }); });
-const shownName = (d: HomeDevice, t: T) => rawName(d.name) ? t(`kind.${d.kind}` as Key) : d.name;
+/** SETUP-13: a reading HA gave no name to is called by what it measures («CO₂», «Влажность»), not four times «Показание» */
+const shownName = (d: HomeDevice, t: T) => { if (!rawName(d.name)) return d.name; const dc = d.primary.deviceClass; for (const k of dc ? [`metric.${dc}`, `setup.dc.${dc}`] as Key[] : []) { const w = t(k); if (w !== k) return w; } return t(`kind.${d.kind}` as Key); };
 function DevicesTab({ home, config, patch, save, ask, t, lang, photos, friendly, lock, onModules }: { /** to the «Модули» tab: where the panel's own cards are set up */ onModules: () => void; home: Home; config: HouseConfig; patch: Patch; save: Save; ask: AskFn; t: T; lang: Lang; photos?: PhotoStore; friendly: (id: string) => string | undefined; lock?: boolean }) {
   const [q, setQ] = useState(''), [open, setOpen] = useState<string | null>(null), box = useRef<HTMLDivElement>(null);
   const roomName = (id: string) => home.rooms.find(r => r.id === id)?.name || t('room.none');
@@ -221,7 +224,7 @@ function RoomsTab({ registry, home, config, patch, save, ask, t, photos, lock }:
   </>; };
   // eight rows of the same four fields: each field is named with its room («Название: Кухня»), or a screen reader hears «Название» eight times
   const box = useRef<HTMLDivElement>(null);
-  return <div className="hm-rows" inert={lock} ref={box}>{sensed.size > 0 && <div className="hm-card at-setup-cardhint" data-setting="air-hint"><p>{t('setup.air.hint')}</p></div>}{chargerRow}{rooms.map(r => { const o = config.rooms[r.id] ?? {}, rn = r.name || t('room.none'); const count = home.devices.filter(d => d.enabled && d.roomId === r.id).length; return <div className="hm-row at-setup-row" data-room-id={r.id} key={r.id}>
+  return <div className="hm-rows" inert={lock} ref={box}>{sensed.size > 0 && <div className="hm-card at-setup-cardhint" data-setting="air-hint"><p>{t('setup.air.hint')}</p></div>}{chargerRow}{rooms.map(r => { const o = config.rooms[r.id] ?? {}, rn = r.name || t('room.none'); const count = home.devices.filter(d => d.enabled && d.roomId === r.id).length; return <div className={`hm-row at-setup-row ${r.hidden ? 'is-off' : ''}`} data-room-id={r.id} key={r.id}>
     <div className="at-setup-main"><Toggle on={!r.hidden} label={`${t('setup.show')}: ${r.name || t('room.none')}`} onToggle={() => patch(c => { c.rooms[r.id] = { ...(c.rooms[r.id] ?? {}), hidden: !r.hidden }; })} /><span className="hm-row-text"><strong>{r.name || t('room.none')}</strong><small>{t('setup.roomDevices', { n: count })}</small>{r.id !== NO_ROOM && <small className="at-setup-id">{r.id}</small>}</span></div>
     <div className="at-setup-form"><label className="at-field"><span>{t('setup.name')}</span><DraftInput type="text" label={`${t('setup.name')}: ${rn}`} value={o.name ?? ''} placeholder={r.name || t('room.none')} maxLength={80} autocomplete="off" onCommit={v => patch(c => { c.rooms[r.id] = { ...(c.rooms[r.id] ?? {}), name: v.trim() || undefined }; })} /></label>
       <label className="at-field" data-field="order"><span>{t('setup.order')}</span><DraftInput type="number" label={`${t('setup.order')}: ${rn}`} inputMode="numeric" step="1" min="-999" max="999" autocomplete="off" value={String(o.order ?? r.order)} onCommit={v => { const n = orderOf(v); if (n === null) return t('setup.err.order'); return patch(c => { c.rooms[r.id] = { ...(c.rooms[r.id] ?? {}), order: n }; }).then(ok => { if (ok) follow(box.current, `[data-room-id="${CSS.escape(r.id)}"]`, 'order'); return ok; }); }} /></label>
@@ -264,9 +267,9 @@ function EnergyTab({ config, patch, ask, t, lang, haPrice, lock }: { config: Hou
     const was = list[i]?.from; if (was === undefined) return;
     const bad = tariffDayProblem(v, todayKey, list.filter((_, k) => k !== i).map(y => y.from)); if (bad) return t(`setup.tariff.err.${bad}` as Key);
     const id = idOf(was); ids.current.delete(was); ids.current.set(v, id); keepFocus();
-    set(l => l.map(y => y.from === was ? { ...y, from: v } : y));
+    return set(l => l.map(y => y.from === was ? { ...y, from: v } : y));
   };
-  const setPrice = (i: number, v: string) => { const was = list[i]?.from, lei = tariffPrice(v); if (lei === null) return t('setup.tariff.err.price'); set(l => l.map(y => y.from === was ? { ...y, lei } : y)); };
+  const setPrice = (i: number, v: string) => { const was = list[i]?.from, lei = tariffPrice(v); if (lei === null) return t('setup.tariff.err.price'); return set(l => l.map(y => y.from === was ? { ...y, lei } : y)); };
   // the first own record must not re-price the past: the history starts from what the panel was counting by (withNewTariff), then today's change
   const add = () => { focusAfter(rowSel(idOf(todayKey), 'price')); set(l => withNewTariff(l, todayKey, ANRE_TARIFFS, ha)); };
   const useAnre = () => { focusAfter(rowSel(idOf(ANRE_TARIFFS.at(-1)!.from), 'price')); set(() => ANRE_TARIFFS.map(x => ({ ...x }))); };
@@ -305,11 +308,12 @@ export type ButtonField = typeof BUTTON_FIELDS[number];
 /** The form's checks, field by field in the form's order: the first field that is wrong and the words for it (ST-04 takes the focus there), or
  * the button the form makes, without its id. The rules are the ones the form always had: a label; `domain.action`; entity ids (or `all`); data
  * that is a JSON object. The service and the ids are written in lower case, the label kept to 60 characters. */
-export function checkButtonDraft(d: ButtonDraft): { ok: false; field: ButtonField; key: `setup.err.${ButtonField}` } | { ok: true; button: Omit<CustomButton, 'id'> } {
+export function checkButtonDraft(d: ButtonDraft, /** whether the house has an entity (the form passes its states): an id it has not is refused in words, not saved to do nothing */ known?: (id: string) => boolean): { ok: false; field: ButtonField; key: `setup.err.${ButtonField}` | 'setup.err.entityUnknown' } | { ok: true; button: Omit<CustomButton, 'id'> } {
   const service = d.service.trim().toLowerCase(), entity = d.entity.trim().toLowerCase();
   if (!d.label.trim()) return { ok: false, field: 'label', key: 'setup.err.label' };
   if (!/^[a-z_]+\.[a-z_]+$/.test(service)) return { ok: false, field: 'service', key: 'setup.err.service' };
   if (entity && entity !== 'all' && !entity.split(/\s*,\s*/).every(id => ENTITY_ID.test(id))) return { ok: false, field: 'entity', key: 'setup.err.entity' };
+  if (entity && entity !== 'all' && known && !entity.split(/\s*,\s*/).filter(Boolean).every(known)) return { ok: false, field: 'entity', key: 'setup.err.entityUnknown' };
   let data: Record<string, unknown> | undefined;
   if (d.data.trim()) { try { const v = JSON.parse(d.data); if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('object'); data = v; } catch { return { ok: false, field: 'data', key: 'setup.err.data' }; } }
   const ids = entity.split(/\s*,\s*/).filter(Boolean);
@@ -342,10 +346,15 @@ export const orderOf = (v: string): number | null => { const s = v.trim().replac
 export const rawName = (n: string) => ENTITY_ID.test(n) || /^[a-z0-9]+(?:_[a-z0-9]+)+$/.test(n.trim());
 // ---- end of the plain logic ----
 
-function ButtonsTab({ config, patch, save, ask, t, registry, lock }: { config: HouseConfig; patch: Patch; save: Save; ask: AskFn; t: T; registry: Registry; lock?: boolean }) {
+/** SETUP-03: the form of a new button as it was left, until the page is reloaded — another tab, «Назад», another page of the panel take the
+ * form off the screen, and what was typed waits for the return (as a card's form does in the catalogue). An added button leaves nothing. */
+let buttonDraft: ButtonDraft = EMPTY_BUTTON;
+function ButtonsTab({ config, patch, save, ask, t, registry, host, lock }: { config: HouseConfig; patch: Patch; save: Save; ask: AskFn; t: T; registry: Registry; host?: Host; lock?: boolean }) {
   // ST-03: the six parts of the draft stay until the house has the button — a refused save leaves all of them to send again. `version` counts
   // every edit, so a success clears only the draft that was sent, never what was typed while it was on its way.
-  const [draft, setDraft] = useState<ButtonDraft>(EMPTY_BUTTON), version = useRef(0);
+  const [draft, setDraftNow] = useState<ButtonDraft>(() => buttonDraft), version = useRef(0);
+  // a value (the emptied form after a success) is kept at once: the tab may already be gone when the house answers
+  const setDraft = (next: ButtonDraft | ((d: ButtonDraft) => ButtonDraft)) => { if (typeof next !== 'function') buttonDraft = next; setDraftNow(d => { const v = typeof next === 'function' ? next(d) : next; buttonDraft = v; return v; }); };
   const edit = (part: Partial<ButtonDraft>) => { version.current++; setDraft(d => ({ ...d, ...part })); };
   // one button per «Добавить кнопку», however fast it is pressed twice; while it is on its way the button waits (aria-disabled + aria-busy, never
   // `disabled`: the focus stays on it), and the note at the foot says «Сохранение…» as for every save here
@@ -369,15 +378,17 @@ function ButtonsTab({ config, patch, save, ask, t, registry, lock }: { config: H
     show(); if (main) watch?.observe(main); view?.addEventListener('resize', show); el.addEventListener('blur', stop);
     return stop;
   }, [bad?.at]);
-  const services = Object.entries(registry.services ?? {}).flatMap(([d, list]) => list.map(s => `${d}.${s}`)).sort();
+  // SYS6-16: the house's actions as hints — Home Assistant's own list in the house (`hass.services`), the snapshot's in the preview; either shape
+  const services = useMemo(() => Object.entries(host?.services?.() ?? serviceNames(registry.services)).flatMap(([d, list]) => list.map(s => `${d}.${s}`)).sort(), [host, registry.services, host?.services?.()]);
   // CODEX-001: an action the house always asks about (water, a lock, the alarm system, «switch everything off») — the switch says so and holds;
   // the owner's own flag is what is stored
   const always = draftAlwaysAsks(draft);
   const add = async () => {
     if (busy.current) return;
     // each mistake is named (it used to be the field's own caption, «Действие (домен.действие)», for every one of them)
-    const r = checkButtonDraft(draft);
-    if (!r.ok) { setBad({ field: r.field, text: t(r.key), at: ++tries.current }); return; }
+    // known: a state now, or an entity of the registry (an integration that is down for a while keeps its entities there)
+    const r = checkButtonDraft(draft, id => !!registry.states[id] || registry.entities.some(e => e.entity_id === id));
+    if (!r.ok) { setBad({ field: r.field, text: t(r.key, { id: draft.entity.trim() }), at: ++tries.current }); return; }
     setBad(null);
     const sent = version.current; busy.current = true; setSending(true);
     try { if (await save(c => { c.buttons.push({ id: `b${Date.now().toString(36)}`, ...r.button }); }) && version.current === sent) setDraft(EMPTY_BUTTON); }
@@ -424,13 +435,13 @@ function HomeTab({ config, fresh, patch, ask, onImport, t, lock, onReorder }: { 
   };
   return <div className="at-setup-home" inert={lock}>
     <h2 className="at-setup-h">{t('setup.group.home')}</h2>
-    <label className="at-field"><span>{t('setup.homeName')}</span><DraftInput type="text" value={config.home.name} maxLength={60} autocomplete="off" onCommit={v => { if (!v.trim()) return t('setup.err.homeName'); patch(c => { c.home.name = v.trim(); }); }} /></label>
+    <label className="at-field"><span>{t('setup.homeName')}</span><DraftInput type="text" value={config.home.name} maxLength={60} autocomplete="off" onCommit={v => { if (!v.trim()) return t('setup.err.homeName'); return patch(c => { c.home.name = v.trim(); }); }} /></label>
     {/* SET-12 (owner, 03.12.2026): the logo field is gone — the panel showed the logo nowhere; a stored `home.logo` is kept, unused */}
     <h2 className="at-setup-h">{t('setup.group.look')}</h2>
     <label className="at-field"><span>{t('setup.language')}</span><select value={config.home.language} onChange={e => patch(c => { c.home.language = (e.target as HTMLSelectElement).value as HouseConfig['home']['language']; })}>{languages.map(l => <option value={l}>{({ ru: 'Русский', ro: 'Română', en: 'English' })[l]}</option>)}</select></label>
     <label className="at-field"><span>{t('setup.theme')}</span><select value={config.home.theme} onChange={e => patch(c => { c.home.theme = (e.target as HTMLSelectElement).value as 'light' | 'dark'; })}><option value="light">{t('setup.theme.light')}</option><option value="dark">{t('setup.theme.dark')}</option></select></label>
     <label className="at-field"><span>{t('setup.look')}</span><select data-field="look" value={config.home.look ?? 'classic'} onChange={e => patch(c => { const v = (e.target as HTMLSelectElement).value; if (isLook(v) && v !== 'classic') c.home.look = v; else delete c.home.look; })}>{LOOKS.map(l => <option value={l}>{t(`setup.look.${l}` as Key)}</option>)}</select></label>
-    <details className="at-setup-fold at-tab-order" data-field="tab-order"><summary>{t('setup.tabOrder')}</summary>
+    <details className="at-setup-fold at-tab-order" data-field="tab-order"><summary><span>{t('setup.tabOrder')}</span><Icon name="next" size={18} /></summary>
       {(order => order.map((id, i) => <div className="at-tab-order-row" key={id}><span>{t(`setup.${id}` as Key)}</span>
         <button type="button" className="hm-icon-btn" aria-label={`${t('setup.tabUp')}: ${t(`setup.${id}` as Key)}`} aria-disabled={i === 0 || undefined} onClick={() => { if (i === 0) return; onReorder?.(); patch(c => { const o = setupTabOrder(c.setupTabs), at = o.indexOf(id); if (at > 0) { [o[at - 1], o[at]] = [o[at], o[at - 1]]; c.setupTabs = o; } }); }}><Icon name="back" size={18} /></button>
         <button type="button" className="hm-icon-btn" aria-label={`${t('setup.tabDown')}: ${t(`setup.${id}` as Key)}`} aria-disabled={i === order.length - 1 || undefined} onClick={() => { if (i === order.length - 1) return; onReorder?.(); patch(c => { const o = setupTabOrder(c.setupTabs), at = o.indexOf(id); if (at >= 0 && at < o.length - 1) { [o[at + 1], o[at]] = [o[at], o[at + 1]]; c.setupTabs = o; } }); }}><Icon name="next" size={18} /></button></div>))(setupTabOrder(config.setupTabs))}
@@ -478,8 +489,8 @@ function ModulesTab({ registry, config, patch, save, t, lock, ask, photos }: { r
   const photoSlot = (def: typeof MODULES[number], own: Record<string, string | undefined> | undefined, match: ReturnType<typeof MODULES[number]['detect']>) => { const id = def.photoEntity?.({ ...(match?.entities ?? {}), ...(own ?? {}) }); return id ? photoKey(registry, id) : null; };
   // what the store would silently drop (an entity id with a capital or a space) is refused here, with the reason
   // a required field may be emptied only while the house finds its entity by itself (the placeholder shows which): then that one is used
-  const role = (id: string, key: string, raw: string, need?: { required?: boolean; found?: string }) => { const v = raw.trim().toLowerCase(); if (v && !ENTITY_ID.test(v)) return t('setup.err.entity'); if (!v && need?.required && !need.found) return t('setup.err.required'); patch(c => { const ents = { ...(c.modules[id]?.entities ?? {}) }; if (v) ents[key] = v; else delete ents[key]; c.modules[id] = { ...(c.modules[id] ?? {}), entities: ents }; }); };
-  const option = (id: string, key: string, raw: string, need?: { required?: boolean; found?: string }) => { const v = raw.trim(); if (v && !/^[\w.\-]{1,64}$/.test(v)) return t('setup.err.option'); if (!v && need?.required && !need.found) return t('setup.err.required'); patch(c => { const opts = { ...(c.modules[id]?.options ?? {}) }; if (v) opts[key] = v; else delete opts[key]; c.modules[id] = { ...(c.modules[id] ?? {}), options: opts }; }); };
+  const role = (id: string, key: string, raw: string, need?: { required?: boolean; found?: string }) => { const v = raw.trim().toLowerCase(); if (v && !ENTITY_ID.test(v)) return t('setup.err.entity'); if (!v && need?.required && !need.found) return t('setup.err.required'); return patch(c => { const ents = { ...(c.modules[id]?.entities ?? {}) }; if (v) ents[key] = v; else delete ents[key]; c.modules[id] = { ...(c.modules[id] ?? {}), entities: ents }; }); };
+  const option = (id: string, key: string, raw: string, need?: { required?: boolean; found?: string }) => { const v = raw.trim(); if (v && !/^[\w.\-]{1,64}$/.test(v)) return t('setup.err.option'); if (!v && need?.required && !need.found) return t('setup.err.required'); return patch(c => { const opts = { ...(c.modules[id]?.options ?? {}) }; if (v) opts[key] = v; else delete opts[key]; c.modules[id] = { ...(c.modules[id] ?? {}), options: opts }; }); };
   return <div className="hm-rows" inert={lock}>{MODULES.map(def => { const match = def.detect(registry); const o = config.modules[def.id] ?? {}; const enabled = o.enabled !== false, slot = photoSlot(def, o.entities, match), title = t(def.titleKey as Key); return <div className="hm-row at-setup-row" data-module-id={def.id} key={def.id}>
     <div className="at-setup-main"><Toggle on={enabled} label={`${t('setup.show')}: ${t(def.titleKey as Key)}`} onToggle={() => patch(c => { c.modules[def.id] = { ...(c.modules[def.id] ?? {}), enabled: !enabled }; })} /><span className="hm-row-text"><strong>{t(def.titleKey as Key)}</strong><small>{match ? `${t('module.detected')} · ${match.label}` : t('module.notDetected')}</small></span></div>
     <div className="at-setup-form">{def.roles.map(r => <label className="at-field" key={r.role}><span>{t(r.labelKey as Key)}{r.required ? ' *' : ''}</span><DraftInput type="text" {...CODE} value={o.entities?.[r.role] ?? ''} placeholder={match?.entities[r.role] ?? 'sensor.…'} onCommit={v => role(def.id, r.role, v, { required: r.required, found: match?.entities[r.role] })} /></label>)}{(def.options ?? []).map(f => <label className="at-field" key={f.key}><span>{t(f.labelKey as Key)}{f.required ? ' *' : ''}</span><DraftInput type="text" {...CODE} value={o.options?.[f.key] ?? ''} placeholder={match?.options?.[f.key] ?? f.placeholder ?? ''} onCommit={v => option(def.id, f.key, v, { required: f.required, found: match?.options?.[f.key] })} /></label>)}{slot && <PhotoField label={t('setup.photo')} subject={title} value={config.devices[slot]?.photo ?? null} photos={photos} t={t} ask={ask} cutout onChange={url => save(c => { c.devices[slot] ={ ...(c.devices[slot] ?? {}), photo: url }; })} />}</div>

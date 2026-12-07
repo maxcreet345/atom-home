@@ -211,9 +211,9 @@ try {
   await tabTo('Кнопки');
   const addButton = async (label, service, entity, data) => { await page.evaluate(([label, service, entity, data]) => { const f = document.querySelector('.at-setup-new'); const i = f.querySelectorAll('input[type=text]'); const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }; set(i[0], label); set(i[1], service); set(i[2], entity); set(i[3], data); }, [label, service, entity, data]); await page.waitForTimeout(150); await page.evaluate(() => [...document.querySelectorAll('.at-setup-new button')].find(b => b.innerText.includes('Добавить'))?.click()); await page.waitForTimeout(300); return page.evaluate(() => { const f = document.querySelector('.at-setup-new [aria-invalid="true"]'), id = f?.getAttribute('aria-describedby'), e = id ? f.getRootNode().getElementById(id) : null; return { err: e?.innerText ?? '', role: e?.getAttribute('role') ?? '', inField: !!e && !!f && e.closest('.at-field') === f.closest('.at-field'), focus: document.activeElement === f }; }); }; // ST-04: the words under the wrong field itself, tied to it, the focus in it
   const buttonsBefore = JSON.parse(await cfg()).buttons.length;
-  const e1 = await addButton('', 'light.turn_off', '', ''), e2 = await addButton('Ночь', 'turn off', '', ''), e3 = await addButton('Ночь', 'light.turn_off', 'Light Kitchen', ''), e4 = await addButton('Ночь', 'light.turn_off', 'light.kitchen', '[1]');
+  const e1 = await addButton('', 'light.turn_off', '', ''), e2 = await addButton('Ночь', 'turn off', '', ''), e3 = await addButton('Ночь', 'light.turn_off', 'Light Kitchen', ''), e4 = await addButton('Ночь', 'light.turn_off', 'light.kitchen_light', '[1]');
   check('button-errors-say-what-is-wrong', /Введите подпись/.test(e1.err) && /домен\.действие, например light\.turn_off/.test(e2.err) && /домен\.имя/.test(e3.err) && /объект JSON/.test(e4.err) && e1.role === 'alert' && [e1, e2, e3, e4].every(e => e.inField && e.focus) && JSON.parse(await cfg()).buttons.length === buttonsBefore, { e1, e2, e3, e4 });
-  const e5 = await addButton('Ночь', ' Light.Turn_Off ', 'light.kitchen', '');
+  const e5 = await addButton('Ночь', ' Light.Turn_Off ', 'light.kitchen_light', '');
   check('button-service-lowercased-and-saved', !e5.err && JSON.parse(await cfg()).buttons.at(-1)?.service === 'light.turn_off', { e5 });
   check('identifier-fields-no-autocorrect', await page.evaluate(() => [...document.querySelectorAll('.at-setup-new input[type=text]')].slice(1).every(i => i.getAttribute('autocapitalize') === 'none' && i.getAttribute('autocorrect') === 'off' && i.getAttribute('spellcheck') === 'false' && i.getAttribute('autocomplete') === 'off')));
   const nButtons = JSON.parse(await cfg()).buttons.length;
@@ -288,9 +288,9 @@ try {
   for (const [name, v] of [['1e2', '1e2'], ['0x10', '0x10']]) { const r = await setField(`${movedRow} [data-field="price"] input`, v); check(`tariff-price-${name}-refused`, /от 0,01 до 1000/.test(r.err) && (await tariffs()).find(x => x.from === moved)?.lei === 3.33, r); }
   // 9b. a question acts on the settings as they are when it is answered, not on the copy it was asked over
   await tabTo('Кнопки');
-  await addButton('Первая', 'light.turn_off', 'light.kitchen', '');
+  await addButton('Первая', 'light.turn_off', 'light.kitchen_light', '');
   await page.evaluate(() => [...document.querySelectorAll('[data-action="delete-button"]')].at(-1)?.click()); await page.waitForTimeout(300);
-  await addButton('Вторая', 'light.turn_on', 'light.kitchen', ''); // saved from «another place» while the question is open
+  await addButton('Вторая', 'light.turn_on', 'light.kitchen_light', ''); // saved from «another place» while the question is open
   await answer('yes');
   const labels = JSON.parse(await cfg()).buttons.map(b => b.label);
   check('question-acts-on-the-current-settings', labels.includes('Вторая') && !labels.includes('Первая'), { labels });
@@ -355,14 +355,14 @@ try {
     const addBtn = '.at-setup-new > button.hm-pill.is-primary'; // («Добавить кнопку»; found the same way on the build before this step)
     await go('#setup?filter=buttons'); const n0 = (await rcfg()).buttons?.length ?? 0;
     // ST-03: a refused «Добавить кнопку» keeps all six parts; the retry adds exactly one button and empties the form
-    await fill('Ночник', 'light.turn_on', 'light.kitchen', '{"brightness_pct":10}'); await rel.selectOption('.at-setup-new select', 'light'); await rel.click('.at-setup-new .hm-setting [role=switch]'); await rel.waitForTimeout(150);
+    await fill('Ночник', 'light.turn_on', 'light.kitchen_light', '{"brightness_pct":10}'); await rel.selectOption('.at-setup-new select', 'light'); await rel.click('.at-setup-new .hm-setting [role=switch]'); await rel.waitForTimeout(150);
     const typed = await form(); await refuseOnce(); await rel.click(addBtn); await rel.waitForTimeout(600); const kept = await form();
     check('release ST-03: a refused «Добавить кнопку» keeps all six parts of the draft, nothing is stored', JSON.stringify(kept) === JSON.stringify(typed) && typed.label === 'Ночник' && typed.confirm === 'false' && typed.icon === 'light' && ((await rcfg()).buttons?.length ?? 0) === n0, { typed, kept });
     await rel.screenshot({ path: resolve(out, 'release-st03-refused-360.png') }); await dropToast();
     await rel.click(addBtn); await rel.waitForTimeout(600); const after = await form(), stored = (await rcfg()).buttons ?? [];
     check('release ST-03: …the retry adds exactly one button, as typed, and only then the form is empty again', stored.length === n0 + 1 && stored.at(-1).label === 'Ночник' && stored.at(-1).confirm === false && stored.at(-1).icon === 'light' && after.label === '' && after.service === '' && after.data === '' && after.confirm === 'true' && after.icon === 'more', { after, last: stored.at(-1) });
     // two quick taps while the save is on its way are one button; the button waits (aria-busy + aria-disabled, never disabled) and keeps the focus
-    await fill('Два раза', 'scene.turn_on', 'scene.evening', ''); await slowSaves(1200); await rel.focus(addBtn); await rel.keyboard.press('Enter'); await rel.waitForTimeout(150);
+    await fill('Два раза', 'light.turn_on', 'light.living_light', ''); await slowSaves(1200); await rel.focus(addBtn); await rel.keyboard.press('Enter'); await rel.waitForTimeout(150);
     const mid = await rel.evaluate(s => { const b = document.querySelector(s); return { busy: b.getAttribute('aria-busy'), off: b.getAttribute('aria-disabled'), hard: b.disabled, focus: document.activeElement === b }; }, addBtn); await rel.keyboard.press('Enter'); await rel.click(addBtn).catch(() => {}); await rel.waitForTimeout(150);
     await rel.fill('.at-setup-new input[type=text] >> nth=0', 'Пока ждём'); await rel.waitForTimeout(1500); await slowSaves(0);
     const two = (await rcfg()).buttons ?? [], during = await form();
@@ -370,14 +370,14 @@ try {
     check('release ST-03: …what was typed while it was on its way stays in the form', during.label === 'Пока ждём', during);
     // ST-04: a mistake takes the focus into its own field, the words under it, tied to it (aria-invalid + aria-describedby) — also the same mistake twice
     await fill('', '', '', ''); const tryAdd = async () => { await rel.click(addBtn); await rel.waitForTimeout(350); return rel.evaluate(() => { const a = document.activeElement, id = a?.getAttribute('aria-describedby'), words = id ? a.getRootNode().getElementById(id) : null; return { field: a?.closest('[data-field]')?.dataset.field ?? a?.tagName, invalid: a?.getAttribute('aria-invalid'), words: words?.textContent ?? '', inField: !!words && words.closest('.at-field') === a.closest('.at-field'), name: a?.getAttribute('aria-label') ?? '', caption: a?.closest('.at-field')?.querySelector('span')?.textContent ?? '', seen: (() => { const r = a.getBoundingClientRect(), m = document.querySelector('.hm-main').getBoundingClientRect(); return r.top >= m.top - 1 && r.bottom <= m.bottom + 1; })() }; }); };
-    const want = [['label', /Введите подпись/, ['', 'light.turn_off', '', '']], ['service', /домен\.действие/, ['Ночь', 'turn off', '', '']], ['entity', /домен\.имя/, ['Ночь', 'light.turn_off', 'Light Kitchen', '']], ['data', /объект JSON/, ['Ночь', 'light.turn_off', 'light.kitchen', '[1]']]];
+    const want = [['label', /Введите подпись/, ['', 'light.turn_off', '', '']], ['service', /домен\.действие/, ['Ночь', 'turn off', '', '']], ['entity', /домен\.имя/, ['Ночь', 'light.turn_off', 'Light Kitchen', '']], ['data', /объект JSON/, ['Ночь', 'light.turn_off', 'light.kitchen_light', '[1]']]];
     for (const [field, words, parts] of want) { await fill(...parts); await rel.focus(addBtn); const r = await tryAdd();
       check(`release ST-04: a wrong ${field} — the focus goes into that field, in sight; its words stand under it and describe it; its name is its caption alone`, r.field === field && r.invalid === 'true' && words.test(r.words) && r.inField && r.seen && r.name === r.caption, r); }
     await rel.focus(addBtn); const again = await tryAdd(); check('release ST-04: the same mistake twice — the focus goes into the field again', again.field === 'data' && again.invalid === 'true', again);
     check('release ST-04: nothing was stored by a wrong form', ((await rcfg()).buttons ?? []).length === two.length);
     await rel.screenshot({ path: resolve(out, 'release-st04-data-360.png') });
     // CODEX-001: «switch everything off» always asks on «Дом» — the form says so and holds the switch on; what is stored is the owner's own flag
-    await fill('Свет у всех', 'light.turn_on', 'light.kitchen', ''); const sw = '.at-setup-new .hm-setting [role=switch]';
+    await fill('Свет у всех', 'light.turn_on', 'light.kitchen_light', ''); const sw = '.at-setup-new .hm-setting [role=switch]';
     if ((await form()).confirm === 'true') await rel.click(sw); await rel.waitForTimeout(100); const own = await form();
     await fill('Свет у всех', 'light.turn_off', 'all', ''); await rel.waitForTimeout(150); const held = await form(); await rel.click(sw, { force: true }); /* a tap on the held switch, as a finger would */ await rel.waitForTimeout(150); const held2 = await form();
     check('release CODEX-001: an ordinary action keeps the owner\'s switch (off); «switch everything off» shows it on and held, with why', own.confirm === 'false' && own.held === null && held.confirm === 'true' && held.held === 'true' && held.hint === 'Это действие всегда спрашивает' && held2.confirm === 'true', { own, held, held2 });
@@ -389,7 +389,7 @@ try {
     check('release CODEX-001: …and on «Дом» it asks first, nothing sent before the answer', !!(await rel.$('.hm-confirm:not(.is-leaving *)')) && (await rel.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws').length)) === 0);
     await rel.keyboard.press('Escape'); await rel.waitForTimeout(300); await go('#setup?filter=buttons');
     // water, a lock, the alarm system: the form holds the switch exactly when «Дом» asks (the shared core's `mandatoryRisk` decides — the form never disagrees)
-    for (const [service, entity, label] of [['valve.open_valve', 'valve.bath_water', 'Вода'], ['lock.unlock', 'lock.front_door', 'Замок'], ['alarm_control_panel.alarm_disarm', 'alarm_control_panel.home', 'Охрана']]) {
+    for (const [service, entity, label] of [['valve.open_valve', 'valve.bath_water_valve', 'Вода'], ['lock.unlock', 'lock.living_thermostat_child_lock', 'Замок'], ['alarm_control_panel.alarm_disarm', 'alarm_control_panel.alarmo', 'Охрана']]) {
       await fill(label, service, entity, ''); await rel.waitForTimeout(120); if ((await form()).confirm === 'true' && (await form()).held !== 'true') await rel.click(sw); const f = await form();
       // SET-02 (03.12.2026): the previous button's «Сохранено» is the shell's toast now and still stands over «Добавить кнопку» at the foot of the phone's page: tapped away first, as a person would
       await dropToast(); await rel.click(addBtn); await rel.waitForTimeout(500);
@@ -435,7 +435,7 @@ try {
   await sp.evaluate(async () => { localStorage.clear(); const fx = await (await fetch('/fixture.json')).json(); await window.mountPreview(document.getElementById('root'), fx); });
   await sp.waitForFunction(() => !!document.getElementById('root').shadowRoot?.querySelector('.at-shell')); await sp.waitForTimeout(600);
   await sp.evaluate(() => (location.hash = '#setup?filter=buttons')); await sp.waitForTimeout(500);
-  const sAdd = label => sp.evaluate(label => { const r = document.getElementById('root').shadowRoot, f = r.querySelector('.at-setup-new'), i = f.querySelectorAll('input[type=text]'); const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }; set(i[0], label); set(i[1], 'light.turn_off'); set(i[2], 'light.kitchen'); return new Promise(done => setTimeout(() => { [...f.querySelectorAll('button')].find(b => b.innerText.includes('Добавить')).click(); setTimeout(done, 400); }, 150)); }, label);
+  const sAdd = label => sp.evaluate(label => { const r = document.getElementById('root').shadowRoot, f = r.querySelector('.at-setup-new'), i = f.querySelectorAll('input[type=text]'); const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }; set(i[0], label); set(i[1], 'light.turn_off'); set(i[2], 'light.kitchen_light'); return new Promise(done => setTimeout(() => { [...f.querySelectorAll('button')].find(b => b.innerText.includes('Добавить')).click(); setTimeout(done, 400); }, 150)); }, label);
   const sActive = () => sp.evaluate(() => { const r = document.getElementById('root').shadowRoot, a = r.activeElement; return { answer: a?.dataset?.answer ?? '', action: a?.dataset?.action ?? '', host: document.activeElement?.id ?? '', asked: !!r.querySelector('.at-setup-ask') }; });
   const sButtons = () => sp.evaluate(() => JSON.parse(localStorage.getItem('atom-home:config') ?? '{}').buttons?.length ?? 0);
   await sAdd('Свет выкл.'); await sAdd('Ночь');

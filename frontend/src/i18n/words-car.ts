@@ -1,5 +1,7 @@
 // The car family (src/appliances/car.*): the tile, the «Машина» page and the catalog's words. ru = ro = en by keys.
 const ru = {
+  // audit 06.12.2026: EC2-08 the port with the cable in it; EC2-10 why «Закрыть лючок» waits; EC2-15 the charging line says the limit once
+  'car.port.withCable': 'С кабелем', 'car.port.whileCharging': '«Закрыть лючок» заработает, когда зарядка закончится и кабель вынут', 'car.chg.done': 'зарядится {when} · через {in}',
   'section.car': 'Машина',
   'cat.p.teslaY': 'Tesla Model Y',
   'cat.p.teslaY.desc': 'Электромобиль через интеграцию Teslemetry: большая карточка на главной и своя страница «Машина» — заряд и запас хода, зарядка, климат, двери и окна, шины, где стоит и куда едет, история и журнал. Открыть замок, багажники и окна — только после вопроса.',
@@ -130,6 +132,7 @@ const ru = {
   'car.unchanged': 'Машина приняла команду, но оставила {v}. Попробуйте ещё раз',
 };
 const ro: Record<keyof typeof ru, string> = {
+  'car.port.withCable': 'Cu cablu', 'car.port.whileCharging': '«Închide clapeta» va funcționa după încărcare, când cablul e scos', 'car.chg.done': 'gata {when} · peste {in}',
   'section.car': 'Mașina',
   'cat.p.teslaY': 'Tesla Model Y',
   'cat.p.teslaY.desc': 'Mașină electrică prin integrarea Teslemetry: un card mare pe pagina principală și pagina proprie «Mașina» — încărcarea și autonomia, încărcarea la priză, clima, ușile și geamurile, anvelopele, unde se află și încotro merge, istoricul și jurnalul. Descuierea, portbagajele și geamurile — numai după întrebare.',
@@ -259,6 +262,7 @@ const ro: Record<keyof typeof ru, string> = {
   'car.unchanged': 'Mașina a primit comanda, dar a rămas la {v}. Încercați din nou',
 };
 const en: Record<keyof typeof ru, string> = {
+  'car.port.withCable': 'Cable in', 'car.port.whileCharging': '“Close the port” works once charging has ended and the cable is out', 'car.chg.done': 'done {when} · in {in}',
   'section.car': 'Car',
   'cat.p.teslaY': 'Tesla Model Y',
   'cat.p.teslaY.desc': 'An electric car through the Teslemetry integration: a large card on Home and its own «Car» page — charge and range, charging, climate, doors and windows, tyres, where it is and where it is going, history and a journal. Unlocking, both trunks and the windows ask first.',
