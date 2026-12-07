@@ -18,6 +18,7 @@ export interface HomeDevice {
   /** the second line of its tile, said by its own card (an appliance family: «Идёт стирка · 42 мин»), over the generic state */ tileLine?: string | null;
   /** DM2-03 (audit 06.12.2026): a card of one kind of a device's readings whose own readings are silent while another entity of the same device
    *  answers (a presence sensor's «расстояние»): «Нет данных», not «Нет связи» and not «без связи» in «Внимание» */ deviceAlive?: boolean;
+  /** its short form, when the full one does not fit (HOME-21) */ tileShort?: string | null;
 }
 export interface Home { name: string; rooms: Room[]; devices: HomeDevice[]; warnings: string[]; counts: Record<string, number> }
 

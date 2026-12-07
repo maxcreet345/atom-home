@@ -13,8 +13,9 @@ import { vacuumAlerts } from './vacuum.ts';
 import type { View } from '../runtime/route.ts';
 
 export type StatusTone = 'danger' | 'warn';
-/** Every kind the strip knows, in the order it lists them: danger first, then what only needs a look. */
-export const KIND_ORDER = ['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'deadBattery', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'window', 'pressure', 'carTires', 'heating', 'appliance', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
+/** Every kind the strip knows, in the order it lists them: danger first, then what only needs a look. Gas, smoke and CO stand before the entry
+ *  delay, as the banner says them (HOME-25). */
+export const KIND_ORDER = ['alarm', 'carAlarm', 'gas', 'smoke', 'co', 'entry', 'leak', 'deadBattery', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'window', 'pressure', 'carTires', 'heating', 'appliance', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
 export type StatusKind = typeof KIND_ORDER[number];
 const DANGER: ReadonlySet<StatusKind> = new Set<StatusKind>(['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'deadBattery', 'offline']);
 /** One thing that needs a person: a chip on the strip. `place` is what a tap opens (null: nothing to open — the house is offline). */

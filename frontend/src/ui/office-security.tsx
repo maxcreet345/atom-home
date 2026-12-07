@@ -5,6 +5,7 @@ import type { Host } from '../runtime/host.ts';
 import type { Key, T } from '../i18n/index.ts';
 import { errorText, locales, type Lang } from './format.ts';
 import { useSlotSize } from './slot-size.ts';
+import { swallowTaps } from './motion.tsx';
 import { allItems, osecArmWarning, osecAskStands, osecDevicesWord, osecDisarmAsks, osecSentence, osecStateWord, osecTone, readOsecEvents, STAFF_LABEL, type LogRow, type OfficeSecurity, type OsecEvent, type OsecItem, type OsecState, type OsecTone } from '../model/office-security.ts';
 /** Security of an office building (Atom + Okapi, owner 09.11.2026, atom-okapi/SECURITY.md), drawn after the Ajax app the building's staff
  * already use (owner: «посмотри как они сделали»): the state ring (open = disarmed, closed = armed, «!» = alarm), the two big buttons «Под охрану»
@@ -52,14 +53,22 @@ const stateWord = osecStateWord, sentence = osecSentence;
  * focused, Escape cancels wherever the focus stands. */
 export function Ask({ text, yes, no, onYes, onNo, children, danger }: { text: string; yes: string; no: string; onYes: () => void; onNo: () => void; children?: ComponentChildren; /** the safe choice is also the prominent one (opening the water during a leak) */ danger?: boolean }) {
   const safe = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null), cancel = useRef(onNo); cancel.current = onNo;
+  // SC-25: an answer is one action. A second tap within 450 ms is ignored while the question stands, and the place where the question stood
+  // swallows it when the answer has taken the question away: the rows that move up into it (a refusal, «Гости») are not pressed by it.
+  // The place is guarded from the answer itself (the redraw that takes the question away comes before the second tap of a double click)
+  const taken = useRef(0), pressed = useRef<{ at: number; rect: DOMRect } | null>(null);
+  const once = (f: () => void) => () => { const n = Date.now(); if (n - taken.current < 450) return; taken.current = n;
+    const p = pressed.current, stop = p && n - p.at < 1500 ? swallowTaps(box.current?.getRootNode(), p.rect) : null; f();
+    // the answer kept the question (a wrong return date): its own buttons and field answer again at once
+    if (stop) requestAnimationFrame(() => requestAnimationFrame(() => { if (box.current?.isConnected) stop(); })); };
   // Escape cancels wherever the focus stands while the question is open (it may have been moved off it), and the key ends here: the shell's
   // own Escape (closing a sheet) sees it as handled
   useEffect(() => { safe.current?.focus(); const root = box.current?.getRootNode(); if (!root) return;
     const key = (e: Event) => { const k = e as KeyboardEvent; if (k.key !== 'Escape' || k.defaultPrevented) return; k.preventDefault(); k.stopPropagation(); cancel.current(); };
     root.addEventListener('keydown', key); return () => root.removeEventListener('keydown', key); }, []);
-  return <div className="at-sec-ask" role="group" aria-label={text} ref={box}>
+  return <div className="at-sec-ask" role="group" aria-label={text} ref={box} onPointerDownCapture={() => { if (box.current) pressed.current = { at: Date.now(), rect: box.current.getBoundingClientRect() }; }}>
     <p>{text}</p>{children}
-    <div className="at-sec-ask-btns"><button type="button" ref={safe} className={`hm-pill at-sec-ask-no ${danger ? 'is-primary' : ''}`} onClick={onNo}>{no}</button><button type="button" className={`hm-pill at-sec-ask-yes ${danger ? 'is-danger' : 'is-primary risk-security'}`} onClick={onYes}>{yes}</button></div>
+    <div className="at-sec-ask-btns"><button type="button" ref={safe} className={`hm-pill at-sec-ask-no ${danger ? 'is-primary' : ''}`} onClick={once(onNo)}>{no}</button><button type="button" className={`hm-pill at-sec-ask-yes ${danger ? 'is-danger' : 'is-primary risk-security'}`} onClick={once(onYes)}>{yes}</button></div>
   </div>;
 }
 /** With the translator the refusal is one sentence in the user's language (`errorText`), never «[object Object]». */

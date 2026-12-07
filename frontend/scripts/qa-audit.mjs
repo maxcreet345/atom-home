@@ -35,24 +35,24 @@ try {
     await go('lights'); const lightKey = await page.evaluate(() => document.querySelector('.ah-tile.kind-light:not(.is-off)')?.dataset.deviceKey);
     await page.evaluate(k => document.querySelector(`.ah-tile[data-device-key="${k}"] .ah-tile-hit`).click(), lightKey); await page.waitForTimeout(500);
     let c = await last(); check(`${tag}/light-tile-toggles-the-light`, !!c && c.domain === 'light' && /^(toggle|turn_on)$/.test(c.service) && c.data.entity_id === lightKey.slice(2), { c, lightKey });
-    check(`${tag}/rejected-command-shows-toast`, await has('.hm-toast'));
+    check(`${tag}/rejected-command-shows-toast`, await has('.hm-toast:not(.is-leaving)'));
     await go('home');
     // 2. thermostat chevrons → climate.set_temperature ±0.5 around the target
     const target = await page.evaluate(() => { const v = document.querySelector('.ah-thermo .ah-thermo-value'); const m = /(\d+(?:[.,]\d+)?)°/.exec(v.querySelector('small')?.innerText ?? ''); return Number((m && /цель|target|țint/i.test(v.querySelector('small').innerText) ? m[1] : v.querySelector('b').innerText).replace(',', '.')); });
     // audit C1: a switched-off thermostat asks before heating starts; the confirmed call carries hvac_mode heat
     const thermoOff = await page.evaluate(() => /Выкл|Off|Oprit/i.test(document.querySelector('.ah-thermo .ah-thermo-value small')?.innerText ?? ''));
-    const confirmIfAsked = async () => { const dlg = await page.$('.hm-confirm'); if (dlg) { await page.click('.hm-confirm .is-primary'); await page.waitForTimeout(300); return true; } return false; };
+    const confirmIfAsked = async () => { const dlg = await page.$('.hm-confirm:not(.is-leaving *)'); if (dlg) { await page.click('.hm-confirm:not(.is-leaving *) .is-primary'); await page.waitForTimeout(300); return true; } return false; };
     await page.evaluate(() => document.querySelector('.ah-thermo .ah-chev.is-up').click()); await page.waitForTimeout(1400); /* quick taps add up: one command after a pause of 700 ms (targetDraft) */ const askedUp = await confirmIfAsked(); c = await last();
     check(`${tag}/thermostat-up-sets-target-plus-step`, c.domain === 'climate' && c.service === 'set_temperature' && (Math.abs(c.data.temperature - (target + 0.5)) < 1e-6 || Math.abs(c.data.temperature - (target + 1)) < 1e-6) && (!thermoOff || (askedUp && c.data.hvac_mode === 'heat')), { c, target, thermoOff, askedUp });
-    await page.evaluate(() => document.querySelector('.ah-thermo .ah-chev.is-down').click()); await page.waitForTimeout(400); const askedDown = !!(await page.$('.hm-confirm')); await page.waitForTimeout(1600); c = await last(); /* UX-07 of 17.11: «−» of a switched-off thermostat only lowers the target — no question, no hvac_mode; the step is sent after a short pause */
+    await page.evaluate(() => document.querySelector('.ah-thermo .ah-chev.is-down').click()); await page.waitForTimeout(400); const askedDown = !!(await page.$('.hm-confirm:not(.is-leaving *)')); await page.waitForTimeout(1600); c = await last(); /* UX-07 of 17.11: «−» of a switched-off thermostat only lowers the target — no question, no hvac_mode; the step is sent after a short pause */
     check(`${tag}/thermostat-down-sets-target-minus-step`, c.domain === 'climate' && (Math.abs(c.data.temperature - (target - 0.5)) < 1e-6 || Math.abs(c.data.temperature - (target - 1)) < 1e-6) && !askedDown && c.data.hvac_mode === undefined, { c, askedDown });
     // 3. scene button «Свет выкл.» (homeassistant.turn_off, every room lamp): «switch everything off» asks first whatever the button's own flag says
     //    (audit 2026-11-09); nothing leaves before the answer, the answer sends the nine targets
     const sceneN0 = (await log()).filter(x => x.domain !== 'ws').length;
     await page.evaluate(() => [...document.querySelectorAll('.ah-scene strong')].find(s => /Свет выкл/.test(s.innerText)).closest('button').click()); await page.waitForTimeout(400);
-    const sceneAsked = await has('.hm-confirm'), sceneEarly = (await log()).filter(x => x.domain !== 'ws').length - sceneN0;
-    if (sceneAsked) { await page.click('.hm-confirm .is-primary'); await page.waitForTimeout(400); } c = await last();
-    check(`${tag}/scene-all-off-asks-then-calls-service-with-targets`, sceneAsked && sceneEarly === 0 && c.domain === 'homeassistant' && c.service === 'turn_off' && Array.isArray(c.data.entity_id) && JSON.stringify(c.data.entity_id) === JSON.stringify(roomLights(plainFx)) && !(await has('.hm-confirm')), { c, sceneAsked, sceneEarly });
+    const sceneAsked = await has('.hm-confirm:not(.is-leaving *)'), sceneEarly = (await log()).filter(x => x.domain !== 'ws').length - sceneN0;
+    if (sceneAsked) { await page.click('.hm-confirm:not(.is-leaving *) .is-primary'); await page.waitForTimeout(400); } c = await last();
+    check(`${tag}/scene-all-off-asks-then-calls-service-with-targets`, sceneAsked && sceneEarly === 0 && c.domain === 'homeassistant' && c.service === 'turn_off' && Array.isArray(c.data.entity_id) && JSON.stringify(c.data.entity_id) === JSON.stringify(roomLights(plainFx)) && !(await has('.hm-confirm:not(.is-leaving *)')), { c, sceneAsked, sceneEarly });
     // 4. thermostat tile opens the sheet; Escape closes it; scrim click closes it
     await page.evaluate(() => document.querySelector('.ah-thermo .ah-tile-hit').click()); await page.waitForTimeout(400);
     const thermoName = await text('.ah-thermo .ah-tile-text strong'); check(`${tag}/thermostat-sheet-opens`, !!thermoName && (await text('.hm-sheet h2')).includes(thermoName), { thermoName, h2: await text('.hm-sheet h2') });
@@ -105,7 +105,7 @@ try {
     // 11. confirm flow for a button with confirm:true
     await page.evaluate(() => { const cfg = window.atomPreview.config; cfg.buttons = [...cfg.buttons, { id: 'qa_confirm', label: 'QA confirm', service: 'script.turn_on', target: { entity_id: 'script.x' }, confirm: true }]; window.atomPreview.redraw?.(); }); await page.waitForTimeout(300);
     const n0 = (await log()).length; await page.evaluate(() => [...document.querySelectorAll('.ah-scene strong')].find(s => s.innerText === 'QA confirm')?.closest('button').click()); await page.waitForTimeout(300);
-    const confirmShown = await has('.hm-confirm'); await page.evaluate(() => document.querySelector('.hm-confirm .is-primary')?.click()); await page.waitForTimeout(300);
+    const confirmShown = await has('.hm-confirm:not(.is-leaving *)'); await page.evaluate(() => document.querySelector('.hm-confirm:not(.is-leaving *) .is-primary')?.click()); await page.waitForTimeout(300);
     check(`${tag}/confirm-button-asks-then-calls`, confirmShown && (await log()).length === n0 + 1 && (await last()).domain === 'script', { confirmShown, n: (await log()).length - n0 });
     check(`${tag}/no-console-errors`, consoleErrors.length === 0, { consoleErrors: consoleErrors.slice(0, 5), missing: [...new Set(missing)].slice(0, 5) });
     await page.close();
@@ -121,7 +121,7 @@ try {
     const to = async id => { await page.evaluate(id => { location.hash = '#' + id; }, id); await page.waitForTimeout(350); };
     const sent = () => page.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws'));
     const active = () => page.evaluate(() => { const a = document.activeElement; return a ? { tag: a.tagName, cls: String(a.className).slice(0, 60), text: (a.getAttribute('aria-label') ?? a.textContent ?? '').trim().slice(0, 50) } : null; });
-    const toast = () => page.evaluate(() => document.querySelector('.hm-toast > span')?.innerText.trim() ?? null); // the message: a refusal also carries «Повторить» (.hm-toast-again)
+    const toast = () => page.evaluate(() => document.querySelector('.hm-toast:not(.is-leaving) > span')?.innerText.trim() ?? null); // the message: a refusal also carries «Повторить» (.hm-toast-again)
     const nav = async label => { await page.evaluate(label => [...document.querySelectorAll('.hm-sidebar nav button, .hm-tabbar button')].find(b => b.innerText.trim() === label)?.click(), label); await page.waitForTimeout(350); };
     // --- a new section opens at its top; Back restores the place it left
     await to('home'); await page.evaluate(() => { document.querySelector('.hm-main').scrollTop = 500; }); const left = await top();
@@ -144,27 +144,27 @@ try {
     check(`${tag}/stale-addresses-fall-back-to-a-real-page`, Object.values(fall).every(Boolean), fall);
     // --- the confirmation closes on Back and on navigation and never fires over another page
     // a water valve, closed: «Открыть» asks first (closing it is one touch, the owner's decision); the 21.11 house has two, both open
-    const valve = await page.evaluate(() => Object.keys(window.atomPreview.host.states()).filter(id => id.startsWith('valve.')).sort().at(0)), openValve = async () => { await page.evaluate(id => window.atomPreview.setStates({ [id]: 'closed' }), valve); await to('systems?device=e%3A' + valve); await page.waitForSelector('.hm-sheet'); await page.evaluate(() => [...document.querySelectorAll('.hm-sheet .at-actions .hm-pill')].find(b => /Открыть/.test(b.innerText)).click()); await page.waitForSelector('.hm-confirm'); };
+    const valve = await page.evaluate(() => Object.keys(window.atomPreview.host.states()).filter(id => id.startsWith('valve.')).sort().at(0)), openValve = async () => { await page.evaluate(id => window.atomPreview.setStates({ [id]: 'closed' }), valve); await to('systems?device=e%3A' + valve); await page.waitForSelector('.hm-sheet'); await page.evaluate(() => [...document.querySelectorAll('.hm-sheet .at-actions .hm-pill')].find(b => /Открыть/.test(b.innerText)).click()); await page.waitForSelector('.hm-confirm:not(.is-leaving *)'); };
     await openValve(); const n0 = (await sent()).length;
-    const trap = await page.evaluate(() => ({ sheetInert: document.querySelector('.hm-scrim:not(.is-top)')?.hasAttribute('inert'), skipInert: document.querySelector('.at-skip')?.hasAttribute('inert'), mainInert: document.querySelector('.hm-main')?.hasAttribute('inert'), describedBy: !!document.getElementById(document.querySelector('.hm-confirm')?.getAttribute('aria-describedby'))?.textContent, labelledBy: !!document.getElementById(document.querySelector('.hm-confirm')?.getAttribute('aria-labelledby'))?.textContent }));
-    const stops = []; for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); stops.push(await page.evaluate(() => !!document.activeElement?.closest('.hm-confirm') || document.activeElement === document.body)); } // past the last button the focus leaves the page for the browser's own controls, never for what lies under the question
+    const trap = await page.evaluate(() => ({ sheetInert: document.querySelector('.hm-scrim:not(.is-top):not(.is-leaving)')?.hasAttribute('inert'), skipInert: document.querySelector('.at-skip')?.hasAttribute('inert'), mainInert: document.querySelector('.hm-main')?.hasAttribute('inert'), describedBy: !!document.getElementById(document.querySelector('.hm-confirm:not(.is-leaving *)')?.getAttribute('aria-describedby'))?.textContent, labelledBy: !!document.getElementById(document.querySelector('.hm-confirm:not(.is-leaving *)')?.getAttribute('aria-labelledby'))?.textContent }));
+    const stops = []; for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); stops.push(await page.evaluate(() => !!document.activeElement?.closest('.hm-confirm:not(.is-leaving *)') || document.activeElement === document.body)); } // past the last button the focus leaves the page for the browser's own controls, never for what lies under the question
     check(`${tag}/confirmation-over-a-sheet-traps-focus-and-is-described`, trap.sheetInert && trap.skipInert && trap.mainInert && trap.describedBy && trap.labelledBy && stops.every(Boolean), { trap, stops });
     await page.keyboard.press('Escape'); await page.waitForTimeout(250);
-    const afterEsc = await page.evaluate(() => ({ confirm: !!document.querySelector('.hm-confirm'), sheet: !!document.querySelector('.hm-sheet'), hash: location.hash, pills: [...document.querySelectorAll('.hm-sheet .at-actions .hm-pill')].map(b => b.innerText) }));
+    const afterEsc = await page.evaluate(() => ({ confirm: !!document.querySelector('.hm-confirm:not(.is-leaving *)'), sheet: !!document.querySelector('.hm-sheet'), hash: location.hash, pills: [...document.querySelectorAll('.hm-sheet .at-actions .hm-pill')].map(b => b.innerText) }));
     check(`${tag}/escape-closes-only-the-top-layer`, !afterEsc.confirm && afterEsc.sheet, afterEsc);
-    if (!afterEsc.sheet) await openValve(); else { await page.evaluate(() => [...document.querySelectorAll('.hm-sheet .at-actions .hm-pill')].find(b => /Открыть/.test(b.innerText)).click()); await page.waitForSelector('.hm-confirm'); }
+    if (!afterEsc.sheet) await openValve(); else { await page.evaluate(() => [...document.querySelectorAll('.hm-sheet .at-actions .hm-pill')].find(b => /Открыть/.test(b.innerText)).click()); await page.waitForSelector('.hm-confirm:not(.is-leaving *)'); }
     await page.goBack(); await page.waitForTimeout(350);
-    check(`${tag}/confirmation-closes-on-back-and-sends-nothing`, !(await has(page, '.hm-confirm')) && (await sent()).length === n0, { now: await hash(), sent: (await sent()).length - n0 });
+    check(`${tag}/confirmation-closes-on-back-and-sends-nothing`, !(await has(page, '.hm-confirm:not(.is-leaving *)')) && (await sent()).length === n0, { now: await hash(), sent: (await sent()).length - n0 });
     await openValve(); await page.evaluate(() => { location.hash = '#setup'; }); await page.waitForTimeout(350);
-    check(`${tag}/confirmation-closes-on-navigation`, !(await has(page, '.hm-confirm')) && (await sent()).length === n0);
+    check(`${tag}/confirmation-closes-on-navigation`, !(await has(page, '.hm-confirm:not(.is-leaving *)')) && (await sent()).length === n0);
     // a device that went silent while it was being asked about: the question is withdrawn
     await openValve(); await page.evaluate(id => window.atomPreview.setStates({ [id]: 'unavailable' }), valve); await page.waitForTimeout(350);
-    check(`${tag}/confirmation-about-a-device-gone-silent-is-withdrawn`, !(await has(page, '.hm-confirm')) && /нет связи/i.test(await toast() ?? '') && (await sent()).length === n0, { toast: await toast() });
+    check(`${tag}/confirmation-about-a-device-gone-silent-is-withdrawn`, !(await has(page, '.hm-confirm:not(.is-leaving *)')) && /нет связи/i.test(await toast() ?? '') && (await sent()).length === n0, { toast: await toast() });
     await page.evaluate(id => window.atomPreview.setStates({ [id]: 'closed' }), valve); await page.waitForTimeout(200);
     // --- offline: the confirmed risky action says «нет связи» (the toast survives the click that closes the question) and sends nothing
     await openValve(); await page.evaluate(() => window.atomPreview.setOnline(false)); await page.waitForTimeout(200);
-    await page.evaluate(() => document.querySelector('.hm-confirm .is-primary').click()); await page.waitForTimeout(500);
-    check(`${tag}/offline-confirmed-action-says-no-connection-and-sends-nothing`, !(await has(page, '.hm-confirm')) && await toast() === 'Нет связи с домом' && (await sent()).length === n0, { toast: await toast(), sent: (await sent()).length - n0 });
+    await page.evaluate(() => document.querySelector('.hm-confirm:not(.is-leaving *) .is-primary').click()); await page.waitForTimeout(500);
+    check(`${tag}/offline-confirmed-action-says-no-connection-and-sends-nothing`, !(await has(page, '.hm-confirm:not(.is-leaving *)')) && await toast() === 'Нет связи с домом' && (await sent()).length === n0, { toast: await toast(), sent: (await sent()).length - n0 });
     // --- announcements: one calm and one urgent region; the loss is in the urgent one once, the return in the calm one
     const live = await page.evaluate(() => ({ polite: document.querySelectorAll('.at-shell > [role="status"][aria-live="polite"]').length, politeLoss: [...document.querySelectorAll('.at-shell [aria-live="polite"]')].filter(x => /Нет связи с домом/.test(x.textContent)).length, assertive: document.querySelectorAll('.at-shell > [aria-live="assertive"]').length, lost: [...document.querySelectorAll('.at-shell [aria-live="assertive"] .at-vh')].filter(x => x.textContent === 'Нет связи с домом').length, alerts: [...document.querySelectorAll('.at-shell > [role="alert"], .at-shell > .hm-main [role="alert"]')].filter(x => /Нет связи с домом/.test(x.textContent)).length, badge: document.querySelectorAll('.hm-head .hm-badge.tone-danger').length, railIsButton: document.querySelector('.hm-conn')?.tagName === 'BUTTON' }));
     await page.evaluate(() => window.atomPreview.setOnline(true)); await page.waitForTimeout(250);
@@ -178,8 +178,8 @@ try {
     await page.evaluate(() => window.atomPreview.setRefusal({ code: 'invalid_format', message: "expected float for dictionary value @ data['x']" })); await page.waitForTimeout(3300);
     await hits[1].evaluate(b => b.click()); await page.waitForTimeout(1600); const second = await toast();
     check(`${tag}/refusal-is-a-sentence-and-the-second-toast-stays`, first === 'Дом отклонил команду: Устройство занято' && second === 'Команда не выполнена. Проверьте связь и повторите', { first, second });
-    const offersAgain = await page.evaluate(() => !!document.querySelector('.hm-toast .hm-toast-again')); check(`${tag}/a-refusal-offers-to-repeat-the-command`, offersAgain); const twoSent = (await sent()).slice(-2); check(`${tag}/a-switch-is-told-on-or-off-never-toggle`, twoSent.length === 2 && twoSent.every(c => /^turn_(on|off)$/.test(c.service)), twoSent);
-    await page.evaluate(() => { window.atomPreview.setRefusal(null); document.querySelector('.hm-toast')?.click(); });
+    const offersAgain = await page.evaluate(() => !!document.querySelector('.hm-toast:not(.is-leaving) .hm-toast-again')); check(`${tag}/a-refusal-offers-to-repeat-the-command`, offersAgain); const twoSent = (await sent()).slice(-2); check(`${tag}/a-switch-is-told-on-or-off-never-toggle`, twoSent.length === 2 && twoSent.every(c => /^turn_(on|off)$/.test(c.service)), twoSent);
+    await page.evaluate(() => { window.atomPreview.setRefusal(null); document.querySelector('.hm-toast:not(.is-leaving)')?.click(); });
     // --- accepted, state not here yet: the tile stays pending, a second tap sends nothing; the state arrives: free again
     await page.evaluate(() => window.atomPreview.setAccept(true)); const key = await hits[2].evaluate(b => b.closest('[data-device-key]').dataset.deviceKey), eid = key.slice(2), was = await page.evaluate(id => window.fxState?.(id) ?? null, eid);
     const m0 = (await sent()).length; await hits[2].evaluate(b => b.click()); await page.waitForTimeout(300);
@@ -191,7 +191,7 @@ try {
     // --- after «Выполнить» the focus comes back to what asked (it was disabled while the command was on its way)
     if (!touch) {
       await page.evaluate(() => { const c = window.atomPreview.config; if (!c.buttons.some(b => b.id === 'qa_focus')) c.buttons = [{ id: 'qa_focus', label: 'QA focus', service: 'script.turn_on', target: { entity_id: 'script.qa' }, confirm: true }, ...c.buttons.slice(0, 5)]; window.atomPreview.setDelay(300); window.atomPreview.redraw(); }); await to('home');
-      await page.evaluate(() => [...document.querySelectorAll('.ah-scene strong')].find(s => s.innerText === 'QA focus').closest('button').focus()); await page.keyboard.press('Enter'); await page.waitForSelector('.hm-confirm'); await page.waitForTimeout(150);
+      await page.evaluate(() => [...document.querySelectorAll('.ah-scene strong')].find(s => s.innerText === 'QA focus').closest('button').focus()); await page.keyboard.press('Enter'); await page.waitForSelector('.hm-confirm:not(.is-leaving *)'); await page.waitForTimeout(150);
       const onCancel = await active(); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.waitForTimeout(900); const afterYes = await active();
       check(`${tag}/focus-returns-to-the-opener-after-the-confirmed-action`, /Отмена/.test(onCancel?.text ?? '') && /QA focus/.test(afterYes?.text ?? ''), { onCancel, afterYes });
       await page.evaluate(() => window.atomPreview.setDelay(0));
@@ -214,7 +214,7 @@ try {
       let key = keys[0]; for (const k of keys) { await to('systems?device=' + encodeURIComponent(k)); await page.waitForSelector('.hm-sheet'); if (await page.evaluate(() => !!document.querySelector('.hm-sheet details .hm-setting .hm-switch'))) { key = k; break; } }
       await to('systems?device=' + encodeURIComponent(key)); await page.waitForSelector('.hm-sheet'); return page.evaluate(() => { const f = [...document.querySelectorAll('.hm-sheet details')].find(d => d.querySelector('.hm-setting .hm-switch, .hm-setting select, .hm-setting input')); if (f) f.open = true; return { fold: !!f, controls: document.querySelectorAll('.hm-sheet details .hm-setting .hm-switch, .hm-sheet details .hm-setting select, .hm-sheet details .hm-setting input[type=range]').length, close: document.querySelector('.hm-sheet-head .hm-icon-btn')?.getAttribute('aria-label') }; }); };
     const asAdmin = await settingsOf(); let asks = null;
-    if (asAdmin.controls) { const s0 = (await sent()).length; await page.evaluate(() => document.querySelector('.hm-sheet details .hm-setting .hm-switch')?.click()); await page.waitForTimeout(300); asks = { asked: await has(page, '.hm-confirm'), sent: (await sent()).length - s0, name: await page.evaluate(() => document.querySelector('.hm-sheet details .hm-setting .hm-switch')?.closest('.hm-setting')?.innerText.trim()) }; await page.keyboard.press('Escape'); }
+    if (asAdmin.controls) { const s0 = (await sent()).length; await page.evaluate(() => document.querySelector('.hm-sheet details .hm-setting .hm-switch')?.click()); await page.waitForTimeout(300); asks = { asked: await has(page, '.hm-confirm:not(.is-leaving *)'), sent: (await sent()).length - s0, name: await page.evaluate(() => document.querySelector('.hm-sheet details .hm-setting .hm-switch')?.closest('.hm-setting')?.innerText.trim()) }; await page.keyboard.press('Escape'); }
     await page.keyboard.press('Escape'); await page.evaluate(() => window.atomPreview.setAdmin(false)); const asGuest = await settingsOf(); await page.evaluate(() => window.atomPreview.setAdmin(true)); await page.keyboard.press('Escape');
     check(`${tag}/device-settings-are-for-the-administrator-and-ask-first`, asAdmin.controls > 0 && !!asks && asks.asked && asks.sent === 0 && asGuest.controls === 0 && asAdmin.close === 'Закрыть окно', { asAdmin, asks, asGuest, socket });
     // --- a speaker's sources: names, never entity ids

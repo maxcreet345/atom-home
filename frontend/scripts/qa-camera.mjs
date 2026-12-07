@@ -49,7 +49,7 @@ try {
     check(`${label}: night button cycles Auto → On`, !!night && night.service === 'select_option' && night.data.option === 'On', JSON.stringify(night));
     const back = await page.evaluate(() => document.querySelector('.at-cam')?.dataset.page); check(`${label}: back to main`, back === 'main', String(back));
     // closing the lens asks for confirmation; the preview host rejects the command
-    await page.click('.at-cam-lens'); await page.waitForTimeout(300); const confirmText = await page.evaluate(() => document.querySelector('.hm-confirm p')?.textContent ?? '');
+    await page.click('.at-cam-lens'); await page.waitForTimeout(300); const confirmText = await page.evaluate(() => document.querySelector('.hm-confirm:not(.is-leaving *) p')?.textContent ?? '');
     check(`${label}: close lens asks first`, confirmText.includes('Закрыть объектив'), confirmText); await shot('confirm');
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     // closed lens: swap the snapshot and remount

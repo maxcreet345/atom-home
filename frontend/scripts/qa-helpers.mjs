@@ -53,7 +53,7 @@ try {
     // «Создать»: the integration hands out the list; the panel creates each helper once
     await page.evaluate(() => { const host = window.atomPreview.host; window.sent = []; let claims = 0; host.ws = async m => { window.sent.push(m); if (m.type === 'atom_home/helpers/claim') return { create: claims++ ? [] : [{ entity_id: 'timer.atom_1', params: { name: 'Atom 1', restore: true } }, { entity_id: 'input_text.atom_timer_labels', params: { name: 'Atom timer labels', max: 255 } }] }; return {}; }; });
     await page.click('.at-helpers-create'); await page.waitForTimeout(400);
-    const after = await page.evaluate(() => ({ sent: window.sent.map(m => m.type).filter(t => !t.startsWith('supervisor/')), toast: document.querySelector('.hm-toast, .at-toast, [class*=toast]')?.textContent ?? '' }));
+    const after = await page.evaluate(() => ({ sent: window.sent.map(m => m.type).filter(t => !t.startsWith('supervisor/')), toast: document.querySelector('.hm-toast:not(.is-leaving), .at-toast, [class*=toast]')?.textContent ?? '' }));
     await shot('created');
     check(`${label}: «Создать» claims, then creates each helper once, and says so`, after.sent.join(',') === 'atom_home/helpers/claim,timer/create,input_text/create' && /Помощники созданы/.test(after.toast), JSON.stringify(after));
     await page.click('.at-helpers-later'); await page.waitForTimeout(300);

@@ -292,7 +292,7 @@ try {
     // l149: a refused save is said once, where the person looks — in the editor, and in the list when a switch there was refused
     await page.evaluate(() => { window.atomPreview.store.saveAlarms = async () => { throw { code: 'home_assistant_error', message: 'Storage is read-only' }; }; });
     await page.click('.at-alarm-save'); await page.waitForTimeout(400);
-    const said = await page.evaluate(() => { const text = document.querySelector('.at-win .at-alarm-note')?.textContent ?? ''; return { text, inWin: document.querySelectorAll('.at-win .at-alarm-note').length, under: document.querySelectorAll('.at-clock .at-cam-note').length, toast: document.querySelector('.hm-toast')?.textContent ?? '' }; });
+    const said = await page.evaluate(() => { const text = document.querySelector('.at-win .at-alarm-note')?.textContent ?? ''; return { text, inWin: document.querySelectorAll('.at-win .at-alarm-note').length, under: document.querySelectorAll('.at-clock .at-cam-note').length, toast: document.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? '' }; });
     check(`${label}: l149 — a refused alarm save: one line in the editor, none under the window`, /Дом отклонил команду: Storage is read-only/.test(said.text) && said.inWin === 1 && said.under === 0, JSON.stringify(said));
     check(`${label}: l149 — …and no toast repeating it (ui/app.tsx applyAlarms)`, said.toast === '', JSON.stringify(said));
     await page.waitForTimeout(4200); await page.keyboard.press('Escape'); await page.waitForTimeout(300);

@@ -110,10 +110,10 @@ for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
   // «Снять с охраны» asks, nothing is sent before the answer; «Да» sends the disarm
   const before = (await sent(page)).length;
   await page.locator('.ah-take.is-alarm .is-main').click(); await page.waitForTimeout(400);
-  const asked = await page.evaluate(() => ({ dialog: !!document.querySelector('.hm-confirm'), text: document.querySelector('.hm-confirm p')?.textContent ?? '' }));
+  const asked = await page.evaluate(() => ({ dialog: !!document.querySelector('.hm-confirm:not(.is-leaving *)'), text: document.querySelector('.hm-confirm:not(.is-leaving *) p')?.textContent ?? '' }));
   check(`${tag}: «Снять с охраны» asks first, nothing sent`, asked.dialog && (await sent(page)).length === before, { asked, sent: (await sent(page)).slice(before) });
   if (dev === 'pad' && theme === 'light') await shot(page, `alarm-asks-${dev}-${theme}`);
-  await page.locator('.hm-confirm .at-confirm-yes').click(); await page.waitForTimeout(500);
+  await page.locator('.hm-confirm:not(.is-leaving *) .at-confirm-yes').click(); await page.waitForTimeout(500);
   const after = (await sent(page)).slice(before);
   check(`${tag}: «Да» sends alarm_control_panel.alarm_disarm, once`, after.filter(c => c === 'alarm_control_panel.alarm_disarm').length === 1, after);
   check(`errors alarm ${tag}`, !errors.length, errors); await ctx.close();
@@ -122,7 +122,7 @@ for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
 { const { ctx, page } = await open(C('security', 'triggered', 'light', '#home'), 1070, 764);
   await page.evaluate(() => window.atomPreview.setOnline(false)); await page.waitForTimeout(400); const before = (await sent(page)).length;
   await page.locator('.ah-take.is-alarm .is-main').click(); await page.waitForTimeout(400);
-  const r = await page.evaluate(() => ({ dialog: !!document.querySelector('.hm-confirm'), toast: document.querySelector('.hm-toast')?.textContent ?? '' }));
+  const r = await page.evaluate(() => ({ dialog: !!document.querySelector('.hm-confirm:not(.is-leaving *)'), toast: document.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? '' }));
   check('offline: the alarm\'s main action asks nothing and sends nothing, it says «Нет связи с домом»', !r.dialog && (await sent(page)).length === before && /Нет связи/.test(r.toast), r);
   await ctx.close(); }
 // a leak with the valve open: «Перекрыть воду», one tap; gas: «Показать» alone
@@ -132,7 +132,7 @@ for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
   check('a leak with the valve open: «Перекрыть воду» + «Показать»', JSON.stringify(keys) === JSON.stringify(['Перекрыть воду', 'Показать']), keys);
   await shot(page, 'leak-valve-open-phone-light'); const before = (await sent(page)).length;
   await page.locator('.ah-take.is-alarm .is-main').click(); await page.waitForTimeout(500);
-  const r = { dialog: await page.locator('.hm-confirm').count(), sent: (await sent(page)).slice(before) };
+  const r = { dialog: await page.locator('.hm-confirm:not(.is-leaving *)').count(), sent: (await sent(page)).slice(before) };
   check('«Перекрыть воду» closes the valve at one tap (no question)', r.dialog === 0 && r.sent.includes('valve.close_valve'), r);
   await ctx.close(); }
 { const { ctx, page } = await open(C('security', 'gas', 'dark', '#home'), 1070, 764);

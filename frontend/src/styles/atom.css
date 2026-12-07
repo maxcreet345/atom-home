@@ -268,12 +268,12 @@
 .hm-shell button.at-amb-dot.is-white{width:28px;height:28px;margin-left:4px}
 .hm-shell .at-amb-range{width:100%;accent-color:var(--c,#ff7eb6)}
 .hm-shell .at-relay-hero .ah-hero-glyph{width:84px;height:84px;transition:background-color .3s,color .3s,box-shadow .3s}
-.hm-shell .at-relay-glyph.is-on{background:#ffcc00;color:#2a1d06;box-shadow:0 0 36px 4px #ffcc0088}.hm-shell .at-relay-glyph.is-turning-on{animation:ah-glyph-on .5s var(--ah-spring),at-glow .9s ease-out}
+.hm-shell .at-relay-glyph.is-on{background:#ffcc00;color:#2a1d06;box-shadow:0 0 36px 4px #ffcc0088}/* RL-24: the sheet's entrance (ah-glyph) stays in the list, so taking is-turning-on off changes nothing and the bulb does not bounce a second time; the glow ends where the sheet's lamp stands */.hm-shell .at-relay-glyph.is-turning-on{animation:ah-glyph .5s var(--ah-spring) .1s backwards,ah-glyph-on .5s var(--ah-spring),at-glow-sheet .9s ease-out}@keyframes at-glow-sheet{0%{box-shadow:0 0 0 0 #ffcc0000}55%{box-shadow:0 0 40px 8px #ffcc00cc}100%{box-shadow:0 0 36px 4px #ffcc0088}}
 .hm-shell .hm-sheet.is-roomy{width:min(860px,100%);max-width:860px}
 .hm-shell .hm-sheet.is-roomy .at-light-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .is-narrow .at-vs{width:110px;height:250px}
 .hm-shell :is(.at-vs,.at-temp-strip):focus-visible{outline:3px solid var(--ah-blue);outline-offset:3px}/* the sliders are role=slider on a div: the shell's focus rule for buttons does not reach them */
-.hm-shell.is-narrow button.at-temp-preset{font-size:.75rem;padding:0 2px}/* «Нейтральный» in a 93 px cell of a 360 px phone */
+.hm-shell.is-narrow button.at-temp-preset{font-size:.75rem;padding:0 2px}.hm-shell .hm-sheet.is-roomy button.at-temp-preset{font-size:.75rem;padding:0 2px}/* RL-30: the two-column sheet of a tablet: 89 px cells too *//* «Нейтральный» in a 93 px cell of a 360 px phone */
 @media (prefers-reduced-motion:reduce){.hm-shell .ah-tile.kind-light.is-turning-on .ah-glyph,.hm-shell .at-relay-glyph.is-turning-on{animation:none}}
 
 /* light rows in a room, the lights page by rooms, «turn off in» */

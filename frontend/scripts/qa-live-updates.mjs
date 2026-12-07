@@ -72,10 +72,10 @@ check('fresh values still reach the screen through the same host', r.value, { so
     // 2. the settings will not come: the house is shown on the factory set, says so, and saves NOTHING
     out.pendingNote = root.querySelector('.at-config-pending')?.textContent ?? null; out.titleWhilePending = root.querySelector('.hm-head h1')?.textContent;
     root.querySelector('.at-lang .at-pill-btn')?.click(); await sleep(150); [...root.querySelectorAll('.at-lang-menu button')].find(x => /Română/.test(x.textContent))?.click(); await sleep(400);
-    out.setsWhilePending = sets.length; out.toastWhilePending = root.querySelector('.hm-toast')?.textContent ?? null; out.langAfterRefusedSave = root.querySelector('.at-shell')?.getAttribute('lang');
+    out.setsWhilePending = sets.length; out.toastWhilePending = root.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? null; out.langAfterRefusedSave = root.querySelector('.at-shell')?.getAttribute('lang');
     // 3. the settings arrive (the read is retried within seconds): the note goes, the real house is shown, a save carries the revision it read
     world.configDown = false; out.configCameBack = await until(() => !root.querySelector('.at-config-pending') && root.querySelector('.hm-head h1')?.textContent === config.home.name, 12000);
-    root.querySelector('.hm-toast')?.click(); root.querySelector('.at-lang .at-pill-btn')?.click(); await sleep(150); [...root.querySelectorAll('.at-lang-menu button')].find(x => /English/.test(x.textContent))?.click(); await until(() => sets.length > 0, 3000);
+    root.querySelector('.hm-toast:not(.is-leaving)')?.click(); root.querySelector('.at-lang .at-pill-btn')?.click(); await sleep(150); [...root.querySelectorAll('.at-lang-menu button')].find(x => /English/.test(x.textContent))?.click(); await until(() => sets.length > 0, 3000);
     out.saveAfterLoad = sets[0] ?? null;
     // 4. one render for a burst of state changes; none for a `hass` that changed nothing the panel shows
     await sleep(300); let draws = 0; const draw = el.draw.bind(el); el.draw = () => { draws++; draw(); };
@@ -90,7 +90,7 @@ check('fresh values still reach the screen through the same host', r.value, { so
     const r1 = calls['config/entity_registry/list'], c1 = calls['atom_home/config/get']; world.connected = false; el.hass = hass(); await sleep(300); out.offlineBadge = root.querySelector('.hm-head .hm-badge.tone-danger')?.textContent ?? null; out.offlineSaid = [...root.querySelectorAll('.at-shell > [aria-live="assertive"] .at-vh')].map(x => x.textContent);
     world.connected = true; el.hass = hass(); await sleep(600); out.reconnectReads = { registry: calls['config/entity_registry/list'] - r1, config: calls['atom_home/config/get'] - c1 }; out.backSaid = root.querySelector('.at-shell > [aria-live="polite"]')?.textContent ?? null;
     // 7. a refusal the way hass.callService sends it is a sentence
-    location.hash = '#lights'; await sleep(400); root.querySelector('.ah-tile.kind-light .ah-tile-hit:not([disabled])')?.click(); await sleep(400); out.refusal = root.querySelector('.hm-toast')?.textContent ?? null;
+    location.hash = '#lights'; await sleep(400); root.querySelector('.ah-tile.kind-light .ah-tile-hit:not([disabled])')?.click(); await sleep(400); out.refusal = root.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? null;
     return out;
   });
   check('registry read fails: the skeleton says «retrying» in HA\'s language, no raw error', g.failSkeleton === 'Could not load the home. Retrying…' && !g.rawError, { skeleton: g.failSkeleton, rawError: g.rawError });

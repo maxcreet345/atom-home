@@ -108,9 +108,9 @@ for (const [w, h, dev] of [[1070, 764, 'pad'], [360, 792, '13R'], [1440, 900, 'm
   check(`the scene tile is on screen beside the open menu ${tag}`, !!at, at);
   if (at) { if (w < 1100) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y); await page.waitForTimeout(400); }
   check(`a tap outside closes the menu ${tag}`, await page.locator(menu).count() === 0);
-  check(`a tap outside presses nothing underneath ${tag}`, (await commands(page)) === 0 && await page.locator('.hm-confirm, .hm-sheet').count() === 0, await page.evaluate(() => window.atomPreview.host.log.slice(-2)));
+  check(`a tap outside presses nothing underneath ${tag}`, (await commands(page)) === 0 && await page.locator('.hm-confirm:not(.is-leaving *), .hm-sheet').count() === 0, await page.evaluate(() => window.atomPreview.host.log.slice(-2)));
   if (at) { if (w < 1100) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y); await page.waitForTimeout(400); // «Свет выкл.» switches everything off, so the press asks first (audit 2026-11-09): the question on screen is the proof the tap reached the tile
-    check(`with the menu closed the same tap presses the scene ${tag}`, (await commands(page)) === 0 && await page.locator('.hm-confirm').count() === 1); await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
+    check(`with the menu closed the same tap presses the scene ${tag}`, (await commands(page)) === 0 && await page.locator('.hm-confirm:not(.is-leaving *)').count() === 1); await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
   check(`errors ${tag}`, !errors.length, errors); await ctx.close();
 }
 // 5. keyboard: one menu at a time, Tab out closes, a sheet over the page takes Escape, focus after a pick
@@ -136,14 +136,14 @@ for (const [w, h, dev] of [[1070, 764, 'pad'], [360, 792, '13R'], [1440, 900, 'm
 { const { page, ctx, errors } = await open();
   await page.evaluate(() => window.atomPreview.store.failNext('failed')); await page.click('.at-lang .at-pill-btn'); await page.click('.at-lang-menu button:has-text("English")'); await page.waitForTimeout(600);
   check('failed save: the pill is back on RU', /RU/.test(await page.locator('.at-lang .at-pill-btn').innerText()));
-  check('failed save: the panel says so', await page.locator('.hm-toast').count() > 0);
+  check('failed save: the panel says so', await page.locator('.hm-toast:not(.is-leaving)').count() > 0);
   check('failed save: no unhandled rejection', !errors.length, errors);
   await ctx.close(); }
 const serialSaves = (page, failing) => page.evaluate(f => { const st = window.atomPreview.store, save = st.save.bind(st); let n = 0, q = Promise.resolve();
   st.save = c => { const i = n++; const job = async () => { await new Promise(r => setTimeout(r, i === 0 ? 800 : 200)); if (i === f) st.failNext('failed'); return save(c); }; const p = q.then(job, job); q = p.catch(() => {}); return p; }; }, failing);
 const twoPicks = async page => { await page.click('.at-lang .at-pill-btn'); await page.click('.at-lang-menu button:has-text("English")'); await page.waitForTimeout(150);
   await page.click('.at-lang .at-pill-btn'); await page.click('.at-lang-menu button:has-text("Română")'); await page.waitForTimeout(1800);
-  return page.evaluate(async () => ({ pill: document.querySelector('.at-lang .at-pill-btn').innerText.trim(), stored: (await window.atomPreview.store.load()).config.home.language, toasts: document.querySelectorAll('.hm-toast').length })); };
+  return page.evaluate(async () => ({ pill: document.querySelector('.at-lang .at-pill-btn').innerText.trim(), stored: (await window.atomPreview.store.load()).config.home.language, toasts: document.querySelectorAll('.hm-toast:not(.is-leaving)').length })); };
 { const { page, ctx, errors } = await open(); await serialSaves(page, 0); const end = await twoPicks(page); // the first fails, the queued second succeeds
   check('two quick picks, the first fails: the panel shows what the house config holds', end.stored === 'ro' && end.pill.toLowerCase().includes(end.stored), end);
   check('two quick picks, the first fails: no message, the newer pick won', end.toasts === 0, end); check('two quick picks, the first fails: no error', !errors.length, errors); await ctx.close(); }

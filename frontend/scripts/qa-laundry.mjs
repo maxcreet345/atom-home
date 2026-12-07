@@ -118,23 +118,23 @@ try {
       await open(page, { hash: `#home?device=p:${id}`, [machine]: SCEN[machine].running }); await page.evaluate(() => window.atomPreview.setAccept(true));
       const btn = `[data-laundry-act="${act}"]`;
       await page.click(btn); await page.waitForTimeout(250);
-      const asked = await page.evaluate(`!!${R}.querySelector('.hm-confirm')`), q = await text(page, '.hm-confirm');
+      const asked = await page.evaluate(`!!${R}.querySelector('.hm-confirm:not(.is-leaving *)')`), q = await text(page, '.hm-confirm:not(.is-leaving *)');
       check(`${vp}:${machine}:${act}:press-asks-sends-nothing`, asked && (await commands(page)).length === 0, { q });
       if (act === 'pause' && machine === 'dryer') await shot('dryer-confirm-pause');
-      await page.click('.hm-confirm [data-answer="no"]'); await page.waitForTimeout(200);
-      check(`${vp}:${machine}:${act}:cancel-sends-nothing`, (await commands(page)).length === 0 && !(await page.evaluate(`!!${R}.querySelector('.hm-confirm')`)));
-      await page.click(btn); await page.waitForTimeout(200); await page.click('.hm-confirm [data-answer="yes"]'); await page.waitForTimeout(400);
+      await page.click('.hm-confirm:not(.is-leaving *) [data-answer="no"]'); await page.waitForTimeout(200);
+      check(`${vp}:${machine}:${act}:cancel-sends-nothing`, (await commands(page)).length === 0 && !(await page.evaluate(`!!${R}.querySelector('.hm-confirm:not(.is-leaving *)')`)));
+      await page.click(btn); await page.waitForTimeout(200); await page.click('.hm-confirm:not(.is-leaving *) [data-answer="yes"]'); await page.waitForTimeout(400);
       const sent = await commands(page);
       check(`${vp}:${machine}:${act}:yes-sends-exactly-one`, sent.length === 1 && JSON.stringify(sent[0]) === JSON.stringify(want), { sent });
     }
     // ---- start asks too ----
     for (const [machine, id, want] of [['washer', 'lnWasher', { d: 'select', s: 'select_option', e: 'select.bath_washer_operation', o: 'start' }], ['dryer', 'lnDryer', { d: 'button', s: 'press', e: 'button.bath_dryer_start' }]]) {
       await open(page, { hash: `#home?device=p:${id}`, [machine]: SCEN[machine].idle }); await page.evaluate(() => window.atomPreview.setAccept(true));
-      await page.click('[data-laundry-act="start"]'); await page.waitForTimeout(250); const q = await text(page, '.hm-confirm');
+      await page.click('[data-laundry-act="start"]'); await page.waitForTimeout(250); const q = await text(page, '.hm-confirm:not(.is-leaving *)');
       check(`${vp}:${machine}:start:press-asks-sends-nothing`, q.length > 0 && (await commands(page)).length === 0, { q });
       if (machine === 'dryer') await shot('dryer-confirm-start');
-      await page.click('.hm-confirm [data-answer="no"]'); await page.waitForTimeout(200); check(`${vp}:${machine}:start:cancel-sends-nothing`, (await commands(page)).length === 0);
-      await page.click('[data-laundry-act="start"]'); await page.waitForTimeout(200); await page.click('.hm-confirm [data-answer="yes"]'); await page.waitForTimeout(400);
+      await page.click('.hm-confirm:not(.is-leaving *) [data-answer="no"]'); await page.waitForTimeout(200); check(`${vp}:${machine}:start:cancel-sends-nothing`, (await commands(page)).length === 0);
+      await page.click('[data-laundry-act="start"]'); await page.waitForTimeout(200); await page.click('.hm-confirm:not(.is-leaving *) [data-answer="yes"]'); await page.waitForTimeout(400);
       const sent = await commands(page); check(`${vp}:${machine}:start:yes-sends-exactly-one`, sent.length === 1 && JSON.stringify(sent[0]) === JSON.stringify(want), { sent });
     }
     // ---- the house offline: «нет связи», nothing to press, nothing sent ----

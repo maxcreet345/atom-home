@@ -68,7 +68,7 @@ function verdict(m: RoomModel, t: T, lang: Lang): { text: string; tone: 'ok' | '
   // gas, smoke or carbon monoxide before water, as the security card says it (SC-12: a kitchen with both said «Протечка!» only)
   if (r.gas?.on.length) return { text: rk(t, 'say.gas'), tone: 'bad' };
   if (r.leak?.on.length) return { text: rk(t, 'say.leak'), tone: 'bad' };
-  const w = worst(r); if (w) return { text: (w.metric === 'humidity' && w.value < 40 ? (m.air.some(x => x.kind === 'humidifier') || m.things.some(x => x.kind === 'humidifier') ? rk(t, 'say.dry') : rk(t, 'say.dryNo', { v: fmt(w.value, lang, 0) }) /* no humidifier in the room: no advice to switch one on */) : rk(t, `say.${w.metric}.${w.tone}`)) + part, tone: w.tone as 'warn' | 'bad' };
+  const w = worst(r); if (w) return { text: (w.metric === 'humidity' && w.value < 40 ? (m.air.some(x => x.kind === 'humidifier') || m.things.some(x => x.kind === 'humidifier') ? rk(t, 'say.dry') : rk(t, 'say.dryNo', { v: fmt(w.value, lang, 0) }) /* no humidifier in the room: no advice to switch one on */) : w.metric === 'temperature' ? rk(t, `say.temperature.${w.value < 22 ? 'cold' : 'hot'}.${w.tone}`, { v: fmt(w.value, lang, 0) }) /* RL-28: «Холодно — 12°», not «холодно или жарко» */ : rk(t, `say.${w.metric}.${w.tone}`)) + part, tone: w.tone as 'warn' | 'bad' };
   if (r.windows?.on.length) return { text: rk(t, 'say.window') + part, tone: 'warn' };
   // «Всё в порядке» needs readings: with every sensor silent the room says so, with some silent it adds it (as the Air card does)
   if (quiet === 'all') return { text: rk(t, 'say.silent'), tone: 'muted' };

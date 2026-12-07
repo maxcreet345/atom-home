@@ -132,5 +132,6 @@ export function silence(r: Readings): 'all' | 'part' | null {
 /** The worst reading of the room, red over yellow (owner, 06.11.2026): what the strip says first. */
 export function worst(r: Readings): { metric: Metric; tone: Tone; value: number } | null {
   const list = (['co2', 'pm25', 'humidity', 'temperature'] as Metric[]).map(m => ({ m, n: r[m] })).filter(x => x.n && x.n.value !== null && x.n.tone !== 'ok');
-  const pick = list.find(x => x.n!.tone === 'bad') ?? list[0]; return pick ? { metric: pick.m, tone: pick.n!.tone, value: pick.n!.value! } : null;
+  // red first; among the red, a room at 12° or 30° speaks of its temperature before a dry air (RL-28: −12,5° and 0 % said «Сухо — 0 %»)
+  const pick = list.find(x => x.n!.tone === 'bad' && x.m !== 'humidity') ?? list.find(x => x.n!.tone === 'bad') ?? list[0]; return pick ? { metric: pick.m, tone: pick.n!.tone, value: pick.n!.value! } : null;
 }

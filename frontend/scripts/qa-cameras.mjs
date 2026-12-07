@@ -155,10 +155,10 @@ try {
   { const { page, ctx } = await open({ scenario: 'quiet', hash: '#camera?device=e%3Acamera.hall_camera_sd' }); await page.waitForTimeout(400);
     await page.evaluate(() => window.atomPreview.setAccept(true));
     await page.click('.hm-sheet .at-cam-pad-btn.is-up'); await page.waitForTimeout(200);
-    await page.click('.hm-sheet .at-cam-lens'); await page.waitForSelector('.hm-confirm', { timeout: 3000 }).catch(() => {}); const ask = await page.evaluate(() => document.querySelector('.hm-confirm p')?.textContent);
+    await page.click('.hm-sheet .at-cam-lens'); await page.waitForSelector('.hm-confirm:not(.is-leaving *)', { timeout: 3000 }).catch(() => {}); const ask = await page.evaluate(() => document.querySelector('.hm-confirm:not(.is-leaving *) p')?.textContent);
     // the question is open and unanswered for 4 s: the cloud is not asked about a command that has not gone out
     await page.waitForTimeout(4000); const early = await page.evaluate(() => window.atomPreview.host.log.filter(x => x.service === 'update_entity' && x.data.entity_id === 'switch.hall_camera_privacy').length); check('imou: nothing is read from the cloud while «Закрыть объектив» waits for its answer', early === 0, early);
-    await page.click('.hm-confirm .is-primary'); await page.waitForTimeout(3400);
+    await page.click('.hm-confirm:not(.is-leaving *) .is-primary'); await page.waitForTimeout(3400);
     const log = await page.evaluate(() => window.atomPreview.host.log.filter(x => x.domain !== 'ws').map(x => `${x.domain}.${x.service}:${x.data.entity_id}`));
     check('imou: up turns it, closing asks first, then the cloud is read once', log.includes('button.press:button.hall_camera_ptz_up') && log.includes('switch.turn_on:switch.hall_camera_privacy') && log.includes('homeassistant.update_entity:switch.hall_camera_privacy') && !!ask, { ask, log });
     await page.click('.hm-sheet .at-cam-gear'); await page.waitForTimeout(300);

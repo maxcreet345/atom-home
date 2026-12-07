@@ -9,7 +9,7 @@ import type { Thing } from '../model/room.ts';
 import { batteryOf, batteryDead } from '../model/house-status.ts';
 export const rk = (t: T, k: string, p?: Record<string, string | number>) => t(`room.${k}` as Key, p);
 const LOC: Record<Lang, string> = { ru: 'ru-RU', ro: 'ro-RO', en: 'en-GB' };
-export const fmt = (v: number, lang: Lang, d = 0) => v.toLocaleString(LOC[lang], { maximumFractionDigits: d, minimumFractionDigits: 0 });
+export const fmt = (v: number, lang: Lang, d = 0) => v.toLocaleString(LOC[lang], { maximumFractionDigits: d, minimumFractionDigits: 0 }).replace(/^-/, '\u2212'); // «−12,5°» with the minus sign, not a hyphen (audit 06.12.2026)
 /** 999,5 W and more is already «1,0 кВт»: rounded to whole watts first, so «1 000 Вт» never shows. */
 export const watts = (w: number, t: T, lang: Lang) => Math.round(w) >= 1000 ? rk(t, 'kw', { v: fmt(w / 1000, lang, 1) }) : rk(t, 'w', { v: fmt(w, lang, w < 10 ? 1 : 0) });
 /** `commands` is the shell's one command runner (nothing while offline, one command per tap, a refusal told in words); `act` runs a device's own

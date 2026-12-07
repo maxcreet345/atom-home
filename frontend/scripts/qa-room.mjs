@@ -25,7 +25,7 @@ async function open({ card = 'rooms', scenario = 'live', room, w = 1070, h = 764
   return { page, ctx, errors };
 }
 const sent = page => page.evaluate(() => window.atomPreview.host.log.filter(x => x.domain !== 'ws').map(x => ({ c: `${x.domain}.${x.service}`, id: x.data?.entity_id })));
-const toast = page => page.locator('.hm-toast').innerText().catch(() => '');
+const toast = page => page.locator('.hm-toast:not(.is-leaving)').innerText().catch(() => '');
 // 1. the valve on its room's page, by the owner's rule (ROUND-2 «Decided», as in «Безопасность»): shutting the water is ONE tap and never asks,
 // opening always asks («Вода пойдёт сразу»). The check that stood here before round 2 expected a question on closing too — it was written
 // against the wrong rule (it followed the sheet's `confirm` flag); it now tests the rule itself.
@@ -34,10 +34,10 @@ for (const [scenario, label, service, ask] of [['disarmed', 'Перекрыть 
   const btn = page.locator('.rm-tile-act', { hasText: label });
   check(`valve button «${label}» ${tag}`, await btn.count() === 1, await page.locator('.rm-tile-act').allInnerTexts());
   if (await btn.count()) { await btn.click(); await page.waitForTimeout(300);
-    const q = await page.locator('.hm-confirm').count() ? await page.locator('.hm-confirm').innerText() : '', first = await sent(page);
+    const q = await page.locator('.hm-confirm:not(.is-leaving *)').count() ? await page.locator('.hm-confirm:not(.is-leaving *)').innerText() : '', first = await sent(page);
     if (ask) { check(`opening the water asks first and sends nothing ${tag}`, ask.test(q) && first.length === 0, q || first);
       if (dev === 'pad') await page.screenshot({ path: `${out}/valve-${scenario}-ask.png` });
-      /* during a leak the shell's prominent button is the safe one («Оставить закрытым»): «yes» is found by its words */ await page.locator('.hm-confirm .hm-pill', { hasText: /^Открыть/ }).click().catch(() => {}); await page.waitForTimeout(300); const l = await sent(page);
+      /* during a leak the shell's prominent button is the safe one («Оставить закрытым»): «yes» is found by its words */ await page.locator('.hm-confirm:not(.is-leaving *) .hm-pill', { hasText: /^Открыть/ }).click().catch(() => {}); await page.waitForTimeout(300); const l = await sent(page);
       check(`valve «yes» sends ${service} ${tag}`, l.length === 1 && l[0].c === service && /^valve\./.test(l[0].id), l); }
     else { check(`shutting the water is one tap: no question, ${service} at once ${tag}`, q === '' && first.length === 1 && first[0].c === service && /^valve\./.test(first[0].id), [q, first]);
       const mid = await btn.evaluate(b => ({ busy: b.getAttribute('aria-busy'), off: b.getAttribute('aria-disabled'), hard: b.disabled })); await btn.click({ force: true }).catch(() => {}); await page.waitForTimeout(200);
@@ -69,7 +69,7 @@ for (const [scenario, label, service, ask] of [['disarmed', 'Перекрыть 
   check('offline: …it is aria-disabled, and the press says «Нет связи с домом»', offl.soft === 'true' && offl.hard === false && /Нет связи с домом/.test(await toast(page)), [offl, await toast(page)]);
   const quick = await page.evaluate(() => [...document.querySelectorAll('.rm-q')].map(b => ({ soft: b.getAttribute('aria-disabled'), hard: b.disabled })));
   check('offline: every one-tap tile of the room is aria-disabled', quick.length > 0 && quick.every(q => q.soft === 'true' || q.hard), quick);
-  await page.evaluate(() => { const t = document.querySelector('.hm-toast'); if (t) t.textContent = ''; }); await page.locator('.rm-q:not(.is-vac)').first().click({ force: true }).catch(() => {}); await page.waitForTimeout(300);
+  await page.evaluate(() => { const t = document.querySelector('.hm-toast:not(.is-leaving)'); if (t) t.textContent = ''; }); await page.locator('.rm-q:not(.is-vac)').first().click({ force: true }).catch(() => {}); await page.waitForTimeout(300);
   check('offline: a one-tap tile sends nothing and says why', (await sent(page)).length === 0 && /Нет связи с домом/.test(await toast(page)), [await sent(page), await toast(page)]);
   await page.screenshot({ path: `${out}/room-offline.png` }); check('errors device buttons', !errors.length, errors); await ctx.close(); }
 // 2a. round 2 (l50, l101, l110): a one-tap tile says and does what the device's card below does
