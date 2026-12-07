@@ -214,7 +214,7 @@ try {
       const press = async sel => { await page.evaluate(`${R}.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'center' })`); await page.locator(sel).first().click(); await page.waitForTimeout(300); };
       await open('#home', 'parked'); await press('.at-car-tile [data-car-act="lock"]');
       const ask = await one('.at-setup-ask p'); check(`${tag}: unlocking from the tile asks first`, /^Открыть машину\?/.test(ask) && (await sent()).length === 0, { ask }); await shot('ask-unlock');
-      await page.locator('.at-setup-ask [data-answer="no"]').click(); await page.waitForTimeout(200); check(`${tag}: «Отмена» sends nothing`, (await sent()).length === 0 && (await q('.at-setup-ask')).length === 0);
+      await page.locator('.at-setup-ask [data-answer="no"]').click(); await page.waitForTimeout(200); check(`${tag}: «Отмена» sends nothing`, (await sent()).length === 0 && (await q('.at-setup-ask:not(.is-leaving)')).length === 0);
       await press('.at-car-tile [data-car-act="lock"]'); await page.locator('.at-setup-ask [data-answer="yes"]').click(); await page.waitForTimeout(400);
       let log = await sent(); check(`${tag}: «Открыть» sends one unlock to the car's lock`, log.length === 1 && log[0] === `lock.unlock ${B.lock}`, { n: log.length }); check(`${tag}: the refusal is said on the tile`, (await q('.at-car-tile .at-car-cap.is-err')).length === 1);
       await open('#home', 'parked'); await press('.at-car-tile [data-car-act="climate"]'); log = await sent(); check(`${tag}: the climate turns on at once`, log.length === 1 && log[0] === `climate.turn_on ${B.climate}`, { n: log.length });

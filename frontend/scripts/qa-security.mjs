@@ -92,7 +92,7 @@ const asks = async (scenario, sel, want, label, { text, safe, fill } = {}) => {
   if (safe) check(`${label}: the safe choice is «${safe}»`, (await page.locator('.at-sec-ask-no').innerText()) === safe);
   await page.keyboard.press('Escape'); await page.waitForTimeout(250);
   check(`${label}: Escape closes it, nothing sent, focus back on the control`, await page.locator('.at-sec-ask').count() === 0 && (await sent(page)).length === 0 && await btn.evaluate(e => e === document.activeElement));
-  await btn.click(); await page.waitForTimeout(200); await page.locator('.at-sec-ask-no').click(); await page.waitForTimeout(200);
+  await btn.click(); await page.waitForTimeout(200); await page.locator('.at-sec-ask-no').click(); await page.waitForTimeout(500); /* SC-25: the answered question's place swallows taps for 450 ms */
   check(`${label}: «no» sends nothing`, (await sent(page)).length === 0 && await page.locator('.at-sec-ask').count() === 0);
   await btn.click(); await page.waitForTimeout(200); if (fill) await page.locator('.at-sec-ask input[type=date]').fill(fill);
   const small = await page.evaluate(() => [...document.querySelectorAll('.at-sec-ask button, .at-sec-ask input')].filter(b => b.getBoundingClientRect().height < 43.5).length); check(`${label}: the question's controls are 44 px`, small === 0, small);
