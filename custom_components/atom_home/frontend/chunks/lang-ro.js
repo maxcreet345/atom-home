@@ -23,6 +23,11 @@ var e = {
 	}
 }, n = {
 	ru: {
+		"setup.err.entityUnknown": "В доме нет такой сущности: {id}. Проверьте написание",
+		"setup.sections.tabsOff": "«Устройства» скрыты из меню: эта вкладка откроется только плиткой на главной",
+		"setup.dc.pm25": "PM2.5",
+		"setup.dc.pm10": "PM10",
+		"setup.dc.pm1": "PM1",
 		"setup.alwaysAsks": "Это действие всегда спрашивает",
 		"setup.err.order": "Целое число от −999 до 999",
 		"setup.merge.ask": "Объединить «{name}» с «{into}»? Строка «{name}» уйдёт из списка, её сущности будут в карточке «{into}». Отделить можно там же.",
@@ -40,6 +45,11 @@ var e = {
 		"setup.sections.tabLine": "Вкладка «{name}» внутри «Устройств»"
 	},
 	en: {
+		"setup.err.entityUnknown": "The house has no such entity: {id}. Check the spelling",
+		"setup.sections.tabsOff": "“Devices” is hidden from the menu: this tab opens only from its tile on Home",
+		"setup.dc.pm25": "PM2.5",
+		"setup.dc.pm10": "PM10",
+		"setup.dc.pm1": "PM1",
 		"setup.alwaysAsks": "This action always asks",
 		"setup.err.order": "A whole number from −999 to 999",
 		"setup.merge.ask": "Merge “{name}” into “{into}”? The row “{name}” leaves the list, its entities go into the card “{into}”. It can be separated there.",
@@ -57,6 +67,11 @@ var e = {
 		"setup.sections.tabLine": "The tab “{name}” inside “Devices”"
 	},
 	ro: {
+		"setup.err.entityUnknown": "Casa nu are o asemenea entitate: {id}. Verificați scrierea",
+		"setup.sections.tabsOff": "„Dispozitive” e ascuns din meniu: fila se deschide doar din placa ei de pe ecranul principal",
+		"setup.dc.pm25": "PM2.5",
+		"setup.dc.pm10": "PM10",
+		"setup.dc.pm1": "PM1",
 		"setup.alwaysAsks": "Această acțiune cere mereu confirmare",
 		"setup.err.order": "Un număr întreg de la −999 la 999",
 		"setup.merge.ask": "Uniți „{name}” cu „{into}”? Rândul „{name}” dispare din listă, entitățile lui trec în cardul „{into}”. Se pot separa tot acolo.",
@@ -391,6 +406,7 @@ var e = {
 	}
 }, i = {
 	ru: {
+		"cat.waitFor": "Сначала выберите «{name}»",
 		"cat.add": "Добавить карточку",
 		"mode.favorite": "Избранный",
 		"mode.memory": "Как было",
@@ -562,6 +578,7 @@ var e = {
 		"cat.optBad": "Только латинские буквы, цифры, «_», «.» и «-», до 64 знаков: {list}."
 	},
 	en: {
+		"cat.waitFor": "Choose “{name}” first",
 		"cat.add": "Add a card",
 		"mode.favorite": "Favourite",
 		"mode.memory": "As before",
@@ -733,6 +750,7 @@ var e = {
 		"cat.optBad": "Latin letters, digits, “_”, “.” and “-” only, up to 64 characters: {list}."
 	},
 	ro: {
+		"cat.waitFor": "Alegeți întâi „{name}”",
 		"cat.add": "Adaugă un card",
 		"mode.favorite": "Favorit",
 		"mode.memory": "Ca înainte",
@@ -3043,7 +3061,7 @@ var e = {
 		"nas.cpu": "Процессор",
 		"nas.ram": "Память",
 		"nas.net": "Сеть",
-		"nas.netV": "↓ {down}  ↑ {up}",
+		"nas.netV": "↓\xA0{down}  ↑\xA0{up}",
 		"nas.fanRow": "Вентилятор",
 		"nas.rpm": "{n}\xA0об/мин",
 		"nas.cpuTemp": "Температура процессора",
@@ -3150,7 +3168,7 @@ var e = {
 		"nas.cpu": "Procesor",
 		"nas.ram": "Memorie",
 		"nas.net": "Rețea",
-		"nas.netV": "↓ {down}  ↑ {up}",
+		"nas.netV": "↓\xA0{down}  ↑\xA0{up}",
 		"nas.fanRow": "Ventilator",
 		"nas.rpm": "{n}\xA0rot/min",
 		"nas.cpuTemp": "Temperatura procesorului",
@@ -3257,7 +3275,7 @@ var e = {
 		"nas.cpu": "Processor",
 		"nas.ram": "Memory",
 		"nas.net": "Network",
-		"nas.netV": "↓ {down}  ↑ {up}",
+		"nas.netV": "↓\xA0{down}  ↑\xA0{up}",
 		"nas.fanRow": "Fan",
 		"nas.rpm": "{n}\xA0rpm",
 		"nas.cpuTemp": "Processor temperature",
@@ -3403,6 +3421,9 @@ var e = {
 	}
 }, g = {
 	ru: {
+		"car.port.withCable": "С кабелем",
+		"car.port.whileCharging": "«Закрыть лючок» заработает, когда зарядка закончится и кабель вынут",
+		"car.chg.done": "зарядится {when} · через {in}",
 		"section.car": "Машина",
 		"cat.p.teslaY": "Tesla Model Y",
 		"cat.p.teslaY.desc": "Электромобиль через интеграцию Teslemetry: большая карточка на главной и своя страница «Машина» — заряд и запас хода, зарядка, климат, двери и окна, шины, где стоит и куда едет, история и журнал. Открыть замок, багажники и окна — только после вопроса.",
@@ -3939,9 +3960,15 @@ var e = {
 		"car.guest.title": "Гостевой режим",
 		"car.guest.sub": "Гостю за рулём не видны личные данные и настройки",
 		"car.fail": "Не получилось",
-		"car.which": "Какая машина"
+		"car.which": "Какая машина",
+		"car.ask.amps": "Снизить ток зарядки до {v}\xA0А? Сейчас {was}\xA0А — зарядка пойдёт заметно медленнее.",
+		"car.ask.amps.yes": "Снизить",
+		"car.unchanged": "Машина приняла команду, но оставила {v}. Попробуйте ещё раз"
 	},
 	ro: {
+		"car.port.withCable": "Cu cablu",
+		"car.port.whileCharging": "«Închide clapeta» va funcționa după încărcare, când cablul e scos",
+		"car.chg.done": "gata {when} · peste {in}",
 		"section.car": "Mașina",
 		"cat.p.teslaY": "Tesla Model Y",
 		"cat.p.teslaY.desc": "Mașină electrică prin integrarea Teslemetry: un card mare pe pagina principală și pagina proprie «Mașina» — încărcarea și autonomia, încărcarea la priză, clima, ușile și geamurile, anvelopele, unde se află și încotro merge, istoricul și jurnalul. Descuierea, portbagajele și geamurile — numai după întrebare.",
@@ -4478,9 +4505,15 @@ var e = {
 		"car.guest.title": "Modul oaspete",
 		"car.guest.sub": "Oaspetele de la volan nu vede datele și setările personale",
 		"car.fail": "Nu a reușit",
-		"car.which": "Care mașină"
+		"car.which": "Care mașină",
+		"car.ask.amps": "Reduceți curentul de încărcare la {v}\xA0A? Acum e {was}\xA0A — încărcarea va merge mult mai încet.",
+		"car.ask.amps.yes": "Reduce",
+		"car.unchanged": "Mașina a primit comanda, dar a rămas la {v}. Încercați din nou"
 	},
 	en: {
+		"car.port.withCable": "Cable in",
+		"car.port.whileCharging": "“Close the port” works once charging has ended and the cable is out",
+		"car.chg.done": "done {when} · in {in}",
 		"section.car": "Car",
 		"cat.p.teslaY": "Tesla Model Y",
 		"cat.p.teslaY.desc": "An electric car through the Teslemetry integration: a large card on Home and its own «Car» page — charge and range, charging, climate, doors and windows, tyres, where it is and where it is going, history and a journal. Unlocking, both trunks and the windows ask first.",
@@ -5017,7 +5050,10 @@ var e = {
 		"car.guest.title": "Guest mode",
 		"car.guest.sub": "A guest at the wheel does not see personal data and settings",
 		"car.fail": "It did not work",
-		"car.which": "Which car"
+		"car.which": "Which car",
+		"car.ask.amps": "Lower the charging current to {v}\xA0A? It is {was}\xA0A now — charging will be much slower.",
+		"car.ask.amps.yes": "Lower",
+		"car.unchanged": "The car took the command but kept {v}. Try again"
 	}
 }, _ = {
 	ru: {
@@ -5238,6 +5274,106 @@ var e = {
 		"street.noSensor": "Senzorul de la umbră nu răspunde — temperatura după prognoză"
 	}
 }, y = {
+	ru: {
+		"status.deadValve": "{name}: батарея села — может не закрыться",
+		"status.dead1": "{name}: батарея села — может не сработать",
+		"status.deadN": "Сели батареи защиты: {n}",
+		"status.valve": "Кран воды",
+		"fx.valveDead": "батарея села — может не закрыться",
+		"fx.batteryDead": "батарея села",
+		"fx.say.valveDead": "Кран может не закрыться — села батарея: {what}",
+		"fx.batt.deadValve": "Батарея {n} % — села. Кран может не закрыться при протечке: замените батарейки",
+		"fx.batt.deadSensor": "Батарея {n} % — села. Датчик может не сработать: замените батарейки",
+		"fx.target.missed": "Прибор не принял {v}°: команда ушла, а уставка не изменилась. Проверьте его и повторите",
+		"fx.nodataHint": "Состояние ещё не пришло — обычно так минуту после перезапуска дома",
+		"fx.nas.nodata": "Нет данных от NAS: состояние ещё не пришло",
+		"confirm.svc.setting": "Изменить «{device}»? Это служебная настройка прибора, а не его включение.",
+		"fx.alert": "{name}: {what}",
+		"fx.feeder": "Кормушка",
+		"fx.fountain": "Поилка",
+		"fx.fountain.dry": "нет воды — долейте",
+		"fx.fountain.filter": "фильтр {v} % — замените",
+		"fx.cams.connecting": "Подключаем камеры…",
+		"fx.haz.gas": "Газ",
+		"fx.haz.leak": "Вода",
+		"fx.haz.door": "Дверь",
+		"fx.ask.closeLens": "Закрыть объектив камеры «{device}»? Камера перестанет снимать.",
+		"status.trv": "Головка радиатора · {room}",
+		"fx.modeUnknown": "Режим неизвестен",
+		"fx.heat.finishing": "Догревает до {v}°",
+		"fx.boiler.pause": "Котёл в паузе",
+		"fx.boiler.pauseFlow": "Котёл в паузе · подача {v}°",
+		"fx.batt.low": "Батарея {n} % — скоро менять",
+		"fx.batt.fact": "Батарея {n} %",
+		"fx.batt.factDead": "Батарея села · {n} %"
+	},
+	en: {
+		"status.deadValve": "{name}: battery dead — may not close",
+		"status.dead1": "{name}: battery dead — may not trigger",
+		"status.deadN": "Protection batteries dead: {n}",
+		"status.valve": "Water valve",
+		"fx.valveDead": "battery dead — may not close",
+		"fx.batteryDead": "battery dead",
+		"fx.say.valveDead": "A valve may not close — battery dead: {what}",
+		"fx.batt.deadValve": "Battery {n} % — dead. The valve may not close on a leak: replace the batteries",
+		"fx.batt.deadSensor": "Battery {n} % — dead. The sensor may not trigger: replace the batteries",
+		"fx.target.missed": "The device did not take {v}°: the command went out but the setpoint did not change. Check it and try again",
+		"fx.nodataHint": "Its state has not come yet — usually for a minute after the house restarts",
+		"fx.nas.nodata": "No data from the NAS: its state has not come yet",
+		"confirm.svc.setting": "Change “{device}”? It is a setting of the device, not its power.",
+		"fx.alert": "{name}: {what}",
+		"fx.feeder": "Feeder",
+		"fx.fountain": "Water fountain",
+		"fx.fountain.dry": "out of water — refill",
+		"fx.fountain.filter": "filter {v} % — replace",
+		"fx.cams.connecting": "Connecting the cameras…",
+		"fx.haz.gas": "Gas",
+		"fx.haz.leak": "Water",
+		"fx.haz.door": "Door",
+		"fx.ask.closeLens": "Close the lens of the camera “{device}”? It will stop recording.",
+		"status.trv": "Radiator head · {room}",
+		"fx.modeUnknown": "Mode not known",
+		"fx.heat.finishing": "Warming up to {v}°",
+		"fx.boiler.pause": "Boiler pausing",
+		"fx.boiler.pauseFlow": "Boiler pausing · flow {v}°",
+		"fx.batt.low": "Battery {n} % — replace soon",
+		"fx.batt.fact": "Battery {n} %",
+		"fx.batt.factDead": "Battery dead · {n} %"
+	},
+	ro: {
+		"status.deadValve": "{name}: bateria descărcată — poate să nu se închidă",
+		"status.dead1": "{name}: bateria descărcată — poate să nu reacționeze",
+		"status.deadN": "Baterii de protecție descărcate: {n}",
+		"status.valve": "Robinet de apă",
+		"fx.valveDead": "bateria descărcată — poate să nu se închidă",
+		"fx.batteryDead": "bateria descărcată",
+		"fx.say.valveDead": "Un robinet poate să nu se închidă — bateria descărcată: {what}",
+		"fx.batt.deadValve": "Bateria {n} % — descărcată. Robinetul poate să nu se închidă la o scurgere: schimbați bateriile",
+		"fx.batt.deadSensor": "Bateria {n} % — descărcată. Senzorul poate să nu reacționeze: schimbați bateriile",
+		"fx.target.missed": "Dispozitivul nu a primit {v}°: comanda a plecat, dar temperatura setată nu s-a schimbat. Verificați-l și încercați din nou",
+		"fx.nodataHint": "Starea nu a sosit încă — de obicei un minut după repornirea casei",
+		"fx.nas.nodata": "Nu sunt date de la NAS: starea nu a sosit încă",
+		"confirm.svc.setting": "Schimbați „{device}”? Este o setare a dispozitivului, nu pornirea lui.",
+		"fx.alert": "{name}: {what}",
+		"fx.feeder": "Hrănitor",
+		"fx.fountain": "Adăpătoare",
+		"fx.fountain.dry": "fără apă — completați",
+		"fx.fountain.filter": "filtru {v} % — înlocuiți",
+		"fx.cams.connecting": "Conectăm camerele…",
+		"fx.haz.gas": "Gaz",
+		"fx.haz.leak": "Apă",
+		"fx.haz.door": "Ușa",
+		"fx.ask.closeLens": "Închideți obiectivul camerei „{device}”? Camera nu va mai filma.",
+		"status.trv": "Cap de calorifer · {room}",
+		"fx.modeUnknown": "Mod necunoscut",
+		"fx.heat.finishing": "Încălzește până la {v}°",
+		"fx.boiler.pause": "Centrala în pauză",
+		"fx.boiler.pauseFlow": "Centrala în pauză · tur {v}°",
+		"fx.batt.low": "Bateria {n} % — de schimbat curând",
+		"fx.batt.fact": "Bateria {n} %",
+		"fx.batt.factDead": "Bateria descărcată · {n} %"
+	}
+}, b = {
 	"systems.attentionMore": "Toate dispozitivele fără conexiune și senzorii declanșați · {n}",
 	"ep.unit.bar": "bar",
 	"ep.unit.kg": "kg",
@@ -7408,8 +7544,10 @@ var e = {
 	"room.say.pm25.bad": "Foarte mult praf",
 	"room.say.humidity.warn": "Umed",
 	"room.say.humidity.bad": "Umezeală — porniți ventilația",
-	"room.say.temperature.warn": "Temperatura nu e normală",
-	"room.say.temperature.bad": "Prea frig sau prea cald",
+	"room.say.temperature.cold.warn": "Răcoare — {v}°",
+	"room.say.temperature.cold.bad": "Frig — {v}°",
+	"room.say.temperature.hot.warn": "Cam cald — {v}°",
+	"room.say.temperature.hot.bad": "Foarte cald — {v}°",
 	"room.heatLine": "Calorifer: {w}",
 	"room.heatTo": " · până la {v}°",
 	"room.on": "Pornit",
@@ -7473,6 +7611,7 @@ var e = {
 	"mode.interval": "Interval",
 	"mode.constant": "Continuu",
 	"ep.unit.minutes": "min",
+	"ep.unit.s": "s",
 	"ep.unit.days": "z",
 	"room.d.filter": "Filtru {v}",
 	"room.d.days": " · {n} z",
@@ -7743,6 +7882,7 @@ var e = {
 	...p.ro,
 	...m.ro,
 	...h.ro,
-	...g.ro
+	...g.ro,
+	...y.ro
 };
-export { y as ro };
+export { b as ro };
