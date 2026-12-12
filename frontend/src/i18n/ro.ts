@@ -17,6 +17,7 @@ import { words_gasmeter } from './words-gasmeter.ts';
 import { words_car } from './words-car.ts';
 import { wordsStatus } from './words-status.ts';
 import { wordsStreet } from './words-street.ts';
+import { wordsMeters } from './words-meters.ts';
 import { wordsFx6 } from './words-fx6.ts';
 import type { Dictionary } from './ru.ts';
 export const ro: Dictionary = {
@@ -1108,6 +1109,7 @@ export const ro: Dictionary = {
   'module.camera_imou': 'Cameră Imou', 'module.imou.ptz': 'Rotirea camerei', 'module.imou.ptz.up': 'Rotește în sus', 'module.imou.ptz.down': 'Rotește în jos', 'module.imou.ptz.left': 'Rotește la stânga', 'module.imou.ptz.right': 'Rotește la dreapta', 'module.imou.preset': 'Mergi la punct', 'module.imou.presetNone': 'Punctele se setează în aplicația Imou', 'module.imou.motionTracking': 'Urmărirea mișcării', 'module.imou.group.sound': 'Sunet și sirenă', 'module.imou.promptSound': 'Mesaje vocale', 'module.imou.audioRec': 'Înregistrare sunet', 'module.imou.alarmSiren': 'Sirenă la alarmă', 'module.imou.sirenOn': 'Pornește sirena', 'module.imou.reboot': 'Repornește camera', 'module.imou.syncTime': 'Sincronizează ora', 'module.imou.cloudStatus': 'Cloud Imou', 'module.imou.streams': 'ONVIF 352p · HD RTSP (local)', 'confirm.siren.siren': 'Porniți sirena camerei «{device}»? Este puternică.', 'confirm.button.reboot': 'Reporniți «{device}»? Video dispare pentru circa un minut.', 'module.imou.role.camera': 'Cameră ONVIF (placă)', 'module.imou.role.hd': 'Cameră HD (fișă)', 'module.imou.role.privacy': 'Obturator', 'module.imou.role.ptzUp': 'Sus', 'module.imou.role.ptzDown': 'Jos', 'module.imou.role.ptzLeft': 'Stânga', 'module.imou.role.ptzRight': 'Dreapta', 'module.imou.role.preset': 'Puncte', 'module.imou.role.motionTracking': 'Urmărire', 'module.imou.role.motion': 'Detectare mișcare', 'module.imou.role.aiHuman': 'Detectare persoane', 'module.imou.role.aiPet': 'Detectare animale', 'module.imou.role.ir': 'Lumină IR', 'module.imou.role.wdr': 'WDR', 'module.imou.role.flip': 'Întoarcere', 'module.imou.role.indicator': 'Indicator', 'module.imou.role.promptSound': 'Mesaje vocale', 'module.imou.role.audioRec': 'Înregistrare sunet', 'module.imou.role.alarmSiren': 'Sirenă la alarmă', 'module.imou.role.siren': 'Sirenă', 'module.imou.role.motionEvent': 'Eveniment mișcare', 'module.imou.role.sceneChange': 'Schimbare scenă', 'module.imou.role.reboot': 'Repornire', 'module.imou.role.syncTime': 'Ora', 'module.imou.role.cloudStatus': 'Stare cloud',
   ...wordsStatus.ro,
   ...wordsStreet.ro,
+  ...wordsMeters.ro,
   ...wordsCameras.ro,
   ...wordsClimate.ro,
   ...wordsSetup.ro,

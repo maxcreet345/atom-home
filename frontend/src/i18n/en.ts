@@ -17,6 +17,7 @@ import { words_gasmeter } from './words-gasmeter.ts';
 import { words_car } from './words-car.ts';
 import { wordsStatus } from './words-status.ts';
 import { wordsStreet } from './words-street.ts';
+import { wordsMeters } from './words-meters.ts';
 import { wordsFx6 } from './words-fx6.ts';
 import type { Dictionary } from './ru.ts';
 export const en: Dictionary = {
@@ -1108,6 +1109,7 @@ export const en: Dictionary = {
   'module.camera_imou': 'Imou camera', 'module.imou.ptz': 'Turn the camera', 'module.imou.ptz.up': 'Turn up', 'module.imou.ptz.down': 'Turn down', 'module.imou.ptz.left': 'Turn left', 'module.imou.ptz.right': 'Turn right', 'module.imou.preset': 'Go to point', 'module.imou.presetNone': 'Turn points are set in the Imou app', 'module.imou.motionTracking': 'Motion tracking', 'module.imou.group.sound': 'Sound and siren', 'module.imou.promptSound': 'Voice prompts', 'module.imou.audioRec': 'Record sound', 'module.imou.alarmSiren': 'Siren on alarm', 'module.imou.sirenOn': 'Sound the siren', 'module.imou.reboot': 'Restart the camera', 'module.imou.syncTime': 'Sync the time', 'module.imou.cloudStatus': 'Imou cloud', 'module.imou.streams': 'ONVIF 352p · HD RTSP (local)', 'confirm.siren.siren': 'Sound the siren of «{device}»? It is loud.', 'confirm.button.reboot': 'Restart «{device}»? The video goes away for about a minute.', 'module.imou.role.camera': 'ONVIF camera (tile)', 'module.imou.role.hd': 'HD camera (sheet)', 'module.imou.role.privacy': 'Shutter', 'module.imou.role.ptzUp': 'Turn up', 'module.imou.role.ptzDown': 'Turn down', 'module.imou.role.ptzLeft': 'Turn left', 'module.imou.role.ptzRight': 'Turn right', 'module.imou.role.preset': 'Points', 'module.imou.role.motionTracking': 'Tracking', 'module.imou.role.motion': 'Motion detection', 'module.imou.role.aiHuman': 'People detection', 'module.imou.role.aiPet': 'Pet detection', 'module.imou.role.ir': 'IR light', 'module.imou.role.wdr': 'WDR', 'module.imou.role.flip': 'Flip', 'module.imou.role.indicator': 'Indicator', 'module.imou.role.promptSound': 'Voice prompts', 'module.imou.role.audioRec': 'Record sound', 'module.imou.role.alarmSiren': 'Siren on alarm', 'module.imou.role.siren': 'Siren', 'module.imou.role.motionEvent': 'Motion event', 'module.imou.role.sceneChange': 'Scene change', 'module.imou.role.reboot': 'Reboot', 'module.imou.role.syncTime': 'Time', 'module.imou.role.cloudStatus': 'Cloud status',
   ...wordsStatus.en,
   ...wordsStreet.en,
+  ...wordsMeters.en,
   ...wordsCameras.en,
   ...wordsClimate.en,
   ...wordsSetup.en,

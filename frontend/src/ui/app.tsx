@@ -45,8 +45,8 @@ import { HeatingTile, HeatingPanel } from './heating.tsx';
 import { climateSensors } from '../model/climate-sensors.ts';
 import { street } from '../model/street.ts';
 import { WeatherSheet, SKY_ICON, deg } from './weather-sheet.tsx';
-import { GasCard } from './gas-card.tsx';
-import { gasMeters } from '../model/gas.ts';
+import { MetersStrip } from './meters-strip.tsx';
+import { utilityMeters } from '../model/meters.ts';
 import { readHeating } from '../model/heating.ts';
 import { readSecurity, delayClock, type Security } from '../model/security.ts';
 import { SecurityTile, SecurityPanel, secTabOf, type MotionSensor } from './security.tsx';
@@ -633,7 +633,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
         {view.section === 'energy' && <div className="ah-segments hm-range-tabs rm-energy-tabs" role="group" aria-label={t('section.energy' as Key)}>{(['overview', 'now'] as const).map(k => { const on = (view.filter === 'now') === (k === 'now'); return <button type="button" aria-pressed={on} className={on ? 'is-active' : ''} onClick={() => { if (k === 'now') { if (view.filter !== 'now') energyPlace.current = view.filter; swap({ section: 'energy', filter: 'now' }); } else swap({ section: 'energy', filter: view.filter === 'now' ? energyPlace.current : view.filter }); }}>{t(`room.energyTab.${k}` as Key)}</button>; })}</div>}
         {view.section === 'energy' && view.filter === 'now' && <HouseLoad all={enabled} home={home} registry={registry} heating={heating} vacuum={vacuum} energyDevices={energyDevices} boilers={boilers} grid={grid} t={t} lang={lang} />}
         {view.section === 'energy' && view.filter !== 'now' && <EnergyPanel chargerOf={config.modules.energy?.options?.chargerOf ?? null} tariffs={config.energy.tariffs} host={host} devices={energyDevices} boilers={boilers} floors={registry.floors ?? []} floorOfArea={id => registry.areas.find(a => a.area_id === id)?.floor_id ?? null} feedOfRoom={id => config.rooms[id]?.feed ?? null} roomFeeds={Object.values(config.rooms).map(r => r.feed).filter((f): f is string => !!f)} roomName={roomName} nameOf={d => meterName(energyApp(d)?.name ?? d.name)} onDevice={key => { const d = energyDevices.find(x => x.key === key); go({ section: 'energy', device: (d && energyApp(d)?.key) ?? key, filter: view.filter }); }} place={view.filter} onPlace={place => swap({ section: 'energy', filter: place })} onTariff={host.admin ? () => go({ section: 'setup', filter: 'energy' }) : undefined} t={t} lang={lang} fallback={<><section className="at-ep-card at-ep-nostats" data-ep-fallback><p>{t('ep.noReport')}</p></section><HouseLoad all={enabled} home={home} registry={registry} heating={heating} vacuum={vacuum} energyDevices={energyDevices} boilers={boilers} grid={grid} t={t} lang={lang} /></> /* EC-10: no statistics yet — what the house draws now, not a list of every reading */}
-          layout={parts => <EnergyBlocks parts={parts} gas={gasMeters(registry).length ? <GasCard registry={registry} host={host} t={t} lang={lang} now={now.getTime()} /> : null} cards={pageCards('energy')} admin={host.admin} go={go} t={t} />} />}
+          layout={parts => <EnergyBlocks parts={parts} gas={utilityMeters(registry).length ? <MetersStrip registry={registry} host={host} t={t} lang={lang} now={now.getTime()} tariffs={config.energy.tariffs} /> : null} cards={pageCards('energy')} admin={host.admin} go={go} t={t} />} />}
         {view.section === 'car' && (() => { const list = familyCards('car'), cur = list.find(v => v.id === view.device) ?? list[0], ui = cur ? applianceUi(cur.profile.card) : null;
           return cur && ui?.Page ? <>{loudLost(cur).length > 0 && <LostNote lost={loudLost(cur)} profile={cur.profile} t={t} onFix={host.admin ? () => go({ section: 'car', device: `card:${cur.id}`, filter: view.filter }) : undefined} />}
             <ui.Page views={list} view={cur} onPick={id => swap({ section: 'car', device: id, filter: view.filter })} registry={registry} host={host} t={t} lang={lang} wide={wide} tab={view.filter} onTab={tab => swap({ section: 'car', device: familyPick ? view.device : null, filter: tab })} onEdit={host.admin ? () => go({ section: 'car', device: `card:${cur.id}`, filter: view.filter }) : undefined} /></> : null; })()}
@@ -798,13 +798,13 @@ function SecurityBlocks({ parts, cards, admin, go, t }: { parts: { head: JSX.Ele
 }
 /** «Энергия»: the report's blocks (ui/energy-page.tsx gives them with the period switch, which stays on top), the gas meter and the cards put on the page. */
 function EnergyBlocks({ parts, gas, cards, admin, go, t }: { parts: { head: preact.ComponentChildren; blocks: LayItem[]; period?: string; busy?: boolean; bare?: boolean }; gas: JSX.Element | null; cards: LayItem[]; admin?: boolean; go: Nav; t: ReturnType<typeof translator> }) {
-  const lay = useLayout(), gasItem: LayItem | null = gas ? { key: 'ep:gas', block: true, label: t('lay.b.gas' as Key), node: gas } : null;
-  const items = [...parts.blocks, ...(gasItem ? [gasItem] : []), ...cards], row = pageRow('energy', items.length > 0, admin, lay, go, t);
+  const lay = useLayout(); // the meters (gas, electricity) stand on top, above the period: they are the meters' own readings, not the period's (owner, 12.12.2026)
+  const items = [...parts.blocks, ...cards], row = pageRow('energy', items.length > 0, admin, lay, go, t);
   // while the page is being arranged the period stays as it is: another period has other blocks, and the ones away would have no place to be put
   const editing = lay?.draft?.scope === pageScope('energy');
-  const box = (inner: preact.ComponentChildren) => parts.bare ? <>{inner}</> : <div className="at-ep" data-period={parts.period} aria-busy={parts.busy || undefined}><div className="at-ep-head" inert={editing || undefined}>{parts.head}</div>{inner}</div>;
+  const box = (inner: preact.ComponentChildren) => parts.bare ? <>{gas}{inner}</> : <div className="at-ep" data-period={parts.period} aria-busy={parts.busy || undefined}>{gas}<div className="at-ep-head" inert={editing || undefined}>{parts.head}</div>{inner}</div>;
   return <LayoutGrid scope={pageScope('energy')} className="ah-grid ah-face at-page-arranged at-page-blocks" items={items} tail={row} frame={grid => box(grid)}
-    fallback={mark => <>{box(parts.blocks.map(b => <Fragment key={b.key}>{mark(b)}</Fragment>))}{gasItem && mark(gasItem)}{cards.length > 0 && <div className="ah-grid ah-face at-page-cards">{cards.map(mark)}</div>}{row}</>} />;
+    fallback={mark => <>{box(parts.blocks.map(b => <Fragment key={b.key}>{mark(b)}</Fragment>))}{cards.length > 0 && <div className="ah-grid ah-face at-page-cards">{cards.map(mark)}</div>}{row}</>} />;
 }
 /** The air sensor a catalog thermostat was given to show (`heating.single`): its reading is the room's temperature, the thermostat's own is not. */
 const airOf = (x: HomeDevice): number | null => { if (!x.key.startsWith(INSTANCE_PREFIX)) return null; const m = x.metrics.find(e => e.deviceClass === 'temperature' && e.available); const v = m ? Number(m.state) : NaN; return Number.isFinite(v) ? v : null; };
