@@ -48,7 +48,7 @@ import { WeatherSheet, SKY_ICON, deg } from './weather-sheet.tsx';
 import { MetersStrip } from './meters-strip.tsx';
 import { utilityMeters, isUtilityMeter } from '../model/meters.ts';
 import { readHeating } from '../model/heating.ts';
-import { readSecurity, delayClock, type Security } from '../model/security.ts';
+import { readSecurity, delayClock, valveLabel, type Security, type Valve } from '../model/security.ts';
 import { SecurityTile, SecurityPanel, secTabOf, type MotionSensor } from './security.tsx';
 import { deviceVerdicts, LIST_GROUPS, APPLIANCE_MODULES, type ListVerdict, type ListGroup } from '../model/device-list.ts';
 import { kindOf } from '../model/room.ts';
@@ -472,9 +472,9 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const fountains = fountainNotes(registry, t), fountainKey = (devId: string | null) => !devId ? null : (home.devices.find(d => d.key === `app:${devId}`) /* the fountain as an appliance */ ?? home.devices.find(d => d.haDeviceId === devId && /_pump$/.test(d.primary.id)))?.key ?? null;
   if (host.online) { for (const m of modules) { const text = m.def.alert?.(registry, m.entities, t); if (text) applianceAlerts.push({ id: `mod:${m.def.id}`, text, place: m.def.sheetKey ? { section: 'systems' as const, device: m.def.sheetKey } : { section: 'systems', filter: 'attention' } }); }
     for (const f of fountains) { const key = fountainKey(f.deviceId); applianceAlerts.push({ id: f.id, text: t('fx.alert' as Key, { name: t('fx.fountain' as Key), what: f.what.join(', ') }), place: key ? { section: 'systems' as const, device: key } : { section: 'systems', filter: 'attention' } }); } }
-  const status: HouseStatus = houseStatus({ carAlarms, carTires, applianceAlerts, resting, online: host.online, security, heating, vacuum, boiler: boilerMod ? { pressure: Number.isFinite(boilerP) ? boilerP : null } : null, devices: enabled, roomName, nameOf: d => inRoomName(d, roomName(d.roomId)), pages: new Set(pages) }, t);
+  const status: HouseStatus = houseStatus({ carAlarms, carTires, applianceAlerts, resting, online: host.online, security, heating, vacuum, boiler: boilerMod ? { pressure: Number.isFinite(boilerP) ? boilerP : null } : null, devices: enabled, boilerError: heating?.boiler.error ?? null, roomName, nameOf: d => inRoomName(d, roomName(d.roomId)), pages: new Set(pages) }, t);
   // SC-29 (audit 06.12.2026): the rooms' overview marks gas, water and an open entrance door, as the room's own page does
-  const SEC_KINDS = new Set(['alarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'deadBattery', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'quiet']), secItems = status.items.filter(i => SEC_KINDS.has(i.kind));
+  const SEC_KINDS = new Set(['alarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'deadBattery', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'quiet', 'waterShut', 'gasFault']), secItems = status.items.filter(i => SEC_KINDS.has(i.kind));
   const secStatus: HouseStatus = { tone: secItems.some(i => i.tone === 'danger') ? 'danger' : secItems.length ? 'warn' : 'ok', title: secItems.length ? t('status.attention' as Key, { n: secItems.length }) : t('status.secOk' as Key), items: secItems };
   const title = view.section === 'setup' ? t('setup.title') : view.section === 'rooms' && view.room ? roomName(view.room) : view.section === 'home' ? home.name : inSystems ? t('section.systems') /* «Устройства» */ : t(`section.${view.section}` as Key);
   const subtitle = view.section === 'home' ? `${t(head.greeting)} · ${date}` : view.section === 'rooms' && !view.room ? t('rooms.count', { n: rooms.length }) : '';
@@ -531,12 +531,15 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const alarmTake = alarmShown && security ? (() => {
     // «Перекрыть воду» shuts every valve that still lets water through (14.11.2026: the kitchen's hot water and the bathroom's), each through the runner
     const wet = security.hazards.filter(h => h.alarm), fire = wet.some(h => h.what !== 'leak'), leak = wet.some(h => h.what === 'leak'), st = security.alarm.state, toShut = security.valves.filter(v => v.state !== 'closed' && v.state !== 'offline');
+    // W-08 (audit 12.12.2026): a valve that does not answer was skipped in silence — the card now says to shut the water by hand
+    const lost = leak ? security.valves.filter(v => v.state === 'offline') : [], vName = (v: Valve) => { const n = valveLabel(v, sk(t, 'valveName')); return `${n}${security.valves.length > 1 && v.room ? ` (${v.room})` : ''}`; };
+    const lostLine = lost.length === 1 ? t('take.lostValve' as Key, { name: vName(lost[0]) }) : lost.length ? t('take.lostValves' as Key) : '';
     const placeSec = pages.includes('security') ? { section: 'security' as const } : { section: 'systems' as const, filter: 'attention' };
     const show: TakeAct = { label: t('take.show'), icon: 'shield', onClick: () => go(placeSec) };
     const at = wet.length ? wet[0].since : st === 'pending' ? null /* the countdown says it */ : security.alarm.since, since = at ? t('take.since', { t: dateFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(at) }) : '';
     let main = show, second: TakeAct | undefined, link: TakeAct | undefined;
     if (leak && toShut.length) { const devsToShut = toShut.map(valve => enabled.find(d => d.primary.id === valve.id) ?? ({ key: `e:${valve.id}`, name: valve.name ?? valve.id, primary: { id: valve.id, available: true, state: valve.state, attributes: {} } } as unknown as HomeDevice));
-      const shut: TakeAct = { label: t('take.closeWater'), icon: 'water', busy: devsToShut.some(dev => runner.busy.has(dev.key)), onClick: () => { for (const dev of devsToShut) void runner.run(dev, { id: 'close', label: 'action.close', kind: 'button', domain: 'valve', service: 'close_valve', entityId: dev.primary.id, confirm: false, risk: 'water' }); } };
+      const shut: TakeAct = { label: lost.length && toShut.length === 1 ? t('take.closeOne' as Key, { name: (n => n.charAt(0).toLowerCase() + n.slice(1))(vName(toShut[0])) }) : t('take.closeWater'), icon: 'water', busy: devsToShut.some(dev => runner.busy.has(dev.key)), onClick: () => { for (const dev of devsToShut) void runner.run(dev, { id: 'close', label: 'action.close', kind: 'button', domain: 'valve', service: 'close_valve', entityId: dev.primary.id, confirm: false, risk: 'water' }); } };
       // SC-03 (audit 02.12.2026): gas or smoke leads with «Показать»; a leak at the same time keeps «Перекрыть воду» as the other action
       if (fire) second = shut; else { main = shut; second = show; } }
     const alarmOn = st === 'triggered' || st === 'pending', disarmDev = { key: 'sec:disarm', name: sk(t, 'title'), primary: { id: security.alarm.id, available: true, state: st, attributes: {} } } as unknown as HomeDevice;
@@ -547,7 +550,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     // both buttons become actions; the way to the place stays, as words (1.48 review). Gas + a leak + the alarm (SC-03): «Перекрыть воду» first,
     // «Снять с охраны» second, «Показать» as the words — nothing the person can do is dropped
     else if (wet.length && alarmOn) { if (main === show && second) { main = second; link = show; } else if (second === show) link = show; second = disarm; }
-    return <Takeover key="alarm" tone="danger" kind="alarm" glyph="danger" title={alarmShown.text} sub={[alarmShown.sub, since].filter(Boolean).join(' · ')} left={alarmShown.counting ? () => secLeft(security.alarm, statesNow.current) : null} main={main} second={second} link={link} className="is-alarm" />;
+    return <Takeover key="alarm" tone="danger" kind="alarm" glyph="danger" title={alarmShown.text} sub={[alarmShown.sub, lostLine, since].filter(Boolean).join(' · ')} left={alarmShown.counting ? () => secLeft(security.alarm, statesNow.current) : null} main={main} second={second} link={link} className="is-alarm" />;
   })() : null;
   // l1: a banner that appears is where the keyboard goes next — it takes the focus when nothing has it (keyboard or remote), else the next Tab leads to it; a field being typed in keeps the focus
   const bannersKey = [alarmShown ? `a:${alarmShown.id}` : '', banner ? `b:${banner.id}` : '', ringBanner ? `r:${ringBanner.key}` : ''].filter(Boolean).join('|'), bannersSeen = useRef(''), bannerNext = useRef(false);

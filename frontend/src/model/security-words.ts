@@ -1,6 +1,24 @@
 /* What the Security tile and panel say (docs/SECURITY.md): pure, so it is tested under Node. */
 import type { Key, T } from '../i18n/index.ts';
-import { allShut, lostValves, openOnes, silentOnes, countdown, valveLabel, valveDead, DEAD_BATTERY, type DevInfo, type Guarded, type Hazard, type Security, type Valve } from './security.ts';
+import { allShut, lostValves, openOnes, silentOnes, countdown, valveLabel, valveDead, waterShut, DEAD_BATTERY, type DevInfo, type Guarded, type Hazard, type Security, type Valve } from './security.ts';
+import { zoneOption, houseDay } from '../runtime/zone.ts';
+/** «21:22» by the house's clock (the same in every language of the panel); a day that is not today gets its date: «10.12 21:22» */
+export const hm = (ms: number, now: number = Date.now()): string => { const time = new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...zoneOption() });
+  if (houseDay(ms) === houseDay(now)) return time; const d = String(houseDay(ms)); return `${d.slice(-2)}.${d.slice(-4, -2)} ${time}`; };
+/** a valve that closed with the leak (5 s before it to 2 min after it), or one whose time is only HA's restart — not one shut by hand at another time */
+export const closedByLeak = (s: Pick<Security, 'leak'>, v: Pick<Valve, 'since'>): boolean => !!s.leak && (v.since === null || (v.since >= s.leak.at - 5000 && v.since <= s.leak.at + 120000));
+/** W-01 / answer 3 (owner, 12.12.2026): the water kept shut, in one line — «Вода перекрыта после протечки в 21:22 · Кухня, раковина» when the
+ *  house's leak automation shut it, «Кран горячей воды (Кухня) закрыт с 14:05» when one valve was closed by hand, «Вода перекрыта с …» for all.
+ *  Null when nothing is shut (or «Отпуск» keeps it shut on purpose). A time that is only HA's restart is not said. */
+export function waterShutText(s: Security, t: T): string | null {
+  const shut = waterShut(s); if (!shut.length) return null;
+  const firstClosed = Math.min(...shut.map(v => v.since ?? Infinity)), leak = s.leak && shut.some(v => closedByLeak(s, v)) ? s.leak : null;
+  if (leak) return sk(t, 'say.waterShutLeak', { t: hm(leak.at), place: leak.place ? ` · ${leak.place}` : '' });
+  const when = Number.isFinite(firstClosed) ? hm(firstClosed) : null, all = shut.length === s.valves.length;
+  if (all && s.valves.length > 1 || all && !shut[0].name) return when ? sk(t, 'say.waterShut', { t: when }) : sk(t, 'say.waterShutNoTime');
+  const v = shut[0], name = `${valveLabel(v, sk(t, 'valveName'))}${s.valves.length > 1 && v.room ? ` (${v.room})` : ''}`;
+  return when ? sk(t, 'say.valveShut', { name, t: when }) : sk(t, 'say.valveShutNoTime', { name });
+}
 export const sk = (t: T, k: string, p?: Record<string, string | number>) => t(`sec.${k}` as Key, p);
 const isHazard = (x: Guarded | Hazard): x is Hazard => 'what' in x;
 /** Sentences one after another for a screen reader: a full stop between them, but none after a part that already ends with its own mark
@@ -25,6 +43,8 @@ export function stateWord(s: Security, t: T): string {
 export function tileWord(s: Security, t: T, left: number | null = null): string {
   const st = s.alarm.state; if (s.hazards.some(h => h.alarm)) return stateWord(s, t);
   if (st === 'pending' || st === 'arming') return `${sk(t, `tile.${st}`)}${left !== null ? ` ${countdown(left)}` : ''}`; // a no-break space: the seconds never fall onto a line of their own
+  // W-01: «Снято» said nothing while the water stood shut after a leak; the tile says the water (not in «Отпуск», where that is the plan)
+  if (st === 'disarmed' && waterShut(s).length) return sk(t, allShut(s) ? 'tile.waterShut' : 'tile.valveShut');
   return st === 'disarmed' ? sk(t, 'tile.disarmed') : stateWord(s, t);
 }
 /** «входная дверь», «левое окно · Гостиная», «датчик газа · Кухня» */
@@ -40,6 +60,7 @@ export function sentence(s: Security, t: T, home: number, guests: boolean): stri
 }
 function hazardSentence(s: Security, t: T, hz: Hazard): string {
   const at = (h: Hazard) => `${h.room || h.name}${h.spot ? `, ${h.spot}` : ''}`;
+  if (hz.stale) return joined(hz.what !== 'leak' ? sk(t, `say.${hz.what}`, { room: at(hz) }) : sk(t, allShut(s) ? (s.valves.length > 1 ? 'say.leakShutN' : 'say.leakShut') : 'say.leak', { room: at(hz) }), sk(t, 'say.stale'));
   if (hz && hz.what !== 'leak') return sk(t, `say.${hz.what}`, { room: at(hz) });
   // «Кран воды закрыт» with one valve, «Краны воды закрыты» once every one of several is shut; while one still lets water through: «Перекройте воду»
   return sk(t, allShut(s) ? (s.valves.length > 1 ? 'say.leakShutN' : 'say.leakShut') : 'say.leak', { room: at(hz) });
@@ -57,6 +78,8 @@ function calmSentence(s: Security, t: T, home: number, guests: boolean): string 
   // A-01 (audit 06.12.2026): a valve with a dead battery answers but may not close — said like a lost one, before the quiet sensors
   const dead = s.valves.filter(valveDead);
   if (dead.length) return t('fx.say.valveDead' as Key, { what: valveWhere(dead[0], t) });
+  // W-01: the water kept shut after a leak (or by hand) is said instead of «Дверь и окна закрыты» — the house looked like any other day
+  const shut = waterShutText(s, t); if (shut) return shut;
   if (silent.length) return silent.length === 1 ? sk(t, 'say.silent1', { what: where(silent[0], t) }) : sk(t, 'say.silentN', { n: silent.length });
   if (guests && !home) return sk(t, 'say.guests');
   return sk(t, 'say.closed');
@@ -82,7 +105,7 @@ export function devicesWord(s: Security, t: T): string {
 /** What a door or a window says now. */
 export const guardedNow = (g: Guarded, t: T, time: string): string => g.open === null ? sk(t, 'silent') : g.open ? sk(t, 'openSince', { t: time }) + (g.bypassed ? ` · ${sk(t, 'bypassed')}` : '') : sk(t, 'closed');
 /** What a gas, smoke or water sensor says now: a silent one «не отвечает», never «сухо»; only a leak sensor that has not reported yet «ждёт первого срабатывания». */
-export const hazardWord = (h: Hazard, t: T): string => h.alarm ? sk(t, `${h.what}Now`) : h.alarm === false ? sk(t, h.kind === 'leak' ? 'dry' : 'calmGas') : h.silent ? sk(t, 'silent') : sk(t, 'waitFirst');
+export const hazardWord = (h: Hazard, t: T): string => h.stale ? sk(t, h.what === 'leak' ? 'staleLeak' : h.what === 'gas' ? 'staleGas' : 'staleSmoke') : h.alarm ? sk(t, `${h.what}Now`) : h.fault ? sk(t, 'gasFault') : h.preheat ? sk(t, 'gasPreheat') : h.alarm === false ? sk(t, h.kind === 'leak' ? 'dry' : 'calmGas') : h.silent ? sk(t, 'silent') : sk(t, 'waitFirst');
 export const hazardName = (h: Hazard, t: T): string => `${sk(t, h.what)}${h.spot ? ` · ${h.spot}` : ''}`;
 /** Arming is one tap, unless a sensor does not answer: then the panel says which one the guard will not see and asks. */
 export function armWarning(s: Security, t: T): string | null {
@@ -94,6 +117,8 @@ export function armWarning(s: Security, t: T): string | null {
 export function valveOpenAsk(s: Security, t: T, v: Valve | null = s.valve): { text: string; leak: boolean } {
   const wet = s.hazards.filter(h => h.kind === 'leak' && h.alarm), many = s.valves.length > 1 && !!v;
   const name = many && v ? valveLabel(v, sk(t, 'valveName')) : '', what = name && v ? `${name.charAt(0).toLowerCase()}${name.slice(1)}${v.room ? ` (${v.room})` : ''}` : '';
+  // W-02 / answer 1А (owner, 12.12.2026): dry again after a leak in the last day — the question names when and where, and asks to look first
+  if (!wet.length && s.leak) return { text: sk(t, many ? 'ask.valveOpenAfterN' : 'ask.valveOpenAfter', { t: hm(s.leak.at), place: s.leak.place ? ` (${s.leak.place})` : '', name: what }), leak: true };
   return wet.length ? { text: sk(t, many ? 'ask.valveOpenLeakN' : 'ask.valveOpenLeak', { room: wet.map(h => `${h.room || h.name}${h.spot ? `, ${h.spot}` : ''}`).join('; '), name: what }), leak: true } : { text: sk(t, many ? 'ask.valveOpenN' : 'ask.valveOpen', { name: what }), leak: false };
 }
 /** What the live region announces: only the states a person must hear about (an alarm, gas, water, the entry delay, a tamper), else nothing. */

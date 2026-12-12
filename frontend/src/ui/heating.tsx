@@ -106,9 +106,13 @@ function roomWord(r: HeatRoom, t: T, now: number) {
 }
 /** « в Гостиной» / « din Гостиная» / « in Гостиная»: where the house's thermostat hangs, from its area in HA; nothing when it has none */
 const thermoWhere = (h: Heating, t: T, lang: Lang) => { const n = h.thermostatRoom?.trim(); return !n ? '' : ' ' + (lang === 'ru' ? (declinable(n) ? inRoomRu(n) : `(${n})`) : tk(t, 'thermoIn', { room: n })); };
+/** «Котёл остановился: ошибка F.28 — не разжёгся, проверьте газ…»: the code and, when the house knows it, what it means (the same table as the push) */
+const boilerErrorWords = (code: string, t: T, key: string) => { const what = t(`fx.boiler.e${code}` as Key); return t(key as Key, { code, what: what === `fx.boiler.e${code}` ? '' : ` — ${what}` }); };
 function sentence(h: Heating, t: T, lang: Lang): string {
   if (!h.systemKnown) return tk(t, 'noState');
   if (!h.system) return tk(t, 'offSentence');
+  // H-02: the boiler stopped with its own error — said first: nothing heats until it is cleared at the boiler
+  if (h.boiler.error) return boilerErrorWords(h.boiler.error, t, 'fx.boiler.errorSay');
   // the boiler's pressure is something to do now («подпитайте»): it is said before a thermostat that does not answer
   if (h.boiler.pressureLow || h.boiler.pressureHigh) return tk(t, h.boiler.pressureLow ? 'pressureLow' : 'pressureHigh', { v: h.boiler.pressure === null ? '—' : h.boiler.pressure.toLocaleString(LOC[lang], { maximumFractionDigits: 2 }) });
   if (!h.thermostatOnline) return tk(t, 'screenOff', { where: thermoWhere(h, t, lang) });
@@ -313,7 +317,7 @@ export function HeatingPanel({ h, host, t, lang, now, sensors }: { h: Heating; h
       <div className="at-heat-hero-ctl">
         {h.system || !h.systemKnown ? <div className="at-heat-hero-temp"><Stepper value={st.shown} text={text} onStep={st.step} t={t} label={tk(t, 'houseTemp')} wait={offline} onWait={() => ui.refuse('house')} atMin={st.atMin} atMax={st.atMax} pending={st.pending} /><small className="at-heat-cap">{caption(h, t, lang)}</small></div> : <div className="at-heat-hero-temp"><b className="at-heat-offword">{tk(t, 'offWord')}</b><small className="at-heat-cap">{tk(t, 'offHint', { where: thermoWhere(h, t, lang) })}</small></div>}
         <ul className="at-heat-hero-facts">
-        {partsOf(h).boiler && <li className={h.boiler.online && h.boiler.relay === true && h.boiler.flame === false ? '' /* CL-10 (audit 06.12.2026): a pause between firings is not a fault */ : (m => m ? `is-${m}` : '')(boilerMark(h.boiler))}><Icon name={!h.boiler.online || h.boiler.relay === null ? 'warning' : 'flame'} size={15} />{!h.boiler.online ? tk(t, 'f.boilerOff') : h.boiler.relay === null ? tk(t, 'b.relayLost') : h.boiler.flame ? tk(t, 'f.burning', { v: setT(h.boiler.flow === null ? null : Math.round(h.boiler.flow), lang) }) : h.boiler.flame === null ? tk(t, 'b.flameUnknown') : h.boiler.relay === true ? t((h.boiler.flow === null ? 'fx.boiler.pause' : 'fx.boiler.pauseFlow') as Key, { v: setT(h.boiler.flow === null ? null : Math.round(h.boiler.flow), lang) }) : tk(t, 'f.rest')}</li>}
+        {partsOf(h).boiler && <li className={h.boiler.error ? 'is-warn' : h.boiler.online && h.boiler.relay === true && h.boiler.flame === false ? '' /* CL-10 (audit 06.12.2026): a pause between firings is not a fault */ : (m => m ? `is-${m}` : '')(boilerMark(h.boiler))}><Icon name={!h.boiler.online || h.boiler.relay === null || h.boiler.error ? 'warning' : 'flame'} size={15} />{h.boiler.error ? boilerErrorWords(h.boiler.error, t, 'fx.boiler.error') : !h.boiler.online ? tk(t, 'f.boilerOff') : h.boiler.relay === null ? tk(t, 'b.relayLost') : h.boiler.flame ? tk(t, 'f.burning', { v: setT(h.boiler.flow === null ? null : Math.round(h.boiler.flow), lang) }) : h.boiler.flame === null ? tk(t, 'b.flameUnknown') : h.boiler.relay === true ? t((h.boiler.flow === null ? 'fx.boiler.pause' : 'fx.boiler.pauseFlow') as Key, { v: setT(h.boiler.flow === null ? null : Math.round(h.boiler.flow), lang) }) : tk(t, 'f.rest')}</li>}
         <li><Icon name="thermo" size={15} />{!h.thermostatOnline ? tk(t, 'f.screenOff', { where: thermoWhere(h, t, lang) }) : h.thermostatModeKnown ? tk(t, 'f.screen', { where: thermoWhere(h, t, lang) }) : tk(t, 'f.screenModeUnknown', { where: thermoWhere(h, t, lang) })}</li>
         <li className={openN || deafN ? 'is-warn' : ''}><Glyph d={WIN} />{[openN ? tk(t, 'f.winOpen', { n: openN }) : '', deafN ? tk(t, 'f.winSilent', { n: deafN }) : ''].filter(Boolean).join(' · ') || tk(t, 'f.winClosed')}</li>
       </ul>

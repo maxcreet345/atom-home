@@ -10,9 +10,11 @@ import type { Registry } from '../model/registry.ts';
 import type { HouseConfig } from '../model/config.ts';
 import { errorText, locales, type Lang } from './format.ts';
 import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, valveDead, hazardDead, valveLabel, valveTrouble, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
-import { houseToday } from '../runtime/zone.ts';
-import { announcement, armWarning, devicesWord, failLine, faultWords, groupSummary, joined, guardedNow, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, where } from '../model/security-words.ts';
+import { houseToday, houseDay, zoneOption } from '../runtime/zone.ts';
+import { hm as clock, closedByLeak, announcement, armWarning, devicesWord, failLine, faultWords, groupSummary, joined, guardedNow, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, where } from '../model/security-words.ts';
 import { people } from '../model/people.ts';
+import { readWaterEvents, type WaterEvent } from '../model/water-log.ts';
+import type { LogRow } from '../model/office-security.ts';
 import { useSlotSize } from './slot-size.ts';
 import { NO_RETURN_DAY } from '../model/heating.ts';
 /** The alarm panel went silent while «Отпуск» was on its way (ST-06): the sequence stops, the panel says «Нет связи с охраной». */
@@ -57,7 +59,9 @@ export function SecurityTile({ s, registry, config, t, lang, onOpen, offline = f
   // HOME-05 (audit 02.12.2026): without the house the tile said «Снято · Дверь и окна закрыты» as if it knew — a false «all calm» about the alarm.
   // Now it says it does not know and what it last heard; an alarm, gas or water last heard stays as it was (it is never quietened by a lost link).
   const loud = s.hazards.some(h => h.alarm) || s.alarm.state === 'triggered' || s.alarm.state === 'pending', stale = offline && !loud;
-  const word = stale ? sk(t, 'tile.offline') : tileWord(s, t, left), say = stale ? sk(t, 'say.offline', { last: stateWord(s, t) }) : sentence(s, t, home, guests);
+  const word = stale ? sk(t, 'tile.offline') : tileWord(s, t, left), said = stale ? sk(t, 'say.offline', { last: stateWord(s, t) }) : sentence(s, t, home, guests);
+  // the word already says «Вода перекрыта»: the line under it says only the rest («После протечки в 21:22 · Кухня, раковина»), not the same words twice
+  const say = !stale && word === sk(t, 'tile.waterShut') && said.startsWith(word) ? (r => r.charAt(0).toUpperCase() + r.slice(1))(said.slice(word.length).trim()) || said : said;
   return <div className={`ah-tile hm-card at-sec-tile at-osec-tile at-house-tile is-${stale ? 'off' : tone} ${!stale && ARMED_ST.includes(s.alarm.state) ? 'is-st-armed' : ''} ${stale ? 'is-offline' : ''}`}>
     <button type="button" className="ah-tile-hit" aria-label={stale ? `${sk(t, 'title')}: ${joined(word, say)}` : tileLabel(s, t, home, guests)} onClick={onOpen}>
       {/* the ring and the name, the state big, one sentence: a narrow tile (a 3-column phone) keeps only the ring and the state, so a delay's seconds ride in the word */}
@@ -85,6 +89,8 @@ type Dev = { id: string; room: string; name: string; art: 'door' | 'window' | 'g
 export interface MotionSensor { id: string; name: string; room: string; on: boolean | null; since: number | null }
 type SecGroup = 'doors' | 'water' | 'fire' | 'motion';
 const GROUP_ORDER: SecGroup[] = ['doors', 'water', 'fire', 'motion'];
+/** G-03 (audit 12.12.2026): «Газ и дым» only where there is a smoke or CO sensor; a house with gas alone says «Газ» */
+const groupLabel = (s: Security) => (g: SecGroup): string => g === 'fire' && !s.hazards.some(h => h.what === 'smoke' || h.what === 'co') ? 'group.gas' : `group.${g}`;
 const groupOf = (d: Dev): SecGroup => d.art === 'door' || d.art === 'window' ? 'doors' : d.art === 'leak' || d.art === 'valve' ? 'water' : d.art === 'gas' ? 'fire' : 'motion';
 /** «Безопасность» as a page of its own (1.27.0): the same panel, its devices grouped — doors and windows, water, gas and smoke, motion — and
  * `aside` (the way to the cameras) under the alarm's own card. No new command and no new question: what it sends and asks is what it did. */
@@ -187,17 +193,18 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
       <div className="at-osec-dev-hit is-static">
         <span className="at-osec-pic"><HouseArt kind="valve" /></span>
         <span className="at-osec-dev-text"><b>{name}</b>{v?.room && <small>{v.room}</small>}
-          <span className={`at-osec-now ${v && valveTrouble(s, v) ? 'is-warn' : ''}`}>{!v ? sk(t, 'valveMissing') : vs === 'closed' ? sk(t, s.vacation?.on ? 'valveClosedVac' : 'valveClosed') : vs === 'open' ? sk(t, 'valveOpen') : vs === 'moving' ? sk(t, 'valveMoving') : vs === 'offline' ? sk(t, 'valveOffline') : sk(t, 'noData')}{v && valveDead(v) ? ` · ${t('fx.valveDead' as Key)}` /* A-01 (audit 06.12.2026) */ : ''}</span>
+          <span className={`at-osec-now ${v && valveTrouble(s, v) ? 'is-warn' : ''}`}>{!v ? sk(t, 'valveMissing') : vs === 'closed' ? (s.vacation?.on ? sk(t, 'valveClosedVac') : s.leak && closedByLeak(s, v) ? sk(t, 'valveClosedLeak', { t: clock(s.leak.at) }) /* W-18: why it is closed */ : sk(t, 'valveClosed')) : vs === 'checking' ? sk(t, 'valveChecking') /* W-07: right after a restart */ : vs === 'open' ? sk(t, 'valveOpen') : vs === 'moving' ? sk(t, 'valveMoving') : vs === 'offline' ? sk(t, 'valveOffline') : sk(t, 'noData')}{v && valveDead(v) ? ` · ${t('fx.valveDead' as Key)}` /* A-01 (audit 06.12.2026) */ : ''}</span>
           {v && v.battery !== null && <span className="at-osec-icons"><Battery v={v.battery} /></span>}
           {s.exercise?.on && <small>{sk(t, 'exercise', { n: String(s.exercise.days ?? 7), t: s.exercise.time ?? '03:00' })}</small>}</span>
         {/* closing is one tap (the safe way); opening always asks, and with a wet leak sensor the question says so and keeping it closed comes first */}
-        {v && <button type="button" className="hm-pill at-sec-valve-btn" aria-label={sk(t, 'valveAct', { name: `${name}${s.valves.length > 1 && v.room ? ` · ${v.room}` : ''}`, do: valveDo })} disabled={offline || vs === 'offline'} aria-disabled={valveWaits || undefined} aria-busy={valveWaits || undefined} onClick={e => { if (valveWaits) return; if (vs === 'closed') question('valve', e.currentTarget, v.id); else send(`valve:close:${v.id}`, `valve:${v.id}`, call('valve', 'close_valve', { entity_id: v.id })); }}>{valveDo}</button>}
+        {v && <button type="button" className="hm-pill at-sec-valve-btn" aria-label={sk(t, 'valveAct', { name: `${name}${s.valves.length > 1 && v.room ? ` · ${v.room}` : ''}`, do: valveDo })} disabled={offline || vs === 'offline' || vs === 'checking'} aria-disabled={valveWaits || undefined} aria-busy={valveWaits || undefined} onClick={e => { if (valveWaits) return; if (vs === 'closed') question('valve', e.currentTarget, v.id); else send(`valve:close:${v.id}`, `valve:${v.id}`, call('valve', 'close_valve', { entity_id: v.id })); }}>{valveDo}</button>}
       </div>
       {v && err && errAt === `valve:${v.id}` && <small className="at-sec-err" role="alert">{failLine(sk(t, 'fail'), err)}</small>}
       {asking && valveAsk && <Ask text={valveAsk.text} yes={sk(t, 'ask.valveOpenYes')} no={valveAsk.leak ? sk(t, 'ask.valveKeep') : sk(t, 'ask.no')} danger={valveAsk.leak} onYes={answer} onNo={closeAsk} />}
     </div>; };
   const valveCards = () => missingShown ? [valveCard(null)] : valvesShown.map(valveCard);
   // the groups in their order, the one with an alarm first (trouble first, as the flat list had it); a group with nothing in it is not drawn
+  const groupKey = groupLabel(s);
   const groups = GROUP_ORDER.map(g => ({ g, list: shown.filter(d => groupOf(d) === g), valve: g === 'water' && (valvesShown.length > 0 || missingShown) })).filter(x => x.list.length || x.valve)
     .map((x, i) => ({ ...x, i, worst: Math.min(...x.list.map(rank), x.valve && valvesShown.some(v => valveTrouble(s, v)) ? 1 : 3) })).sort((a, b) => (a.worst === 0 ? 0 : 1) - (b.worst === 0 ? 0 : 1) || a.i - b.i);
   // a group is its summary and its trouble (owner 20.11.2026): «Двери и окна · Всё закрыто · 12»; what needs attention is shown at once, the rest
@@ -253,14 +260,14 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
     guardOn && !!aside && { key: 'sec:cams', block: true, span: { w: 5, h: 1 }, label: t('cams.title'), node: aside },
     // the sensors at a glance beside the guard: one line a group, a tap opens «Датчики»
     guardOn && { key: 'sec:glance', block: true, span: { w: 5, h: 1 }, label: sk(t, 'tab.sensors'), node: <div className="at-osec-glance">{groups.map(({ g, list }) => { const valveBad = g === 'water' ? valvesShown.filter(v => valveTrouble(s, v)).length : 0, bad = list.some(trouble) || valveBad > 0;
-      return <button type="button" className={`at-osec-glance-row ${bad ? 'is-bad' : ''}`} onClick={() => setTab('sensors')}><b>{sk(t, `group.${g}`)}</b><small>{summary(g, list, valveBad)}</small><Chevron /></button>; })}</div> },
+      return <button type="button" className={`at-osec-glance-row ${bad ? 'is-bad' : ''}`} onClick={() => setTab('sensors')}><b>{sk(t, groupKey(g))}</b><small>{summary(g, list, valveBad)}</small><Chevron /></button>; })}</div> },
     (tab === 'sensors' || tab === 'all') && { key: 'sec:sensors', block: true, label: sk(t, 'devices'), node: <section className="at-osec-devs">
       <div className="hm-section-head"><h2>{sk(t, 'devices')}</h2><small>{devicesWord(s, t)}</small></div>
       <div className="at-osec-chips" role="group" aria-label={t('ui.rooms')}>{/* a filter of the list below, not tabs: buttons with a pressed one (tabs would owe the arrow keys) */}{[{ id: 'all', name: sk(t, 'allRooms') }, ...rooms.map(r => ({ id: r, name: r }))].map(r => <button type="button" aria-pressed={room === r.id} className={room === r.id ? 'is-on' : ''} onClick={() => setRoom(r.id)}>{r.name}</button>)}</div>
       <div className="at-osec-list">
         {groups.map(({ g, list, valve }) => { const valveBad = g === 'water' ? valvesShown.filter(v => valveTrouble(s, v)).length : 0, rest = list.filter(d => !trouble(d)), wide = all.has(g);
           return <div className={`at-osec-gsum ${list.some(trouble) || valveBad ? 'is-bad' : ''}`} key={`g:${g}`}>
-            <h3 className="at-osec-group-h"><span>{sk(t, `group.${g}`)}</span><small>{summary(g, list, valveBad)}</small></h3>
+            <h3 className="at-osec-group-h"><span>{sk(t, groupKey(g))}</span><small>{summary(g, list, valveBad)}</small></h3>
             {list.filter(trouble).map(card)}
             {valve && valveCards()}
             {wide && rest.map(card)}
@@ -268,7 +275,7 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
           </div>; })}
       </div>
     </section> },
-    (tab === 'log' || tab === 'all') && { key: 'sec:log', block: true, label: sk(t, 'tab.log'), node: <SecurityFeed alarmId={s.alarm.id} alarmState={st} people={persons} host={host} t={t} lang={lang} armed={armedWord} /> },
+    (tab === 'log' || tab === 'all') && { key: 'sec:log', block: true, label: sk(t, 'tab.log'), node: <><SecurityFeed alarmId={s.alarm.id} alarmState={st} people={persons} host={host} t={t} lang={lang} armed={armedWord} /><WaterFeed s={s} people={persons} host={host} t={t} lang={lang} /></> },
     (tab === 'settings' || tab === 'all') && { key: 'sec:settings', block: true, label: sk(t, 'tab.settings'), node: <div className="at-osec-set">
       {admin && <SecuritySettings s={s} host={host} t={t} lang={lang} />}
       <details className="at-sec-sec at-sec-how"><summary className="hm-section-head"><h2>{sk(t, 'how')}</h2></summary>
@@ -329,5 +336,31 @@ function SecuritySettings({ s, host, t, lang }: { s: Security; host: Host; t: T;
       </div>}
     </div>
     {ui.err && !ui.errAt.startsWith('load:') && <p className="at-sec-err" role="alert">{failLine(sk(t, 'set.error'), ui.err)}</p>}
+  </section>;
+}
+
+/** W-13 (audit 12.12.2026): water and gas of the last week in the journal — a leak (its flaps as one line), dry again, the valves and who turned them. */
+function WaterFeed({ s, people: ppl, host, t, lang }: { s: Security; people: Array<{ user: string | null; name: string }>; host: Host; t: T; lang: Lang }) {
+  const [rows, setRows] = useState<WaterEvent[] | null>(null), online = host.online;
+  const sensors = s.hazards.filter(h => h.what === 'leak' || h.what === 'gas').map(h => ({ id: h.id, what: `${h.room || h.name}${h.spot ? `, ${h.spot}` : ''}`, gas: h.what === 'gas' })), valves = s.valves.map(v => ({ id: v.id, what: `${valveLabel(v, sk(t, 'valveName'))}${s.valves.length > 1 && v.room ? ` · ${v.room}` : ''}` }));
+  const ids = [...sensors.map(x => x.id), ...valves.map(x => x.id)], key = ids.join(','), wetKey = s.hazards.map(h => `${h.id}:${h.alarm}`).join(',') + s.valves.map(v => v.state).join(',');
+  useEffect(() => { let alive = true; if (!host.ws || !online || !ids.length) { if (!ids.length) setRows([]); return; }
+    host.ws<LogRow[]>({ type: 'logbook/get_events', start_time: new Date(Date.now() - 7 * 864e5).toISOString(), entity_ids: ids }).then(r => { if (alive) setRows(readWaterEvents(Array.isArray(r) ? r : [], sensors, valves, ppl)); }, () => { if (alive) setRows([]); });
+    return () => { alive = false; }; }, [host, key, wetKey, online, t, ppl.map(p => `${p.user}:${p.name}`).join(',')]);
+  const list = (rows ?? []).slice(0, 12);
+  // days by the house's calendar, as the times are (a phone abroad must not move an event near midnight to another day)
+  const day = (ms: number) => { const d = houseDay(ms), today = houseDay(), y = houseDay(Date.now() - 864e5); return d === today ? t('osec.today' as Key) : d === y ? t('osec.yesterday' as Key) : new Date(ms).toLocaleDateString(locales[lang], { day: 'numeric', month: 'long', ...zoneOption() }); };
+  const by = (e: WaterEvent) => e.by === 'auto' ? sk(t, 'ev.auto') : e.by === 'hand' ? sk(t, 'ev.notApp') : e.by ?? '';
+  const head = (e: WaterEvent) => e.kind === 'closed' || e.kind === 'opened' ? `${e.what} ${sk(t, `ev.${e.kind}`)}` : `${sk(t, `ev.${e.kind}`)} · ${e.what}`;
+  let last = '';
+  return <section className="at-osec-feed at-sec-waterfeed">
+    <div className="hm-section-head"><h2>{sk(t, 'feedWater')}</h2></div>
+    {rows === null ? <p className="at-osec-empty">{host.ws ? '…' : sk(t, 'noData')}</p> : !list.length ? <p className="at-osec-empty">{sk(t, 'feedWater.none')}</p>
+      : <div className="at-osec-events">{list.map(e => { const d = day(e.when), h = d !== last; last = d; const alarm = e.kind === 'leak' || e.kind === 'gas'; return <Fragment key={`${e.kind}:${e.what}:${e.when}`}>
+        {h && <h3>{d}</h3>}
+        <div className={`at-osec-ev is-${alarm ? 'triggered' : e.kind === 'closed' ? 'armed' : 'disarmed'}`}>
+          <span className="at-osec-ev-top"><Ring kind={alarm ? 'alert' : e.kind === 'closed' ? 'closed' : 'open'} size={22} tone={alarm ? 'alarm' : 'off'} /><small>{clock(e.when)}</small></span>
+          <b>{head(e)}{e.flaps ? ` · ${sk(t, 'ev.flaps', { n: e.flaps.n, s: e.flaps.seconds })}` : ''}{e.by ? ` · ${by(e)}` : ''}</b>
+        </div></Fragment>; })}</div>}
   </section>;
 }

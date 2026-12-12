@@ -31,6 +31,7 @@ export interface Boiler {
   online: boolean; flame: boolean | null; flow: number | null; flowTarget: number | null; ret: number | null;
   dhw: number | null; dhwTarget: number | null; /** the boiler as the house names it in HA, or null (the card then says «Котёл») */ name: string | null; pressure: number | null; relay: boolean | null; state: string | null;
   /** the house's own Threshold helpers (≤ 0,8 / > 2,8 bar with hysteresis), else the manual's norm */ pressureLow: boolean; pressureHigh: boolean;
+  /** H-02 (audit 12.12.2026): the boiler's own error code over eBUS («28» for F.28), null when it reports none */ error?: string | null;
 }
 export type Scenario = 'home' | 'sleep' | 'away' | 'eco' | 'vacation';
 export interface Heating {
@@ -139,7 +140,8 @@ export function readHeating(reg: Registry, now = Date.now(), layout?: HeatLayout
     security: (a => a ? { id: 'alarm_control_panel.alarmo', state: a.state, mode: typeof a.attributes.arm_mode === 'string' ? a.attributes.arm_mode : null, vacation: ((Number(a.attributes.supported_features) || 0) & 32) === 32 } : null)(s('alarm_control_panel.alarmo')),
     rooms,
     boiler: { online: busOn /* CL-04 (audit 06.12.2026): the bus answers — the boiler is on the line; a flow temperature not sent yet after HA's restart is «—», not «не на связи» */, flame: !busOn ? null : flame === 'on' ? true : flame === 'off' ? false : null, flow: B2('flow_temp'), flowTarget: B2('flow_temp_target'), ret: B2('return_temp'),
-      dhw: B2('dhw_temp'), dhwTarget: (x => x === null || x <= 0 ? null : x)(B2('dhw_temp_target')) /* the bus says 0 when the boiler has no target for hot water: not a target */, name: boilerName(reg), pressure, pressureLow: pressure !== null && (pLow ?? pressure < 1), pressureHigh: pressure !== null && (pHigh ?? pressure > 2.5), relay: relay === 'on' ? true : relay === 'off' ? false : null, state: s('sensor.kitchen_boiler_state_code')?.state ?? null },
+      dhw: B2('dhw_temp'), dhwTarget: (x => x === null || x <= 0 ? null : x)(B2('dhw_temp_target')) /* the bus says 0 when the boiler has no target for hot water: not a target */, name: boilerName(reg), pressure, pressureLow: pressure !== null && ((pLow ?? pressure < 1) || pressure < 0.6 /* H-02: the raw sensor clearly low — the helper reads a system pressure that can freeze */),
+      error: (x => busOn && x !== undefined && /^\d+$/.test(x) && Number(x) > 0 ? String(Number(x)) : null)(s('sensor.kitchen_boiler_error_1')?.state), pressureHigh: pressure !== null && (pHigh ?? pressure > 2.5), relay: relay === 'on' ? true : relay === 'off' ? false : null, state: s('sensor.kitchen_boiler_state_code')?.state ?? null },
     outdoor: { temp: street(reg).temp /* the street sensor in the shade, the forecast when it is silent (owner, 30.11.2026) */, state: weather ? S[weather].state : null },
     parts: ALL_PARTS, ids: LEGACY_IDS,
   };
@@ -147,7 +149,7 @@ export function readHeating(reg: Registry, now = Date.now(), layout?: HeatLayout
 export const heatingRooms = (h: Heating) => h.rooms.filter(r => r.action === 'heating').length;
 /** What the tile and the hero say first. */
 export type HeatTone = 'heat' | 'calm' | 'off' | 'warn';
-export function heatTone(h: Heating): HeatTone { if (!h.systemKnown) return 'warn'; if (!h.system) return 'off'; if (heatTrouble(h).length || h.boiler.pressureLow || h.boiler.pressureHigh) return 'warn'; return heatingRooms(h) ? 'heat' : 'calm'; }
+export function heatTone(h: Heating): HeatTone { if (!h.systemKnown) return 'warn'; if (!h.system) return 'off'; if (heatTrouble(h).length || h.boiler.pressureLow || h.boiler.pressureHigh || h.boiler.error) return 'warn'; return heatingRooms(h) ? 'heat' : 'calm'; }
 /** What is not answering, most important first: the thermostat, a room's head, the boiler's bus, the boiler's relay. The tile says it and is never calm with it. */
 export type HeatTrouble = { kind: 'thermostat' } | { kind: 'room'; room: HeatRoom } | { kind: 'boiler' } | { kind: 'relay' };
 export function heatTrouble(h: Heating): HeatTrouble[] {

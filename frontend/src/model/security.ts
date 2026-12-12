@@ -19,10 +19,16 @@ export interface Guarded extends DevInfo { id: string; name: string; room: strin
 /** `kind` groups and draws (gas-like or water), `what` names it: smoke and carbon monoxide are not «утечка газа».
  * `alarm: null` is either `silent` (the sensor does not answer: never «сухо») or a leak sensor that has not reported yet (`unknown` until its
  * first alarm — the owner's decision of 09.11.2026 for the storage room's sensor, book SECURITY.md п. 7: no «без связи» for it). */
-export interface Hazard extends DevInfo { id: string; name: string; room: string; /** where in the room, from the device's name: «котёл», «раковина» */ spot: string | null; kind: 'gas' | 'leak'; what: 'gas' | 'smoke' | 'co' | 'leak'; alarm: boolean | null; silent: boolean; since: number | null }
+export interface Hazard extends DevInfo { id: string; name: string; room: string; /** where in the room, from the device's name: «котёл», «раковина» */ spot: string | null; kind: 'gas' | 'leak'; what: 'gas' | 'smoke' | 'co' | 'leak'; alarm: boolean | null; silent: boolean; since: number | null;
+  /** W-09 (audit 12.12.2026): the sensor went quiet while it said «утечка»/«мокро» — the alarm stands, said as the last reading, until a real «сухо» */ stale?: boolean;
+  /** a gas sensor's own words beside the alarm (G-02): it reports a fault, or warms up after power returned */ fault?: boolean; preheat?: boolean }
 /** `offline` — the valve is `unavailable`: HA would quietly skip a command to it, so the panel sends none; `unknown` — it answers but has not said
  * where it stands. `name` is the device's own words after the room («Кран горячей воды»), null when it has none. */
-export interface Valve { id: string; name: string | null; room: string; state: 'open' | 'closed' | 'moving' | 'unknown' | 'offline'; /** its battery in percent (a Zigbee valve on batteries), null when it has none or does not answer (A-01, audit 06.12.2026) */ battery: number | null }
+export interface Valve { id: string; name: string | null; room: string;
+  /** `checking` (W-07, audit 12.12.2026): HA has just started and the valve's wrapper says «closed» before the valve itself answered — for about
+   *  a minute after every restart; never «закрыт», never a button */
+  state: 'open' | 'closed' | 'moving' | 'unknown' | 'offline' | 'checking';
+  /** when it came to its state, null when that is only the time HA started (W-14) */ since: number | null; /** its battery in percent (a Zigbee valve on batteries), null when it has none or does not answer (A-01, audit 06.12.2026) */ battery: number | null }
 export interface Security {
   alarm: { id: string; state: AlarmState; since: number | null; arming: string | null; bypassed: string[]; changedBy: string | null; delayEnds: number | null };
   guests: { id: string; on: boolean } | null;
@@ -36,7 +42,29 @@ export interface Security {
   exercise: { id: string; on: boolean; time: string | null; timeId: string | null; days: number | null; daysId: string | null } | null;
   /** the house's sockets and what «Отпуск» turns off: the label «Отпуск: выключать» on the switch (owner: everything but the fridge, a list to keep) */
   loads: Array<{ id: string; name: string; room: string; off: boolean }>;
+  /** W-01 (audit 12.12.2026): the house's own leak automation (id `security_leak`) went off in the last 24 h — when, and where it was wet
+   *  (the leak sensor that dried last; null when that cannot be told, e.g. after a restart) */
+  leak: { at: number; place: string | null } | null;
 }
+/** When Home Assistant started, if the states say so: a restart gives a large share of all states the same `last_changed` (to ten seconds).
+ *  A time equal to it is the restart's, not the device's own (W-14, audit 12.12.2026). Null when no such crowd is there. */
+export function restartAt(S: Record<string, StateRow>): number | null {
+  const ids = Object.keys(S); if (ids.length < 20) return null;
+  // the densest 30-second window of `last_changed` (a sliding one: a restart that straddles a ten-second mark is still one crowd)
+  const v = ids.map(id => ts(S[id].last_changed)).filter((x): x is number => x !== null).sort((a, b) => a - b);
+  let best = 0, start = 0; for (let i = 0, j = 0; i < v.length; i++) { while (v[i] - v[j] > 30000) j++; if (i - j + 1 > best) { best = i - j + 1; start = v[j]; } }
+  return best >= ids.length * 0.3 ? start : null;
+}
+/** a time that is only the restart's: within 90 s after it (MQTT entities come up late) */
+const byRestart = (v: number | null, r: number | null) => v !== null && r !== null && v >= r - 1000 && v - r < 90000;
+/** W-09: the last «утечка»/«мокро» of a sensor that then went quiet, kept while this panel runs (a real «сухо» clears it) */
+const lastWet = new Map<string, number>();
+/** every sensor seen wet, and when (not cleared by «сухо»): where the last leak was */
+const wetSeen = new Map<string, number>();
+/** a silent sensor's last «мокро» is kept at most this long */
+const STALE_KEEP = 12 * 36e5;
+/** for tests: forget what the panel remembered */
+export function forgetWet(): void { lastWet.clear(); wetSeen.clear(); }
 /** the label the vacation automation turns off (HA label registry, «Отпуск: выключать») */
 export const VACATION_LABEL = 'otpusk_vykliuchat';
 const ts = (v: string | undefined) => { const n = v ? Date.parse(v) : NaN; return Number.isFinite(n) ? n : null; };
@@ -81,13 +109,29 @@ export function readSecurity(reg: Registry, config?: HouseConfig, now: number = 
     const stem = id.replace(/_contact$/, ''), tamperId = `${stem}_tamper`;
     return { ...info(id, on(S[id].state) === null), id, name: tidy(id), room: roomOf(id), kind: (S[id].attributes.device_class === 'door' || /door/.test(id) ? 'door' : 'window') as Guarded['kind'], open: on(S[id].state), since: ts(S[id].last_changed), tamper: S[tamperId] ? on(S[tamperId].state) : null, bypassed: bypassed.includes(id) };
   }).sort((x, y) => Number(y.kind === 'door') - Number(x.kind === 'door') || x.room.localeCompare(y.room) || x.name.localeCompare(y.name));
-  const hazards: Hazard[] = Object.keys(S).filter(id => id.startsWith('binary_sensor.') && live(id) && ['gas', 'moisture', 'smoke', 'carbon_monoxide'].includes(String(S[id].attributes.device_class))).map(id => { const silent = on(S[id].state) === null && !(S[id].state === 'unknown' && S[id].attributes.device_class === 'moisture'); return { ...info(id, silent), id, name: tidy(id), room: roomOf(id), spot: (String(S[id].attributes.friendly_name ?? '').match(/\(([^)]+)\)/)?.[1] ?? '').replace(/^(tuya|ts\d+|zigbee).*$/i, '') || null, kind: (S[id].attributes.device_class === 'moisture' ? 'leak' : 'gas') as Hazard['kind'], what: WHAT[String(S[id].attributes.device_class)] ?? 'gas', alarm: on(S[id].state), silent, since: ts(S[id].last_changed) }; });
+  const boot = restartAt(S);
+  const gasActive = S['input_boolean.security_gas_alarm_active']?.state === 'on';
+  const sib = (id: string, re: RegExp) => { const e = ents.find(x => x.entity_id === id); const k = e?.device_id ? ents.find(x => x.device_id === e.device_id && re.test(x.entity_id) && S[x.entity_id])?.entity_id : undefined; return k ? on(S[k].state) : null; };
+  const hazards: Hazard[] = Object.keys(S).filter(id => id.startsWith('binary_sensor.') && live(id) && ['gas', 'moisture', 'smoke', 'carbon_monoxide'].includes(String(S[id].attributes.device_class))).map(id => {
+    const silent = on(S[id].state) === null && !(S[id].state === 'unknown' && S[id].attributes.device_class === 'moisture'); let alarm = on(S[id].state), stale = false;
+    const cls = String(S[id].attributes.device_class), quiet = S[id].state === 'unavailable' || S[id].state === 'unknown';
+    if (alarm === true) { const w = ts(S[id].last_changed) ?? now; lastWet.set(id, w); wetSeen.set(id, w); } else if (alarm === false) lastWet.delete(id);
+    if (lastWet.has(id) && now - lastWet.get(id)! > STALE_KEEP) lastWet.delete(id);
+    // the sensor fell silent while it said «утечка»: the alarm stands as its last reading (the gas automation keeps it in a helper over restarts)
+    if (quiet && (lastWet.has(id) || (cls === 'gas' && gasActive))) { alarm = true; stale = true; }
+    const since = ts(S[id].last_changed), gas = cls === 'gas';
+    return { ...info(id, silent), id, name: tidy(id), room: roomOf(id), spot: (String(S[id].attributes.friendly_name ?? '').match(/\(([^)]+)\)/)?.[1] ?? '').replace(/^(tuya|ts\d+|zigbee).*$/i, '') || null, kind: (cls === 'moisture' ? 'leak' : 'gas') as Hazard['kind'], what: WHAT[cls] ?? 'gas', alarm, silent, since: stale && lastWet.has(id) ? lastWet.get(id)! : byRestart(since, boot) ? null : since,
+      ...(stale ? { stale } : {}), ...(gas ? { fault: sib(id, /^binary_sensor\..*_fault$/) === true, preheat: sib(id, /^binary_sensor\..*_preheat$/) === true } : {}) };
+  });
   const devOf = (id: string) => { const e = ents.find(x => x.entity_id === id); return e?.device_id ? devs.find(d => d.id === e.device_id) ?? null : null; };
   const valveIds = Object.keys(S).filter(id => id.startsWith('valve.') && live(id));
   const valveId = pickValve(valveIds, config?.modules.security?.entities?.valve, id => `${id} ${String(S[id].attributes.friendly_name ?? '')} ${String(S[id].attributes.device_class ?? '')}`);
   // the valve's name is its device's, after the room: «Кухня · Кран горячей воды» → «Кран горячей воды» (the entity itself is only «Кран»)
   const valveName = (id: string) => { const d = devOf(id) as { name?: string | null; name_by_user?: string | null } | null, n = String(d?.name_by_user ?? d?.name ?? '').split(' · ').at(-1)!.replace(/\s*\([^)]*\)/g, '').trim(); return n || null; };
   const valveState = (v: string): Valve['state'] => v === 'open' ? 'open' : v === 'closed' ? 'closed' : v === 'opening' || v === 'closing' ? 'moving' : v === 'unavailable' ? 'offline' : 'unknown';
+  // W-07: right after a restart the valve's wrapper says «closed» until the valve answers (about a minute); its own switch is still «unknown» then
+  const settling = (id: string) => { const sw = `switch.${id.slice(6)}`, fresh = boot !== null ? now - boot < 120000 : now - (ts(S[id].last_changed) ?? 0) < 180000;
+    return fresh && ((S[sw] && ['unknown', 'unavailable'].includes(S[sw].state)) || byRestart(ts(S[id].last_changed), boot)); };
   const pick = (...names: string[]) => names.find(id => S[id]);
   // «Гости» is one switch for the heating and the guard (the heating's own, 09.11.2026); «Отпуск» is Alarmo's armed_vacation, its end the heating's return date
   const g = pick('input_boolean.house_guests', 'input_boolean.heating_guests'), ex = pick('input_boolean.water_valve_exercise');
@@ -103,8 +147,15 @@ export function readSecurity(reg: Registry, config?: HouseConfig, now: number = 
     .map(e => ({ id: e.entity_id, name: tidy(e.entity_id), room: roomOf(e.entity_id), off: (e.labels ?? []).includes(VACATION_LABEL) }))
     .sort((x, y) => x.room.localeCompare(y.room) || x.name.localeCompare(y.name));
   // the chosen one first, the others by room and name
-  const valves: Valve[] = valveIds.map(id => { const state = valveState(S[id].state); return { id, name: valveName(id), room: roomOf(id), state, battery: state === 'offline' ? null : infoOf(id).level }; })
+  const valves: Valve[] = valveIds.map(id => { let state = valveState(S[id].state); if (state === 'closed' && settling(id)) state = 'checking'; const since = ts(S[id].last_changed); return { id, name: valveName(id), room: roomOf(id), state, since: byRestart(since, boot) ? null : since, battery: state === 'offline' ? null : infoOf(id).level }; })
     .sort((x, y) => Number(y.id === valveId) - Number(x.id === valveId) || x.room.localeCompare(y.room) || (x.name ?? '').localeCompare(y.name ?? '') || x.id.localeCompare(y.id));
+  // W-01: the house's leak automation and when it went off; the place is the leak sensor that dried last (not a restart's crowd)
+  const leakAuto = Object.keys(S).find(id => id.startsWith('automation.') && S[id].attributes.id === 'security_leak'), leakAt = leakAuto ? ts(String(S[leakAuto].attributes.last_triggered ?? '')) : null;
+  // seen wet by this panel around the leak; else, opened later, the one leak sensor that turned dry within 3 h after it (two such — the place is not said)
+  const seen = hazards.filter(h => h.kind === 'leak' && h.alarm === false && leakAt !== null && (wetSeen.get(h.id) ?? -Infinity) >= leakAt - 60000);
+  const after = hazards.filter(h => h.kind === 'leak' && h.alarm === false && leakAt !== null && h.since !== null && h.since >= leakAt && h.since - leakAt < 3 * 36e5);
+  const dried = (seen.length ? seen : after.length === 1 ? after : []).sort((x, y) => (y.since ?? 0) - (x.since ?? 0));
+  const leak = leakAt !== null && now - leakAt < 864e5 ? { at: leakAt, place: dried[0] ? `${dried[0].room || dried[0].name}${dried[0].spot ? `, ${dried[0].spot}` : ''}` : null } : null;
   return {
     alarm: { id: alarmId, state: st, since: ts(a.last_changed), arming: armMode, bypassed, changedBy: typeof a.attributes.changed_by === 'string' ? a.attributes.changed_by : null, delayEnds: (st === 'arming' || st === 'pending') && Number.isFinite(delay) && delay > 0 ? (ts(a.last_changed) ?? Date.now()) + delay * 1000 : null },
     guests: g ? { id: g, on: S[g].state === 'on' } : null,
@@ -112,7 +163,7 @@ export function readSecurity(reg: Registry, config?: HouseConfig, now: number = 
     guarded, hazards,
     valves, valve: valves[0] ?? null,
     exercise: ex ? { id: ex, on: S[ex].state === 'on', time: exTime && /^\d\d:\d\d/.test(S[exTime].state) ? S[exTime].state.slice(0, 5) : null, timeId: exTime ?? null, days: exDays && Number.isFinite(Number(S[exDays].state)) ? Math.round(Number(S[exDays].state)) : null, daysId: exDays ?? null } : null,
-    loads,
+    loads, leak,
   };
 }
 export type SecTone = 'calm' | 'armed' | 'warn' | 'alarm' | 'off';
@@ -121,11 +172,13 @@ export function secTone(s: Security): SecTone {
   if (s.alarm.state === 'triggered' || s.hazards.some(h => h.alarm)) return 'alarm';
   // a sensor that does not answer guards nothing: the card is never calm with one (audit 09.11.2026)
   // a water valve that does not answer will not close on a leak, by the house's automation or by a button: never calm either
-  if (s.alarm.state === 'pending' || s.alarm.state === 'arming' || s.guarded.some(x => x.tamper) || s.alarm.state === 'unknown' || silentOnes(s).length || lostValves(s).length || s.valves.some(valveDead) || s.hazards.some(hazardDead)) return 'warn';
+  if (s.alarm.state === 'pending' || s.alarm.state === 'arming' || s.guarded.some(x => x.tamper) || s.alarm.state === 'unknown' || silentOnes(s).length || lostValves(s).length || s.valves.some(valveDead) || s.hazards.some(hazardDead) || waterShut(s).length || s.hazards.some(h => h.fault)) return 'warn';
   if (['away', 'guard', 'vacation'].includes(s.alarm.state)) return s.guarded.some(x => x.open && !x.bypassed) ? 'warn' : 'armed';
   return s.guarded.some(x => x.open) ? 'off' : 'calm';
 }
 export const openOnes = (s: Security) => s.guarded.filter(x => x.open);
+/** W-01 / answer 3 (owner, 12.12.2026): the valves that keep the water shut — after a leak or by hand — except in «Отпуск», where that is the plan */
+export const waterShut = (s: Security): Valve[] => s.vacation?.on ? [] : (s.valves ?? []).filter(v => v.state === 'closed');
 /** The water valves that do not answer (`unavailable`): a leak would not be shut by them. */
 export const lostValves = (s: Security): Valve[] => s.valves.filter(v => v.state === 'offline');
 /** A valve that needs a look: one that does not answer, or one that is closed — except in «Отпуск», where a shut valve is the plan, not trouble. */

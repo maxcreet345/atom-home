@@ -25,7 +25,8 @@ export function confirmWords(a: Action, deviceName: string, t: T, security: Secu
   const device = ungluedName(deviceName);
   // an owner's button that opens the water (`valve.*`, or `homeassistant.turn_on` at a valve: `mandatoryRisk`) names the leak the same way (CODEX-001)
   if (((a.domain === 'valve' && a.service === 'open_valve') || (a.risk === 'water' && a.id.startsWith('custom:'))) && security) {
-    const ask = valveOpenAsk(security, t);
+    // W-03 (audit 12.12.2026): the question names THIS valve — it named the first one (the bathroom's) whichever was being opened
+    const ask = valveOpenAsk(security, t, security.valves.find(v => v.id === a.entityId) ?? security.valve);
     if (ask.leak) return { text: ask.text, no: sk(t, 'ask.valveKeep'), yes: sk(t, 'ask.valveOpenYes'), leak: true };
   }
   // a clean started from an owner's button asks the vacuum's own question («Начать уборку всего дома? Робот поедет сразу»)

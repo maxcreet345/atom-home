@@ -6,6 +6,7 @@ import type { Key, T } from '../i18n/index.ts';
 import type { HomeDevice, EntityRef } from './discover.ts';
 import type { Security, Hazard } from './security.ts';
 import { openOnes, DEAD_BATTERY } from './security.ts';
+import { waterShutText } from './security-words.ts';
 import type { Heating } from './heating.ts';
 import { heatTrouble } from './heating.ts';
 import type { Vacuum } from './vacuum.ts';
@@ -15,7 +16,7 @@ import type { View } from '../runtime/route.ts';
 export type StatusTone = 'danger' | 'warn';
 /** Every kind the strip knows, in the order it lists them: danger first, then what only needs a look. Gas, smoke and CO stand before the entry
  *  delay, as the banner says them (HOME-25). */
-export const KIND_ORDER = ['alarm', 'carAlarm', 'gas', 'smoke', 'co', 'entry', 'leak', 'deadBattery', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'window', 'pressure', 'carTires', 'heating', 'appliance', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
+export const KIND_ORDER = ['alarm', 'carAlarm', 'gas', 'smoke', 'co', 'entry', 'leak', 'deadBattery', 'offline', 'waterShut', 'gasFault', 'boilerError', 'armedOpen', 'alarmLost', 'tamper', 'window', 'pressure', 'carTires', 'heating', 'appliance', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
 export type StatusKind = typeof KIND_ORDER[number];
 const DANGER: ReadonlySet<StatusKind> = new Set<StatusKind>(['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'deadBattery', 'offline']);
 /** One thing that needs a person: a chip on the strip. `place` is what a tap opens (null: nothing to open — the house is offline). */
@@ -25,6 +26,7 @@ export interface StatusInput {
   /** the panel reaches the house */ online: boolean;
   security: Security | null; heating: Heating | null; vacuum: Vacuum | null;
   /** an eBUS boiler module (a house without the heating model): its pressure in bar */ boiler?: { pressure: number | null } | null;
+  /** the boiler's own error code (F.28), when it reports one (H-02, audit 12.12.2026) */ boilerError?: string | null;
   /** the house's enabled devices */ devices: HomeDevice[];
   /** a device as a person calls it on Home («Детская · люстра», «Камера у входа») */ nameOf: (d: HomeDevice) => string;
   roomName: (id: string) => string;
@@ -52,7 +54,7 @@ export const PROTECT_KINDS: ReadonlySet<string> = new Set(['valve', 'leak', 'ala
 export const batteryDead = (level: number | null | undefined): boolean => typeof level === 'number' && Number.isFinite(level) && level <= BATTERY_DEAD;
 const w = (t: T, k: string, p?: Record<string, string | number>) => t(`status.${k}` as Key, p);
 const lower = (s: string) => s ? s[0].toLocaleLowerCase() + s.slice(1) : s;
-const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', deadBattery: 'battery', offline: 'offline', armedOpen: 'door', alarmLost: 'shield', tamper: 'warning', window: 'door', pressure: 'flame', carTires: 'car', heating: 'heating', appliance: 'warning', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
+const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', deadBattery: 'battery', offline: 'offline', waterShut: 'water', gasFault: 'flame', boilerError: 'flame', armedOpen: 'door', alarmLost: 'shield', tamper: 'warning', window: 'door', pressure: 'flame', carTires: 'car', heating: 'heating', appliance: 'warning', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
 
 /** The battery of a device, in percent or as «low» (a binary battery sensor), from its own entities; null when it has none or says nothing. */
 export function batteryOf(d: Pick<HomeDevice, 'primary' | 'metrics' | 'diagnostics' | 'parameters'>): { low: boolean; level: number | null } | null {
@@ -85,6 +87,10 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
     if (wet.length) add('leak', wet.map(d => d.key).join(','), wet.length === 1 ? w(t, 'leakAt', { room: x.roomName(wet[0].roomId) }) : w(t, 'leakN', { n: wet.length }), attention, wet.length);
   }
   if (!x.online) add('offline', 'house', w(t, 'offline'), null);
+  // W-01 / answer 3 (owner, 12.12.2026): the water kept shut — after a leak or by hand — is a line on Home until it is open again (not in «Отпуск»)
+  if (security && !(security.hazards ?? []).some(h => h.alarm && h.kind === 'leak')) { const shut = waterShutText(security, t); if (shut) add('waterShut', (security.valves ?? []).filter(v => v.state === 'closed').map(v => v.id).join(','), shut, has('security') ? { section: 'security', filter: 'sensors' } : attention); }
+  // G-02: a gas sensor that says it is faulty guards nothing
+  if (security) { const bad = (security.hazards ?? []).filter(h => h.fault && !h.alarm); if (bad.length) add('gasFault', bad.map(h => h.id).join(','), w(t, 'gasFault', { room: bad[0].room || bad[0].name }), sec, bad.length); }
   // ---- warnings: open while guarded, a window open while the heating works, the boiler, the heating's own links
   if (security && ['away', 'guard', 'vacation'].includes(security.alarm.state)) { const open = openOnes(security).filter(g => !g.bypassed); if (open.length) add('armedOpen', open.map(g => g.id).join(','), open.length === 1 ? w(t, 'armedOpen', { room: open[0].room || open[0].name }) : w(t, 'armedOpenN', { n: open.length }), sec, open.length); }
   // SC-24 (audit 02.12.2026): the tile was amber and said it, the strip did not — the alarm panel that does not answer, a sensor's case opened
@@ -93,6 +99,7 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
   const heat = x.heating, climate: Partial<View> = has('climate') ? { section: 'climate' } : attention;
   if (heat && heat.system) { const rooms = heat.rooms.filter(r => r.windows.some(win => win.known && win.open)); if (rooms.length) add('window', rooms.map(r => r.key).join(','), rooms.length === 1 ? w(t, 'windowAt', { room: rooms[0].name }) : w(t, 'windowN', { n: rooms.length }), climate, rooms.length); }
   const pressure = heat ? (heat.boiler.pressureLow ? heat.boiler.pressure ?? 0 : null) : x.boiler?.pressure !== undefined && x.boiler?.pressure !== null && x.boiler.pressure < 1 ? x.boiler.pressure : null;
+  if (x.boilerError) add('boilerError', 'boiler', w(t, 'boilerError', { code: x.boilerError }), climate);
   if (pressure !== null) add('pressure', 'boiler', w(t, 'pressure'), climate);
   for (const c of x.carTires ?? []) add('carTires', c.id, w(t, 'carTires', { name: c.name }), has('car') ? { section: 'car', filter: 'service' } : null); // the classic look keeps the eBUS boiler's card on «Климат» (its placement), with or without the heating model
   const heatIds = new Set<string>();
