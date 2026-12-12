@@ -19,7 +19,7 @@ function Meter({ m, host, t, lang, now, price }: { m: UtilityMeter; host: Host; 
   const use = useGasUse(host, m.id, m.value, now), gas = m.kind === 'gas';
   const unit = gas ? t('gas.m3' as Key) : w(t, 'kwh'), digits = gas ? 2 : 1;
   const amount = (v: number | null | undefined) => use === null ? '…' : v === null || v === undefined ? '—' : num(v, lang, digits);
-  const lei = (v: number | null | undefined) => !gas && price !== null && typeof v === 'number' ? `≈ ${num(v * price, lang, 0)} ${w(t, 'lei')}` : null;
+  const lei = (v: number | null | undefined) => !gas && price !== null && typeof v === 'number' ? `≈\u00a0${num(v * price, lang, 0)}\u00a0${w(t, 'lei')}` : null;
   const title = gas ? t('gas.title' as Key) : m.title ?? w(t, 'power'), sub = gas ? m.sub : [w(t, 'power'), m.sub].filter(Boolean).join(' · ');
   const d = m.value === null ? null : drums(m.value, m.fraction);
   const label = `${title}${sub ? `, ${sub}` : ''}: ${m.value === null ? w(t, 'noReading') : `${num(m.value, lang, m.fraction)} ${unit}`}`;
@@ -44,5 +44,5 @@ export function MetersStrip({ registry, host, t, lang, now, tariffs }: { registr
   const list = utilityMeters(registry);
   if (!list.length) return null;
   const price = priceNow(tariffs.length ? tariffs : ANRE_TARIFFS, now);
-  return <div className={`at-mt-strip is-${Math.min(list.length, 4)}`} role="group" aria-label={w(t, 'title')}>{list.map(m => <Meter key={m.id} m={m} host={host} t={t} lang={lang} now={now} price={price} />)}</div>;
+  return <div className={`at-mt-strip is-${Math.min(list.length, 4)}`} role="group" tabIndex={0} aria-label={w(t, 'title')}>{list.map(m => <Meter key={m.id} m={m} host={host} t={t} lang={lang} now={now} price={price} />)}</div>;
 }

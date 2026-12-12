@@ -393,6 +393,18 @@ await state('now', async page => {
   await page.locator('.at-ep-dev').first().click(); await page.waitForTimeout(300); check('a device opens its page', /device=/.test(page.url()), page.url());
   check('no command after every control', (await commands(page)) === 0);
 });
+// the meters on top (owner, 12.12.2026): gas, apartment 8 (with the car), apartment 9 — above the period, the drums as the meter shows them,
+// today and month, electricity in lei; a meter is never one of the rooms' devices; no reading yet and a silent SPM are said, not a figure
+await state('now', async page => {
+  const cards = await page.locator('.at-mt-strip .at-mt').allInnerTexts(), first = await page.evaluate(() => { const s = document.querySelector('.at-mt-strip'), p = document.querySelector('.at-ep-periods'); return !!s && !!p && !!(s.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); });
+  check('meters: gas, кв. 8, кв. 9 on top, above the period', cards.length === 3 && /^Газ/.test(cards[0]) && /^Кв\. 8/.test(cards[1]) && /^Кв\. 9/.test(cards[2]) && first, cards.map(c => c.slice(0, 20)));
+  const drums = await page.locator('.at-mt-strip .at-mt').evaluateAll(l => l.map(c => [c.querySelectorAll('.at-mt-d:not(.is-red)').length, c.querySelectorAll('.at-mt-d.is-red').length]));
+  check('meters: five black drums, red ones after the comma (gas 3, electricity 1)', JSON.stringify(drums) === '[[5,3],[5,1],[5,1]]', drums);
+  check('meters: electricity today and month in lei, gas without', /Сегодня[\s\S]*кВт·ч[\s\S]*≈ \d+ лей[\s\S]*За месяц/.test(cards[1]) && !/лей/.test(cards[0]), cards[1]);
+  const rooms = await page.locator('.at-ep-rooms').innerText(); check('meters: no meter among the rooms\' devices, no «Не распределено» for them', !/Сч[её]тчик кв|Не распределено/.test(rooms), rooms.slice(0, 200));
+});
+await state('meterNew', async page => { const t = await page.locator('.at-mt-strip .at-mt').nth(2).innerText(); check('meters: apartment 9 without a reading says so, no figure', /Показание ещё не введено/.test(t) && !/Сегодня/.test(t), t); });
+await state('offline', async page => { const t = await page.locator('.at-mt-strip .at-mt').nth(1).innerText(); check('meters: the SPM silent — «SPM не отвечает», no figure', /SPM не отвечает/.test(t) && !/\d,\d/.test(t), t); });
 await state('now', async page => { const a = await page.evaluate(() => getComputedStyle(document.querySelector('.at-ep-bar, .at-ep-draw')).animationName); check('reduced motion: a fade only', /fade|none/.test(a), a); }, { reduced: true });
 // the owner's rule (09.11.2026): a past month is billed at the tariff of its own time; the year names the change; the settings keep the history
 await state('tariff', async page => {

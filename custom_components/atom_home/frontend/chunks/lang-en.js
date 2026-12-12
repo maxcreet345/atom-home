@@ -5275,6 +5275,34 @@ var e = {
 	}
 }, y = {
 	ru: {
+		"mt.title": "Счётчики",
+		"mt.power": "Электричество",
+		"mt.kwh": "кВт·ч",
+		"mt.lei": "лей",
+		"mt.live": "Считает",
+		"mt.noReading": "Показание ещё не введено",
+		"mt.offline": "SPM не отвечает"
+	},
+	en: {
+		"mt.title": "Meters",
+		"mt.power": "Electricity",
+		"mt.kwh": "kWh",
+		"mt.lei": "lei",
+		"mt.live": "Counting",
+		"mt.noReading": "No reading entered yet",
+		"mt.offline": "The SPM is not answering"
+	},
+	ro: {
+		"mt.title": "Contoare",
+		"mt.power": "Electricitate",
+		"mt.kwh": "kWh",
+		"mt.lei": "lei",
+		"mt.live": "Numără",
+		"mt.noReading": "Indicația nu e introdusă încă",
+		"mt.offline": "SPM nu răspunde"
+	}
+}, b = {
+	ru: {
 		"status.deadValve": "{name}: батарея села — может не закрыться",
 		"status.dead1": "{name}: батарея села — может не сработать",
 		"status.deadN": "Сели батареи защиты: {n}",
@@ -5373,7 +5401,7 @@ var e = {
 		"fx.batt.fact": "Bateria {n} %",
 		"fx.batt.factDead": "Bateria descărcată · {n} %"
 	}
-}, b = {
+}, x = {
 	"systems.attentionMore": "Every device not answering or sensor that went off · {n}",
 	"ep.unit.bar": "bar",
 	"ep.unit.kg": "kg",
@@ -7866,6 +7894,7 @@ var e = {
 	"module.imou.role.cloudStatus": "Cloud status",
 	..._.en,
 	...v.en,
+	...y.en,
 	...e.en,
 	...t.en,
 	...n.en,
@@ -7883,6 +7912,6 @@ var e = {
 	...m.en,
 	...h.en,
 	...g.en,
-	...y.en
+	...b.en
 };
-export { b as en };
+export { x as en };

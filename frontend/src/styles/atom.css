@@ -1384,7 +1384,7 @@
 .hm-shell .at-mt-strip{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));margin-bottom:12px}
 .hm-shell .at-mt{display:flex;flex-direction:column;gap:12px;min-width:0}
 .hm-shell .at-mt-head{display:flex;align-items:center;gap:12px;min-width:0}.hm-shell .at-mt-head>div{min-width:0;flex:1}
-.hm-shell .at-mt-head h3{margin:0;font-size:1.0625rem;font-weight:700}.hm-shell .at-mt-head small{display:block;color:var(--ah-muted);font-size:.8125rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-shell .at-mt-head h3{margin:0;font-size:1.0625rem;font-weight:700}.hm-shell .at-mt-head small{display:block;color:var(--ah-muted);font-size:.8125rem;overflow-wrap:anywhere}
 .hm-shell .at-mt-glyph{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%}
 .hm-shell .at-mt.is-gas .at-mt-glyph{background:color-mix(in srgb,#ff9f0a 18%,transparent);color:#e07a00}
 .hm-shell .at-mt.is-power .at-mt-glyph{background:color-mix(in srgb,#ffcc00 22%,transparent);color:#b98a00}
@@ -1407,3 +1407,4 @@
 @container at-ep (max-width:819px){.hm-shell .at-mt-strip{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:min(86%,340px);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:0;scrollbar-width:none;margin-inline:calc(-1 * var(--at-mt-bleed,0px));padding-bottom:2px}
   .hm-shell .at-mt-strip::-webkit-scrollbar{display:none}.hm-shell .at-mt-strip>.at-mt{scroll-snap-align:start}
   .hm-shell .at-mt-strip.is-1{grid-auto-columns:100%}}
+.hm-shell .at-mt-strip:focus-visible{outline:2px solid var(--ah-accent,#5e5ce6);outline-offset:4px;border-radius:24px}

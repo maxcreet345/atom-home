@@ -16,6 +16,9 @@ export interface UtilityMeter {
 }
 
 const POWER_ID = /^sensor\.(electricity|power)_meter_/;
+/** A supplier's meter carried on by the SPM is the whole input, not a device on it: «Энергия» never counts it among the rooms' devices (it
+ *  would stand in «Не распределено» with the apartment's whole reading — the preview 12.12.2026). */
+export const isUtilityMeter = (id: string): boolean => POWER_ID.test(id);
 /** «Счётчик кв. 8 (с зарядкой)» → «Кв. 8» and «с зарядкой» */
 export function meterName(name: string): { title: string | null; sub: string | null } {
   const paren = /\(([^)]+)\)\s*$/.exec(name), base = name.replace(/\([^)]*\)\s*$/, '').replace(/^\s*(сч[её]тчик|contor(ul)?|meter)\s*/i, '').trim();

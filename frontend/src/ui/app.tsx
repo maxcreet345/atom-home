@@ -46,7 +46,7 @@ import { climateSensors } from '../model/climate-sensors.ts';
 import { street } from '../model/street.ts';
 import { WeatherSheet, SKY_ICON, deg } from './weather-sheet.tsx';
 import { MetersStrip } from './meters-strip.tsx';
-import { utilityMeters } from '../model/meters.ts';
+import { utilityMeters, isUtilityMeter } from '../model/meters.ts';
 import { readHeating } from '../model/heating.ts';
 import { readSecurity, delayClock, type Security } from '../model/security.ts';
 import { SecurityTile, SecurityPanel, secTabOf, type MotionSensor } from './security.tsx';
@@ -358,7 +358,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   useEffect(() => { let alive = true; host.ws?.<EnergyPrefs>({ type: 'energy/get_prefs' }).then(p => { if (alive) { setGrid(gridIds(p)); setHaPrice(prefTariff(p, id => host.states()[id]?.state)); } }, () => undefined); return () => { alive = false; }; }, [host]);
   const boilers = useReads(registry, [modules], reg => boilerDeviceIds(modules, reg)); // the boiler's thermal kW is not electricity
   const hasPower = (d: HomeDevice) => d.metrics.some(m => isElectric(m, d, boilers) || m.deviceClass === 'energy');
-  const energyDevices = enabled.filter(d => d.kind === 'energy' || hasPower(d));
+  const energyDevices = enabled.filter(d => (d.kind === 'energy' || hasPower(d)) && !isUtilityMeter(d.primary.id) && !d.metrics.every(m => isUtilityMeter(m.id)));
   // an office building (several Alarmo areas under the master, Atom + Okapi 09.11.2026) has its own card; the house keeps the house's
   // A car's doors and windows are not the house's (01.12.2026: an open car door read «Открыто» in the house's guard): what a card of the «car»
   // category took with its HA device is left out of what the guard reads. A house with no such card reads the very registry as before.
