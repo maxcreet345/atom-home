@@ -221,7 +221,7 @@
 /* ---------- 9. Sheets, confirm, toast ---------- */
 .hm-shell .hm-scrim{position:absolute;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;padding:0;background:#00000059;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .is-wide .hm-scrim{align-items:center;padding:24px}
-.hm-shell .hm-scrim.is-top{z-index:40;align-items:center;padding:24px}
+.hm-shell .hm-scrim.is-top{z-index:45 /* above the banners (40): a question asked from a banner is never under it */;align-items:center;padding:24px}
 .hm-shell .hm-sheet{width:100%;max-width:560px;max-height:calc(var(--hm-height) - 24px);overflow:auto;border-radius:28px 28px 0 0;background:var(--ah-sheet);color:var(--ah-ink);box-shadow:0 -10px 40px #0000004d}
 .is-wide .hm-sheet{border-radius:28px;max-height:calc(var(--hm-height) - 48px)}
 .hm-shell .hm-sheet-body{display:flex;flex-direction:column;gap:14px;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
@@ -467,7 +467,8 @@
 @media (any-pointer:coarse){.hm-shell .at-search-wrap{padding-block:3px;margin-block:-3px}}
 .hm-shell .at-sys-attn{flex:none;white-space:nowrap}.hm-shell .at-sys-attn.is-warn:not(.is-active){color:#8a4006}.hm-shell .at-sys-attn.is-active{background:var(--ah-accent-ink);color:#fff}
 /* AUTO-1: the confirming button carries the risk */
-.hm-shell .hm-confirm .is-primary.risk-security{background:#ff3b30;color:#fff}.hm-shell .hm-confirm .is-primary.risk-water{background:#32ade6;color:#fff}.hm-shell .hm-confirm .is-primary.risk-system{background:#ff3b30;color:#fff}
+/* U-09 (audit 12.12.2026): white on #32ade6 was 2.5:1 and on #ff3b30 3.5:1 — the same hues, deep enough for white words (≥ 4.5:1) */
+.hm-shell .hm-confirm .is-primary.risk-security{background:#c4291f;color:#fff}.hm-shell .hm-confirm .is-primary.risk-water{background:#0a6fa8;color:#fff}.hm-shell .hm-confirm .is-primary.risk-system{background:#c4291f;color:#fff}
 /* WDG: balanced headings */
 .hm-shell .hm-head h1,.hm-shell .hm-section-head h2,.hm-shell .hm-sheet-head h2,.hm-shell .hm-confirm h2{text-wrap:balance}
 .hm-shell .hm-head h1{white-space:nowrap} /* the balance above resets the wrap mode: the page title stays on one line */

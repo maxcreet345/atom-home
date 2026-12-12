@@ -43,7 +43,7 @@ const ro: typeof ru = {
   'status.deadN': 'Baterii de protecție descărcate: {n}', 'status.valve': 'Robinet de apă',
   'fx.valveDead': 'bateria descărcată — poate să nu se închidă', 'fx.batteryDead': 'bateria descărcată',
   'fx.say.valveDead': 'Un robinet poate să nu se închidă — bateria descărcată: {what}',
-  'fx.batt.deadValve': 'Bateria {n} % — descărcată. Robinetul poate să nu se închidă la o scurgere: schimbați bateriile',
+  'fx.batt.deadValve': 'Bateria {n} % — descărcată. Robinetul poate să nu se închidă la o inundație: schimbați bateriile',
   'fx.batt.deadSensor': 'Bateria {n} % — descărcată. Senzorul poate să nu reacționeze: schimbați bateriile',
   'fx.target.missed': 'Dispozitivul nu a primit {v}°: comanda a plecat, dar temperatura setată nu s-a schimbat. Verificați-l și încercați din nou',
   'fx.nodataHint': 'Starea nu a sosit încă — de obicei un minut după repornirea casei', 'fx.nas.nodata': 'Nu sunt date de la NAS: starea nu a sosit încă',

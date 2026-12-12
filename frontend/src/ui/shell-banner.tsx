@@ -17,11 +17,13 @@ export function Banners({ children, onHeight }: { children: ComponentChildren; /
 export interface TakeAct { label: string; onClick: () => void; /** its command is on its way: marked, a second press is ignored by the caller */ busy?: boolean; icon?: string }
 /** A takeover: the alarm (danger) or the doorbell (info) as a card across the whole width, in the classic themes' colours (atom.css) — the glyph or the camera's frame, one sentence, ONE
  *  main action of 56 px and at most one quiet one. `left` is the entry delay's seconds (model/security.ts: delayClock). */
-export function Takeover({ tone, kind, glyph, eyebrow, title, sub, left, frame, main, second, link, className = '' }: { tone: 'danger' | 'info'; kind: 'alarm' | 'ring'; glyph: string; eyebrow?: string; title: string; sub?: string; left?: (() => number | null) | null; frame?: ComponentChildren; main: TakeAct; second?: TakeAct; /** a third way, as words under the sentence (the place, when both buttons are actions) */ link?: TakeAct; className?: string }) {
+export function Takeover({ tone, kind, glyph, eyebrow, title, sub, left, frame, main, second, link, className = '', full = false, collapse, inert }: { tone: 'danger' | 'info'; kind: 'alarm' | 'ring'; glyph: string; eyebrow?: string; title: string; sub?: string; left?: (() => number | null) | null; frame?: ComponentChildren; main: TakeAct; second?: TakeAct;
+  /** U-01 / answer 10 (owner, 12.12.2026): on a tablet, a computer and the TV the alarm and the ring cover the whole screen; «Свернуть» makes it the strip again */ full?: boolean; collapse?: TakeAct; /** another takeover covers the screen: this strip is under it and out of reach */ inert?: boolean; /** a third way, as words under the sentence (the place, when both buttons are actions) */ link?: TakeAct; className?: string }) {
   const [, tick] = useState(0), counting = !!left;
   useEffect(() => { if (!counting) return; const i = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(i); }, [counting]);
   const now = left ? left() : null;
-  return <section className={`ah-take tone-${tone} is-${kind} ${frame ? 'has-frame' : ''} ${className}`} role="group" aria-label={[eyebrow, title].filter(Boolean).join(': ')} data-take={kind}>
+  return <section className={`ah-take tone-${tone} is-${kind} ${frame ? 'has-frame' : ''} ${full ? 'is-full' : ''} ${className}`} inert={inert || undefined} role={full ? 'alertdialog' : 'group'} aria-modal={full || undefined} aria-label={[eyebrow, title].filter(Boolean).join(': ')} data-take={kind}>
+    {full && collapse && <button type="button" className="hm-pill ah-take-collapse" onClick={collapse.onClick}><Icon name="close" size={18} /><span>{collapse.label}</span></button>}
     {frame ? <div className="ah-take-frame" aria-hidden="true"><span className="hm-camera-frame">{frame}</span></div> : <div className="ah-take-glyph" aria-hidden="true"><Icon name={glyph} size={32} /></div>}
     <div className="ah-take-text">
       {eyebrow && <p className="ah-take-eyebrow">{eyebrow}</p>}
@@ -37,8 +39,8 @@ export function Takeover({ tone, kind, glyph, eyebrow, title, sub, left, frame, 
 }
 /** A module's notice (a timer that ended, the alarm clock ringing): the whole width, its words whole on two lines if they need them, its
  *  buttons beside them or under them on a phone. Accent, not danger: nothing is wrong. Keeps the classes other checks find it by. */
-export function NoticeBar({ icon, text, sub, acts }: { icon: string; text: string; sub?: string; acts: ComponentChildren }) {
-  return <section className="ah-take is-notice at-door-ring at-house-banner" role="group" aria-label={text}>
+export function NoticeBar({ icon, text, sub, acts, inert }: { icon: string; text: string; sub?: string; acts: ComponentChildren; /** under a full-screen takeover */ inert?: boolean }) {
+  return <section className="ah-take is-notice at-door-ring at-house-banner" role="group" aria-label={text} inert={inert || undefined}>
     <div className="ah-take-glyph" aria-hidden="true"><Icon name={icon} size={24} /></div>
     <div className="ah-take-text"><p className="ah-take-title">{text}</p>{sub && <p className="ah-take-sub">{sub}</p>}</div>
     <div className="ah-take-acts">{acts}</div>

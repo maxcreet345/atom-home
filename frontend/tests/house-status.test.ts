@@ -41,7 +41,7 @@ test('the alarm, the entry delay, gas, smoke, CO and water are danger and open �
   const haz = houseStatus(input({ security: security('disarmed', [], [hazard('g', 'gas', 'Кухня', true), hazard('s', 'smoke', 'Кухня', true), hazard('c', 'co', 'Котельная', true), hazard('l1', 'leak', 'Ванная', true), hazard('l2', 'leak', 'Кухня', true)]) }), ru);
   assert.deepEqual(kinds(haz), ['gas', 'smoke', 'co', 'leak']); assert.ok(haz.items.every(i => i.tone === 'danger'));
   assert.equal(haz.items[0].text, 'Газ · Кухня'); assert.equal(haz.items[3].text, 'Протечка: 2 места'); assert.equal(haz.items[3].count, 2);
-  assert.equal(houseStatus(input({ security: security('disarmed', [], [hazard('l1', 'leak', 'Ванная', true)]) }), ro).items[0].text, 'Scurgere · Ванная');
+  assert.equal(houseStatus(input({ security: security('disarmed', [], [hazard('l1', 'leak', 'Ванная', true)]) }), ro).items[0].text, 'Inundație · Ванная'); // U-10 (audit 12.12.2026): «scurgere» reads as a drain
 });
 
 test('without a security model the house\'s own leak and gas sensors still count, and open «Устройства → Внимание»', () => {

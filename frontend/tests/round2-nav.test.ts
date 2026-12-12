@@ -213,7 +213,8 @@ test('opening the water while a leak sensor is wet: the shell\'s question names 
   assert.equal(ask.leak, true); assert.match(ask.text, /протечка/i); assert.match(ask.text, /Ванная/); assert.equal(ask.no, 'Оставить закрытым'); assert.notEqual(ask.yes, ask.no);
   assert.equal(confirmWords(valveOpen, 'Кран воды', en, wet).leak, true); assert.ok(!confirmWords(valveOpen, 'Кран воды', ro, wet).text.includes('sec.'));
   const calm = confirmWords(valveOpen, 'Кран воды', ru, dry);
-  assert.deepEqual([calm.leak, calm.text, calm.no], [false, 'Открыть кран «Кран воды»? Вода пойдёт сразу.', 'Отмена']);
+  // U-11 (audit 12.12.2026): one command, one question — the security panel's own words, without the name glued twice
+  assert.deepEqual([calm.leak, calm.text, calm.no], [false, 'Открыть кран воды? Вода пойдёт сразу.', 'Отмена']);
   assert.equal(confirmWords(valveOpen, 'Кран воды', ru, null).leak, false, 'a house without the security card asks as before');
   const close = confirmWords({ ...valveOpen, id: 'close', service: 'close_valve', label: 'action.close' }, 'Кран воды', ru, wet);
   assert.equal(close.leak, false, 'closing the water during a leak is not warned against');

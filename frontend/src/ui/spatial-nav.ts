@@ -42,6 +42,8 @@ const OWN_ARROWS = 'textarea, select, [contenteditable=""], [contenteditable="tr
 const ALL_ARROWS = 'textarea, [contenteditable=""], [contenteditable="true"], [role="spinbutton"], input[type="number"]';
 export const keepsArrows = (el: Element | null, dir?: Dir): boolean => {
   if (!el || typeof el.matches !== 'function' || !el.matches(OWN_ARROWS)) return false;
+  // a vertical slider owns ↑ ↓ only: ← → walk on (U-02, audit 12.12.2026 — on a TV it was a dead end for the remote)
+  if (el.matches('[role="slider"][aria-orientation="vertical"]')) return dir === undefined || dir === 'up' || dir === 'down';
   return dir === undefined || dir === 'left' || dir === 'right' || el.matches(ALL_ARROWS);
 };
 

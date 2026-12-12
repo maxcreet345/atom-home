@@ -43,7 +43,7 @@ test('runner: a slider streams (no drop), a refusal is a toast or the caller\'s 
   const r = rig({ answer: async () => { throw { code: 'service_validation_error', message: 'Brightness is out of range' }; } });
   const a = r.commands.run('lamp', () => r.host.call('light', 'turn_on', { brightness_pct: 10 }), { stream: true }), b = r.commands.run('lamp', () => r.host.call('light', 'turn_on', { brightness_pct: 20 }), { stream: true });
   assert.deepEqual(await Promise.all([a, b]), [false, false]); assert.equal(r.sent.length, 2);
-  assert.deepEqual(r.said, ['Дом отклонил команду: Brightness is out of range', 'Дом отклонил команду: Brightness is out of range']);
+  assert.deepEqual(r.said, ['Устройство не ответило. Попробуйте через минуту', 'Устройство не ответило. Попробуйте через минуту']);
   const own: string[] = []; await r.commands.run('x', async () => { throw new Error('boom'); }, { onError: t => own.push(t) });
   assert.deepEqual(own, ['Команда не выполнена. Проверьте связь и повторите']); assert.equal(r.said.length, 2, 'no toast when the card shows it itself');
 });
@@ -71,14 +71,16 @@ test('guarded host: an identical call on its way is not sent twice, a different 
 
 test('errorText: every shape of a refusal is a sentence in the panel\'s language, never «[object Object]»', () => {
   const haObject = { code: 'service_validation_error', message: 'Entity light.x does not support this service.' };
-  assert.equal(errorText(haObject, ru), 'Дом отклонил команду: Entity light.x does not support this service.');
+  // U-05 (audit 12.12.2026): HA's English reason is not shown on a Russian or Romanian panel — plain words instead; English keeps it
+  assert.equal(errorText(haObject, ru), 'Устройство не ответило. Попробуйте через минуту');
+  assert.equal(errorText({ code: 'home_assistant_error', message: 'Кран не ответил' }, ru), 'Дом отклонил команду: Кран не ответил');
   assert.equal(errorText({ code: 'home_assistant_error', message: 'Device is asleep' }, en), 'The home refused the command: Device is asleep');
   assert.equal(errorText({ code: 'invalid_format', message: "expected float for dictionary value @ data['temperature']" }, ru), 'Команда не выполнена. Проверьте связь и повторите', 'a parser\'s English is not shown');
   assert.equal(errorText(new Error('preview: commands are rejected'), ru), 'Команда не выполнена. Проверьте связь и повторите');
   assert.equal(errorText('whatever', ro), 'Comanda nu a fost executată. Verificați conexiunea și repetați');
   for (const odd of [undefined, null, 42, {}, [], { message: 5 }, { code: 'unknown_error' }, Symbol('x')]) assert.equal(errorText(odd, ru), 'Команда не выполнена. Проверьте связь и повторите');
   assert.equal(errorText({ code: 3, message: 'Connection lost' }, ru), 'Нет связи с домом'); assert.equal(errorText(3, ru), 'Нет связи с домом');
-  assert.equal(errorText({ type: 'result', success: false, error: { code: 'unauthorized', message: 'Unauthorized' } }, ru), 'Нет прав на это действие');
+  assert.equal(errorText({ type: 'result', success: false, error: { code: 'unauthorized', message: 'Unauthorized' } }, ru), 'Это может сделать только администратор');
   assert.equal(errorText({ code: 'timeout' }, en), 'The home did not answer in time. Try again');
   assert.equal(errorText({ code: 'not_found', message: 'Service not found.' }, ru), 'Дом не знает такого действия или устройства');
   assert.equal(errorText(new SaveError('conflict', 'Configuration was changed elsewhere'), ru), ru('save.error.conflict'));

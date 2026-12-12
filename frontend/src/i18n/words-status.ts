@@ -47,7 +47,7 @@ const ro: typeof ru = {
   'status.gasAt': 'Gaz · {room}', 'status.gasN': 'Gaz: {n} senzori|Gaz: {n} senzor|Gaz: {n} senzori|Gaz: {n} de senzori',
   'status.smokeAt': 'Fum · {room}', 'status.smokeN': 'Fum: {n} senzori|Fum: {n} senzor|Fum: {n} senzori|Fum: {n} de senzori',
   'status.coAt': 'Monoxid de carbon · {room}', 'status.coN': 'Monoxid de carbon: {n} senzori|Monoxid de carbon: {n} senzor|Monoxid de carbon: {n} senzori|Monoxid de carbon: {n} de senzori',
-  'status.leakAt': 'Scurgere · {room}', 'status.leakN': 'Scurgere: {n} locuri|Scurgere: {n} loc|Scurgere: {n} locuri|Scurgere: {n} de locuri',
+  'status.leakAt': 'Inundație · {room}', 'status.leakN': 'Inundație: {n} locuri|Inundație: {n} loc|Inundație: {n} locuri|Inundație: {n} de locuri',
   'status.offline': 'Nu există legătură cu casa',
   'status.armedOpen': 'Deschis sub pază · {room}', 'status.armedOpenN': 'Deschis sub pază: {n}',
   'status.alarmLost': 'Alarma fără legătură', 'status.tamperAt': 'Carcasa senzorului deschisă · {room}', 'status.tamperN': 'Carcasă deschisă: {n} senzori|Carcasă deschisă: {n} senzor|Carcasă deschisă: {n} senzori|Carcasă deschisă: {n} de senzori',

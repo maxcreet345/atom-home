@@ -46,14 +46,14 @@ const en: typeof ru = {
   'sec.ev.closed': 'closed', 'sec.ev.opened': 'opened', 'sec.ev.flaps': '{n} times in {s} s', 'sec.ev.auto': 'automation', 'sec.ev.notApp': 'not from the app',
 };
 const ro: typeof ru = {
-  'sec.say.waterShutLeak': 'Apa e oprită după scurgerea de la {t}{place}', 'sec.say.waterShutLeakNoTime': 'Apa e oprită după o scurgere{place}',
+  'sec.say.waterShutLeak': 'Apa e oprită după inundația de la {t}{place}', 'sec.say.waterShutLeakNoTime': 'Apa e oprită după o inundație{place}',
   'sec.say.waterShut': 'Apa e oprită de la {t}', 'sec.say.waterShutNoTime': 'Apa e oprită',
   'sec.say.valveShut': '{name} închis de la {t}', 'sec.say.valveShutNoTime': '{name} închis',
-  'sec.ask.valveOpenAfter': 'A fost o scurgere la {t}{place}. Verificați că e uscat acolo. Deschideți robinetul de apă? Apa pornește imediat.',
-  'sec.ask.valveOpenAfterN': 'A fost o scurgere la {t}{place}. Verificați că e uscat acolo. Deschideți {name}? Apa pornește imediat.',
+  'sec.ask.valveOpenAfter': 'A fost o inundație la {t}{place}. Verificați că e uscat acolo. Deschideți robinetul de apă? Apa pornește imediat.',
+  'sec.ask.valveOpenAfterN': 'A fost o inundație la {t}{place}. Verificați că e uscat acolo. Deschideți {name}? Apa pornește imediat.',
   'sec.staleLeak': 'nu răspunde · ultima: ud!', 'sec.staleGas': 'nu răspunde · ultima: gaz!', 'sec.staleSmoke': 'nu răspunde · ultima: alarmă!',
   'sec.say.stale': 'Senzorul nu răspunde; ultima citire a fost o alarmă',
-  'sec.valveChecking': 'se verifică…', 'sec.valveClosedLeak': 'închis după scurgerea de la {t} — deschideți cu butonul',
+  'sec.valveChecking': 'se verifică…', 'sec.valveClosedLeak': 'închis după inundația de la {t} — deschideți cu butonul',
   'sec.gasFault': 'defect — bucătăria e fără protecție', 'sec.gasPreheat': 'se încălzește după pornire',
   'sec.group.gas': 'Gaz', 'sec.tile.waterShut': 'Apa e oprită', 'sec.tile.valveShut': 'Robinet închis',
   'status.gasFault': 'Senzorul de gaz e defect · {room}',
@@ -63,8 +63,8 @@ const ro: typeof ru = {
   'fx.boiler.errorSay': 'Centrala s-a oprit: eroare F.{code}{what}. Uitați-vă pe ecranul centralei',
   'fx.boiler.e20': 'supraîncălzire', 'fx.boiler.e22': 'nu e apă în sistem', 'fx.boiler.e26': 'valva de gaz defectă', 'fx.boiler.e27': 'flacără falsă',
   'fx.boiler.e28': 'nu s-a aprins, verificați gazul', 'fx.boiler.e29': 'flacăra se stinge, verificați gazul', 'fx.boiler.e32': 'ventilator',
-  'sec.feedWater': 'Apă și gaz', 'sec.feedWater.none': 'Săptămâna aceasta fără scurgeri și fără gaz',
-  'sec.ev.leak': 'Scurgere', 'sec.ev.dry': 'Uscat din nou', 'sec.ev.gas': 'Scurgere de gaz', 'sec.ev.gasOk': 'Fără gaz',
+  'sec.feedWater': 'Apă și gaz', 'sec.feedWater.none': 'Săptămâna aceasta fără inundații și fără gaz',
+  'sec.ev.leak': 'Inundație', 'sec.ev.dry': 'Uscat din nou', 'sec.ev.gas': 'Scurgere de gaz', 'sec.ev.gasOk': 'Fără gaz',
   'sec.ev.closed': 'închis', 'sec.ev.opened': 'deschis', 'sec.ev.flaps': 'de {n} ori în {s} s', 'sec.ev.auto': 'automatizare', 'sec.ev.notApp': 'nu din aplicație',
 };
 export const wordsWater = { ru, en, ro };

@@ -5162,8 +5162,8 @@ var e = {
 		"status.smokeN": "Fum: {n} senzori|Fum: {n} senzor|Fum: {n} senzori|Fum: {n} de senzori",
 		"status.coAt": "Monoxid de carbon · {room}",
 		"status.coN": "Monoxid de carbon: {n} senzori|Monoxid de carbon: {n} senzor|Monoxid de carbon: {n} senzori|Monoxid de carbon: {n} de senzori",
-		"status.leakAt": "Scurgere · {room}",
-		"status.leakN": "Scurgere: {n} locuri|Scurgere: {n} loc|Scurgere: {n} locuri|Scurgere: {n} de locuri",
+		"status.leakAt": "Inundație · {room}",
+		"status.leakN": "Inundație: {n} locuri|Inundație: {n} loc|Inundație: {n} locuri|Inundație: {n} de locuri",
 		"status.offline": "Nu există legătură cu casa",
 		"status.armedOpen": "Deschis sub pază · {room}",
 		"status.armedOpenN": "Deschis sub pază: {n}",
@@ -5376,7 +5376,7 @@ var e = {
 		"fx.valveDead": "bateria descărcată — poate să nu se închidă",
 		"fx.batteryDead": "bateria descărcată",
 		"fx.say.valveDead": "Un robinet poate să nu se închidă — bateria descărcată: {what}",
-		"fx.batt.deadValve": "Bateria {n} % — descărcată. Robinetul poate să nu se închidă la o scurgere: schimbați bateriile",
+		"fx.batt.deadValve": "Bateria {n} % — descărcată. Robinetul poate să nu se închidă la o inundație: schimbați bateriile",
 		"fx.batt.deadSensor": "Bateria {n} % — descărcată. Senzorul poate să nu reacționeze: schimbați bateriile",
 		"fx.target.missed": "Dispozitivul nu a primit {v}°: comanda a plecat, dar temperatura setată nu s-a schimbat. Verificați-l și încercați din nou",
 		"fx.nodataHint": "Starea nu a sosit încă — de obicei un minut după repornirea casei",
@@ -5495,20 +5495,20 @@ var e = {
 		"sec.ev.notApp": "not from the app"
 	},
 	ro: {
-		"sec.say.waterShutLeak": "Apa e oprită după scurgerea de la {t}{place}",
-		"sec.say.waterShutLeakNoTime": "Apa e oprită după o scurgere{place}",
+		"sec.say.waterShutLeak": "Apa e oprită după inundația de la {t}{place}",
+		"sec.say.waterShutLeakNoTime": "Apa e oprită după o inundație{place}",
 		"sec.say.waterShut": "Apa e oprită de la {t}",
 		"sec.say.waterShutNoTime": "Apa e oprită",
 		"sec.say.valveShut": "{name} închis de la {t}",
 		"sec.say.valveShutNoTime": "{name} închis",
-		"sec.ask.valveOpenAfter": "A fost o scurgere la {t}{place}. Verificați că e uscat acolo. Deschideți robinetul de apă? Apa pornește imediat.",
-		"sec.ask.valveOpenAfterN": "A fost o scurgere la {t}{place}. Verificați că e uscat acolo. Deschideți {name}? Apa pornește imediat.",
+		"sec.ask.valveOpenAfter": "A fost o inundație la {t}{place}. Verificați că e uscat acolo. Deschideți robinetul de apă? Apa pornește imediat.",
+		"sec.ask.valveOpenAfterN": "A fost o inundație la {t}{place}. Verificați că e uscat acolo. Deschideți {name}? Apa pornește imediat.",
 		"sec.staleLeak": "nu răspunde · ultima: ud!",
 		"sec.staleGas": "nu răspunde · ultima: gaz!",
 		"sec.staleSmoke": "nu răspunde · ultima: alarmă!",
 		"sec.say.stale": "Senzorul nu răspunde; ultima citire a fost o alarmă",
 		"sec.valveChecking": "se verifică…",
-		"sec.valveClosedLeak": "închis după scurgerea de la {t} — deschideți cu butonul",
+		"sec.valveClosedLeak": "închis după inundația de la {t} — deschideți cu butonul",
 		"sec.gasFault": "defect — bucătăria e fără protecție",
 		"sec.gasPreheat": "se încălzește după pornire",
 		"sec.group.gas": "Gaz",
@@ -5529,8 +5529,8 @@ var e = {
 		"fx.boiler.e29": "flacăra se stinge, verificați gazul",
 		"fx.boiler.e32": "ventilator",
 		"sec.feedWater": "Apă și gaz",
-		"sec.feedWater.none": "Săptămâna aceasta fără scurgeri și fără gaz",
-		"sec.ev.leak": "Scurgere",
+		"sec.feedWater.none": "Săptămâna aceasta fără inundații și fără gaz",
+		"sec.ev.leak": "Inundație",
 		"sec.ev.dry": "Uscat din nou",
 		"sec.ev.gas": "Scurgere de gaz",
 		"sec.ev.gasOk": "Fără gaz",
@@ -5541,6 +5541,28 @@ var e = {
 		"sec.ev.notApp": "nu din aplicație"
 	}
 }, S = {
+	ru: {
+		"take.collapse": "Свернуть",
+		"error.plainOnly": "1",
+		"error.deviceNoAnswer": "Устройство не ответило. Попробуйте через минуту",
+		"take.leakNext": "Вытрите воду и найдите, откуда течёт. Воду не открывайте, пока не станет сухо",
+		"sec.valveClosedWet": "закрыт из-за протечки"
+	},
+	en: {
+		"take.collapse": "Minimise",
+		"error.plainOnly": "",
+		"error.deviceNoAnswer": "The device did not respond. Try again in a minute",
+		"take.leakNext": "Wipe up the water and find where it comes from. Do not open the water until it is dry",
+		"sec.valveClosedWet": "closed because of the leak"
+	},
+	ro: {
+		"take.collapse": "Restrânge",
+		"error.plainOnly": "1",
+		"error.deviceNoAnswer": "Dispozitivul nu a răspuns. Încercați peste un minut",
+		"take.leakNext": "Ștergeți apa și găsiți de unde curge. Nu deschideți apa până nu e uscat",
+		"sec.valveClosedWet": "închis din cauza inundației"
+	}
+}, C = {
 	"systems.attentionMore": "Every device not answering or sensor that went off · {n}",
 	"ep.unit.bar": "bar",
 	"ep.unit.kg": "kg",
@@ -5919,7 +5941,7 @@ var e = {
 	"ui.onlineAgain": "Connection to the home is back",
 	"error.command": "The command did not go through. Check the connection and try again",
 	"error.refused": "The home refused the command: {reason}",
-	"error.unauthorized": "You are not allowed to do this",
+	"error.unauthorized": "Only an administrator can do this",
 	"error.timeout": "The home did not answer in time. Try again",
 	"error.notFound": "The home does not know this action or device",
 	"nav.main": "Sections",
@@ -8052,6 +8074,7 @@ var e = {
 	...h.en,
 	...g.en,
 	...b.en,
-	...x.en
+	...x.en,
+	...S.en
 };
-export { S as en };
+export { C as en };
