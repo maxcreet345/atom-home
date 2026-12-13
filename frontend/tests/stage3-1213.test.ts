@@ -36,3 +36,13 @@ test('U-02: on a TV the light sheet\'s sliders leave the arrows across them to t
   assert.ok(src.includes("(e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (e.currentTarget as Element | null)?.closest?.('.is-tv')) return"));
   assert.ok(src.includes("(e.key === 'ArrowUp' || e.key === 'ArrowDown') && (e.currentTarget as Element).closest('.is-tv')) return"));
 });
+
+test('owner 13.12.2026: the leak card never asks to shut the water; dry again, «Открыть воду» asks one question naming when and where', async () => {
+  const app = readFileSync(new URL('../src/ui/app.tsx', import.meta.url), 'utf8');
+  assert.ok(!app.includes("t('take.closeWater')"), 'no «Перекрыть воду» button on the alarm card');
+  assert.ok(app.includes("id: 'custom:openWater'"));
+  const { confirmWords } = await import('../src/ui/shell-logic.ts');
+  const w = confirmWords({ id: 'custom:openWater', label: 'Открыть воду', kind: 'button', domain: 'valve', service: 'open_valve', entityId: 'valve.a,valve.b', confirm: true, risk: 'water', question: 'Протечка была в 21:22 (Кухня, раковина). Проверьте, что там сухо. Открыть воду? Вода пойдёт сразу.', yes: 'Открыть воду' } as never, 'Кран', ru, null);
+  assert.deepEqual([w.text.startsWith('Протечка была в 21:22'), w.no, w.yes, w.leak], [true, 'Оставить закрытым', 'Открыть воду', true]);
+  for (const tr of [ru, en, ro]) for (const k of ['take.afterLeak', 'take.openWater', 'take.stuckValve', 'sec.ask.waterOpenAfter']) assert.notEqual(tr(k as Key), k);
+});

@@ -80,7 +80,7 @@ import { arrowNav } from './spatial-nav.ts';
 import { headWords } from './head-words.ts';
 import { toastLife, confirmWords, swipeDelta, rectsMeet, splitBar } from './shell-logic.ts';
 import { Banners, Takeover, NoticeBar, type TakeAct } from './shell-banner.tsx';
-import { shellAlarm, announcement, sk } from '../model/security-words.ts';
+import { shellAlarm, announcement, sk, closedByLeak, waterShutText, hm as clockHm } from '../model/security-words.ts';
 import { houseStatus, type HouseStatus, type StatusInput } from '../model/house-status.ts';
 import { HouseStatusStrip } from './house-status.tsx';
 import { people } from '../model/people.ts';
@@ -537,6 +537,9 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   useEffect(() => { if (!ringBanner) setRingSmall(null); }, [!!ringBanner]);
   const alarmFull = !!alarmShown && bigScreen && !confirm && !alarmShown.counting && alarmSmall !== alarmShown.id, collapseWord = t('take.collapse' as Key);
   const ringFullNow = !!ringBanner && bigScreen && !confirm && !alarmFull && !alarmShown?.counting && ringSmall !== ringBanner.key, anyFull = alarmFull || ringFullNow;
+  // owner, 13.12.2026: dry again after the leak — the water stays shut (the house shut it), and the strip offers «Открыть воду» (one question:
+  // when and where the leak was, «проверьте, что там сухо»), not «Перекрыть». «Позже» hides it until the next leak.
+  const [afterLeakHidden, setAfterLeakHidden] = useState<number | null>(null);
   // «Свернуть» removes the button that had the focus: the strip's own main action takes it
   const focusStrip = () => requestAnimationFrame(() => shellRef.current?.querySelector<HTMLElement>('.ah-banners .is-main')?.focus({ preventScroll: true }));
   // what covers the whole screen is the only thing to touch or reach with Tab: the page, the menus, an open sheet and the other banners under it
@@ -548,15 +551,14 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     const lost = leak ? security.valves.filter(v => v.state === 'offline') : [], vName = (v: Valve) => { const n = valveLabel(v, sk(t, 'valveName')); return `${n}${security.valves.length > 1 && v.room ? ` (${v.room})` : ''}`; };
     // U-06: the water is shut everywhere it can be — the next step, not a button that has nothing left to do
     const nextLine = leak && !fire && security.valves.length > 0 && !toShut.length && !lost.length ? t('take.leakNext' as Key) : '';
-    const lostLine = lost.length === 1 ? t('take.lostValve' as Key, { name: vName(lost[0]) }) : lost.length ? t('take.lostValves' as Key) : '';
+    const stuck = leak && wet[0]?.since && Date.now() - wet[0].since > 90000 ? toShut : [];
+    const lostLine = [lost.length === 1 ? t('take.lostValve' as Key, { name: vName(lost[0]) }) : lost.length ? t('take.lostValves' as Key) : '', ...stuck.map(v => t('take.stuckValve' as Key, { name: vName(v) }))].filter(Boolean).join(' · ');
     const placeSec = pages.includes('security') ? { section: 'security' as const } : { section: 'systems' as const, filter: 'attention' };
     const show: TakeAct = { label: t('take.show'), icon: 'shield', onClick: () => { setAlarmSmall(alarmShown.id); go(placeSec); } /* the place is under the cover: it goes to the strip */ };
     const at = wet.length ? wet[0].since : st === 'pending' ? null /* the countdown says it */ : security.alarm.since, since = at ? t('take.since', { t: dateFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(at) }) : '';
     let main = show, second: TakeAct | undefined, link: TakeAct | undefined;
-    if (leak && toShut.length) { const devsToShut = toShut.map(valve => enabled.find(d => d.primary.id === valve.id) ?? ({ key: `e:${valve.id}`, name: valve.name ?? valve.id, primary: { id: valve.id, available: true, state: valve.state, attributes: {} } } as unknown as HomeDevice));
-      const shut: TakeAct = { label: lost.length && toShut.length === 1 ? t('take.closeOne' as Key, { name: (n => n.charAt(0).toLowerCase() + n.slice(1))(vName(toShut[0])) }) : t('take.closeWater'), icon: 'water', busy: devsToShut.some(dev => runner.busy.has(dev.key)), onClick: () => { for (const dev of devsToShut) void runner.run(dev, { id: 'close', label: 'action.close', kind: 'button', domain: 'valve', service: 'close_valve', entityId: dev.primary.id, confirm: false, risk: 'water' }); } };
-      // SC-03 (audit 02.12.2026): gas or smoke leads with «Показать»; a leak at the same time keeps «Перекрыть воду» as the other action
-      if (fire) second = shut; else { main = shut; second = show; } }
+    // owner, 13.12.2026: «всё автоматически должно проходить, перекрываться вода» — the house shuts the water itself within a second; this card
+    // never asks a person to do it (no «Перекрыть воду»). A valve that is still open 90 s after the leak began did not close: it is named, by hand.
     const alarmOn = st === 'triggered' || st === 'pending', disarmDev = { key: 'sec:disarm', name: sk(t, 'title'), primary: { id: security.alarm.id, available: true, state: st, attributes: {} } } as unknown as HomeDevice;
     const disarm: TakeAct = { label: t('take.disarm'), icon: 'unlock', busy: runner.busy.has(disarmDev.key), onClick: () => void runner.run(disarmDev, { id: 'disarm', label: 'action.disarm', kind: 'button', domain: 'alarm_control_panel', service: 'alarm_disarm', entityId: security.alarm.id, confirm: true, risk: 'security' }) };
     if (!wet.length && alarmOn) { main = disarm; second = show; }
@@ -568,7 +570,14 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     return <Takeover key="alarm" tone="danger" kind="alarm" glyph="danger" title={alarmShown.text} sub={[alarmShown.sub, lostLine, nextLine, since].filter(Boolean).join(' · ')} left={alarmShown.counting ? () => secLeft(security.alarm, statesNow.current) : null} main={main} second={second} link={link} className="is-alarm" full={alarmFull} inert={ringFullNow} collapse={{ label: collapseWord, onClick: () => { setAlarmSmall(alarmShown.id); focusStrip(); } }} />;
   })() : null;
   // l1: a banner that appears is where the keyboard goes next — it takes the focus when nothing has it (keyboard or remote), else the next Tab leads to it; a field being typed in keeps the focus
-  const bannersKey = [alarmShown ? `a:${alarmShown.id}` : '', banner ? `b:${banner.id}` : '', ringBanner ? `r:${ringBanner.key}` : ''].filter(Boolean).join('|'), bannersSeen = useRef(''), bannerNext = useRef(false);
+  const afterLeakTake = (() => { const s = security; if (!s?.leak || s.vacation?.on || afterLeakHidden === s.leak.at || s.hazards.some(h => h.kind === 'leak' && h.alarm)) return null;
+    const shut = s.valves.filter(v => v.state === 'closed' && closedByLeak(s, v)); if (!shut.length) return null;
+    const ids = shut.map(v => v.id), dev = enabled.find(d => d.primary.id === ids[0]) ?? ({ key: `e:${ids[0]}`, name: shut[0].name ?? ids[0], primary: { id: ids[0], available: true, state: 'closed', attributes: {} } } as unknown as HomeDevice);
+    const ask = sk(t, 'ask.waterOpenAfter', { t: clockHm(s.leak.at), place: s.leak.place ? ` (${s.leak.place})` : '' }), openWord = t('take.openWater' as Key);
+    return <Takeover key="afterleak" tone="info" kind="alarm" glyph="water" className="at-after-leak" title={t('take.afterLeak' as Key)} sub={[waterShutText(s, t), t('take.afterLeakSub' as Key)].filter(Boolean).join(' · ')}
+      main={{ label: openWord, icon: 'water', busy: runner.busy.has(dev.key), onClick: () => void runner.run(dev, { id: 'custom:openWater', label: openWord, kind: 'button', domain: 'valve', service: 'open_valve', entityId: ids.join(','), data: { entity_id: ids }, confirm: true, risk: 'water', question: ask, yes: openWord }) }}
+      second={{ label: t('take.later'), onClick: () => setAfterLeakHidden(s.leak!.at) }} inert={anyFull} />; })();
+  const bannersKey = [alarmShown ? `a:${alarmShown.id}` : '', afterLeakTake ? 'w:after' : '', banner ? `b:${banner.id}` : '', ringBanner ? `r:${ringBanner.key}` : ''].filter(Boolean).join('|'), bannersSeen = useRef(''), bannerNext = useRef(false);
   useEffect(() => { const was = bannersSeen.current.split('|'); bannersSeen.current = bannersKey; if (!bannersKey) bannerNext.current = false; if (!bannersKey.split('|').some(k => k && !was.includes(k))) return;
     const first = shellRef.current?.querySelector<HTMLElement>('.ah-banners .is-main'); if (!first) return; if (focusLost() && (byKeys.current || tvNow.current)) first.focus({ preventScroll: true }); else bannerNext.current = true; }, [bannersKey]);
   useEffect(() => { const tab = (e: KeyboardEvent) => { if (e.key !== 'Tab' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || !bannerNext.current) return; bannerNext.current = false; const first = shellRef.current?.querySelector<HTMLElement>('.ah-banners .is-main'), a = activeIn(shellRef.current); if (!first || a?.closest('.ah-banners')) return; e.preventDefault(); first.focus({ preventScroll: true }); }; navigationWindow.addEventListener('keydown', tab, true); return () => navigationWindow.removeEventListener('keydown', tab, true); }, [navigationWindow]);
@@ -707,6 +716,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
       return <div className="hm-scrim is-top" key="confirm" onClick={e => { if (e.target === e.currentTarget) setConfirm(null); }}><div className={`hm-confirm risk-${a.risk}`} role="alertdialog" aria-modal="true" aria-labelledby={`${uid}-ask`} aria-describedby={`${uid}-what`} ref={confirmRef}><h2 id={`${uid}-ask`}>{t('confirm.title')}</h2><p id={`${uid}-what`}>{text}</p><div><button type="button" className={`hm-pill at-confirm-no ${ask.leak ? 'is-primary' : ''}`} onClick={() => setConfirm(null)}>{ask.no}</button><button type="button" className={ask.leak ? 'hm-pill at-confirm-yes' : `hm-pill at-confirm-yes is-primary risk-${a.risk}`} aria-busy={asking || undefined} onClick={() => void runner.run(confirm.device, a, confirm.value)}>{ask.yes}</button></div></div></div>; })()}
     <Banners key="banners" onHeight={setBannersH}>
       {alarmTake}
+      {!alarmTake && afterLeakTake}
       {ringBanner && (() => { const dev = enabled.find(d => d.key === ringBanner.key), poster = dev && typeof dev.primary.attributes.entity_picture === 'string' ? dev.primary.attributes.entity_picture : null;
         // the door's own picture: its LIVE frame (the tile players behind a sheet are paused, this one is not); while a camera's sheet holds the
         // one stream, Home Assistant's still of the doorbell (its entity_picture) instead
@@ -1012,7 +1022,8 @@ export function roomHazardOf(devices: HomeDevice[], roomId: string, roomName?: s
 export function effectOf(action: Pick<Action, 'id' | 'kind' | 'domain' | 'service' | 'entityId'>, value: unknown, was: string | undefined, state: (id: string) => string | undefined): (() => boolean) | undefined {
   if (action.kind === 'toggle' && action.id === 'toggle') return () => state(action.entityId) !== was;
   if (action.id === 'all_off') { const ids = action.entityId.split(',').filter(Boolean); return ids.length ? () => ids.every(id => state(id) !== 'on') : undefined; }
-  if (action.domain === 'valve' && (action.service === 'open_valve' || action.service === 'close_valve')) { const want = action.service === 'open_valve' ? 'open' : 'closed'; return was === want ? undefined : () => state(action.entityId) !== was; }
+  if (action.domain === 'valve' && (action.service === 'open_valve' || action.service === 'close_valve')) { const want = action.service === 'open_valve' ? 'open' : 'closed', ids = action.entityId.split(',').filter(Boolean);
+    if (ids.length > 1) return () => ids.every(id => state(id) === want); /* «Открыть воду» after a leak: every valve it named */ return was === want ? undefined : () => state(action.entityId) !== was; }
   if (action.domain === 'climate' && action.service === 'set_hvac_mode' && typeof value === 'string') return was === value ? undefined : () => state(action.entityId) === value;
   return undefined;
 }
