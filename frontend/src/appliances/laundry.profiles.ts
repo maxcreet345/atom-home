@@ -351,6 +351,8 @@ export function actsFor(l: Laundry, reg: Registry, inst: Pick<ProfileInstance, '
 export const family: ApplianceFamily = {
   id: 'laundry', profiles: [LG_WASHER, SAMSUNG_DRYER],
   tileLine(registry, instance, t, lang) { const l = readLaundry(registry, instance, t); return l ? tileOf(l, t, lang) : null; },
+  // the phone's narrow tile cut «Розетка выкл…»: its short form, the sheet says the whole of it
+  tileShort(registry, instance, t) { const l = readLaundry(registry, instance, t); return l?.phase === 'plugOff' ? t('laundry.plugOffShort' as Key) : null; },
   tileSilent(registry, instance) { const l = readLaundry(registry, instance, null); return !!l && laundrySilent(l); },
   // AP-21 (audit 06.12.2026): a machine that reports an error is on the house's strip, in its sheet's words
   alert(registry, instance, t, lang) { const l = readLaundry(registry, instance, t); if (!l || l.phase !== 'error') return null; const line = lineOf(l, t, lang); return `${machineName(registry, instance) ?? t(`laundry.kind.${l.machine}` as Key)}: ${line ? line.charAt(0).toLowerCase() + line.slice(1) : t('laundry.error' as Key).toLowerCase()}`; },

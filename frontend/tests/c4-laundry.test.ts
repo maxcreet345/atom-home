@@ -55,6 +55,7 @@ test('W-11: a plug that is off says «Розетка выключена» on the
     assert.equal(l.phase, 'plugOff'); assert.equal(l.plug, false);
     assert.equal(lineOf(l, t, 'ru'), 'Розетка выключена'); assert.equal(tileOf(l, t, 'ru'), 'Розетка выключена');
     assert.equal(family.tileLine!(reg, i, t, 'ru'), 'Розетка выключена');
+    assert.equal(family.tileShort!(reg, i, t, 'ru'), 'Нет питания', 'the narrow tile\'s short form');
     assert.deepEqual(actsFor(l, reg, i), []);
     assert.equal(family.tileSilent!(reg, i), false, 'the tile says why, it is not «Нет связи»');
   }
