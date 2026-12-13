@@ -121,5 +121,5 @@ test('W-18: the words exist in every language; the sheet draws them and offers o
   assert.ok(app.includes("title={(device.kind === 'valve' ? security?.valves.find(v => v.id === device.primary.id)?.name : null)"), 'the sheet names the valve as «Безопасность» does');
   assert.ok(app.includes('<RoomPage security={security}') && app.includes('<RoomView security={security}'));
   const secUi = readFileSync(new URL('../src/ui/security.tsx', import.meta.url), 'utf8');
-  assert.ok(secUi.includes('valveWords(s, v, t).line'), '«Безопасность» takes the same function');
+  assert.ok(secUi.includes('vw = v ? valveWords(s, v, t) : null') && secUi.includes('vw!.line') && secUi.includes('(vw!.canOpen || vw!.canClose)'), '«Безопасность» takes the same function, for its words and its button');
 });
