@@ -180,7 +180,7 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
     {isOpen && <div className="at-osec-rows">
       <Row k={d.art === 'gas' ? sk(t, 'row.gas') : d.art === 'leak' ? sk(t, 'row.leak') : sk(t, 'row.contact')} v={d.now} bad={d.tone === 'is-alarm' ? true : d.tone === 'is-warn' ? 'warn' : false} />
       {d.tamper !== null && <Row k={sk(t, 'row.case')} v={d.tamper ? sk(t, 'row.caseOpen') : sk(t, 'row.caseClosed')} bad={!!d.tamper} />}
-      {d.info?.signal && <Row k={sk(t, 'row.signal')} v={d.info.signal === 'weak' ? cap(weakAdvice(d.info, t)) /* U-12: its number and what to do */ : signalRow(d.info, t)} bad={d.info.signal === 'weak'} />}
+      {d.info?.signal && <Row k={sk(t, 'row.signal')} v={d.info.signal === 'weak' && (d.art === 'door' || d.art === 'window') /* the battery advice is for a contact sensor; a gas sensor may run on mains */ ? cap(weakAdvice(d.info, t)) /* U-12: its number and what to do */ : signalRow(d.info, t)} bad={d.info.signal === 'weak'} />}
       {d.info?.level != null && <Row k={sk(t, 'row.battery')} v={`${Math.round(d.info.level)} %${d.info.low ? ` · ${sk(t, 'row.low')}` : ''}`} bad={d.info.level <= 20 || d.info.low} />}
       {d.info?.model && <Row k={sk(t, 'row.model')} v={d.info.model} />}
       {(d.art === 'door' || d.art === 'window') && <Openings id={d.id} kind={d.art} since={d.since ?? null} host={host} t={t} />}

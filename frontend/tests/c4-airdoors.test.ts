@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { nightPeak, nightRequest, nightSensors, nightText, nightWindow, NIGHT_LIMIT, type NightSensor } from '../src/model/air-night.ts';
 
 import { readSecurity, type Guarded } from '../src/model/security.ts';
-import { batteryOf, faultWords, guardedSince, signalRow, weakAdvice, weakWord } from '../src/model/security-words.ts';
+import { batteryOf, faultWords, guardedNow, guardedSince, signalRow, weakAdvice, weakWord } from '../src/model/security-words.ts';
 import { openFor, recentOpenings } from '../src/model/door-log.ts';
 import { houseAt, setHouseZone } from '../src/runtime/zone.ts';
 import { translator } from '../src/i18n/index.ts';
@@ -67,6 +67,8 @@ test('U-12: «Закрыта · с 19:32» / «Открыто с 08:10» — a d
   assert.equal(guardedSince(door({ since: null }), ru, now), 'закрыта');
   assert.equal(guardedSince(door({ kind: 'window', open: true, since: null, bypassed: true }), ru, now), 'открыто · обойдено');
   assert.equal(guardedSince(door({ open: null }), ru, now), 'не отвечает');
+  // the Home tile's shorter words: an open window whose time was only HA's restart is «открыто», never «открыто с »
+  assert.equal(guardedNow(door({ kind: 'window', open: true, since: null }), ru, ''), 'открыто'); assert.equal(guardedNow(door({ kind: 'window', open: true }), ru, '08:10'), 'открыто с 08:10');
   assert.equal(guardedSince(door(), en, now), 'closed · since 07:32'); assert.equal(guardedSince(door({ open: true }), ro, now), 'deschisă din 07:32');
 });
 

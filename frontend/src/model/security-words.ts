@@ -132,7 +132,7 @@ export function devicesWord(s: Security, t: T): string {
   return [open ? sk(t, 'openN', { n: open }) : '', silent ? sk(t, 'silentN', { n: silent }) : ''].filter(Boolean).join(' · ') || sk(t, 'allClosed');
 }
 /** What a door or a window says now. */
-export const guardedNow = (g: Guarded, t: T, time: string): string => g.open === null ? sk(t, 'silent') : g.open ? sk(t, 'openSince', { t: time }) + (g.bypassed ? ` · ${sk(t, 'bypassed')}` : '') : sk(t, 'closed');
+export const guardedNow = (g: Guarded, t: T, time: string): string => g.open === null ? sk(t, 'silent') : g.open ? (time ? sk(t, 'openSince', { t: time }) : t(`c4a.${g.kind === 'door' ? 'door' : 'window'}.open` as Key) /* U-12: a time that was only HA's restart is not said */) + (g.bypassed ? ` · ${sk(t, 'bypassed')}` : '') : sk(t, 'closed');
 /** U-12: what a door or a window says in «Безопасность → Датчики», with since when — «закрыта · с 19:32», «открыто с 08:10», a day that is not
  *  today with its date («с 12.12 06:40»); no time when it is not known (only HA's restart). A door is «она», a window «оно». */
 export function guardedSince(g: Guarded, t: T, now: number = Date.now()): string {
