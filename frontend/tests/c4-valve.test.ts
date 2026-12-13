@@ -118,6 +118,7 @@ test('W-18: the words exist in every language; the sheet draws them and offers o
   assert.ok(sheet.includes('<ValveHero device={device} words={valve} />'));
   assert.ok(/a\.id === 'open' \? !valve\.canOpen : a\.id === 'close' \? !valve\.canClose/.test(sheet));
   assert.ok(app.includes('<DeviceSheet valve={device.kind === \'valve\' ? valveWordsOf(security'));
+  assert.ok(app.includes("title={(device.kind === 'valve' ? security?.valves.find(v => v.id === device.primary.id)?.name : null)"), 'the sheet names the valve as «Безопасность» does');
   assert.ok(app.includes('<RoomPage security={security}') && app.includes('<RoomView security={security}'));
   const secUi = readFileSync(new URL('../src/ui/security.tsx', import.meta.url), 'utf8');
   assert.ok(secUi.includes('valveWords(s, v, t).line'), '«Безопасность» takes the same function');

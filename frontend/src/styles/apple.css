@@ -1465,4 +1465,4 @@
 .hm-shell .at-af-go{min-width:min(100%,240px);min-height:52px;font-size:1.0625rem}
 .hm-shell .at-af-seg{align-self:stretch}.hm-shell .at-af-seg button{flex:1}
 /* W-18 (audit 12.12.2026): the valve's sheet says «Безопасность»'s whole line («Закрыт после протечки в 21:22 — откройте кнопкой»): it wraps, never cut */
-.hm-shell .ah-hero-valve .ah-hero-main b{font-size:1.375rem;letter-spacing:-.2px;line-height:1.25;overflow:visible;overflow-wrap:anywhere}.hm-shell .ah-hero-valve.is-warn .ah-hero-main b{color:#8a4b00}.hm-shell.ah-shell[data-theme="dark"] .ah-hero-valve.is-warn .ah-hero-main b{color:#ffbe55}
+.hm-shell .ah-hero-valve .ah-hero-main b{font-size:1.25rem;letter-spacing:-.2px;line-height:1.25;overflow:visible;overflow-wrap:anywhere}.hm-shell .ah-hero-valve.is-warn .ah-hero-main b{color:#8a4b00}.hm-shell.ah-shell[data-theme="dark"] .ah-hero-valve.is-warn .ah-hero-main b{color:#ffbe55}
