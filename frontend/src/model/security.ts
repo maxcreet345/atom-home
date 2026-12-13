@@ -12,7 +12,10 @@ const MODE: Record<string, AlarmState> = { disarmed: 'disarmed', arming: 'arming
   // HA's own passing state on the way to «disarmed»: the alarm panel answers, it is being cleared (it read «Нет связи с охраной»)
   disarming: 'disarming' };
 /** what the device itself says, for the Ajax-like device card: battery, radio, the maker for the picture */
-export interface DevInfo { level: number | null; low: boolean; signal: 'strong' | 'normal' | 'weak' | null; maker: 'ajax' | 'zigbee' | 'other'; model: string | null }
+export interface DevInfo { level: number | null; low: boolean; signal: 'strong' | 'normal' | 'weak' | null; maker: 'ajax' | 'zigbee' | 'other'; model: string | null;
+  /** U-12 (audit 12.12.2026): the radio as a number — Zigbee2MQTT's linkquality (0–255) or a Bluetooth sensor's dBm — and HA's model code
+   *  (a SONOFF's `model` is only «Contact sensor», the code SNZB-04P is in `model_id`); absent where not read */
+  lqi?: number | null; dbm?: number | null; modelId?: string | null }
 /** `open: null` — the sensor does not answer (`unavailable` or `unknown`): it is never read as closed (audit 09.11.2026). A sensor that does not
  * answer shows no battery and no radio either: what its other entities still hold is from before it fell silent (`level`, `signal` null, `low` false). */
 export interface Guarded extends DevInfo { id: string; name: string; room: string; kind: 'door' | 'window'; open: boolean | null; since: number | null; tamper: boolean | null; bypassed: boolean }
@@ -91,10 +94,10 @@ export function readSecurity(reg: Registry, config?: HouseConfig, now: number = 
     const lq = val(/^sensor\..*_linkquality$/), dbm = val(/^sensor\..*_(signal_strength|rssi)$/);
     const signal = lq !== null ? (lq >= 120 ? 'strong' : lq >= 60 ? 'normal' : 'weak') : dbm !== null ? (dbm >= -65 ? 'strong' : dbm >= -80 ? 'normal' : 'weak') : null;
     const lowId = sibs.find(x => /^binary_sensor\..*_battery_low$/.test(x));
-    return { level: val(/^sensor\..*_battery$/), low: !!lowId && S[lowId].state === 'on', signal, maker: /ajax/i.test(d?.manufacturer ?? '') ? 'ajax' : e?.platform === 'mqtt' || /zigbee|xiaomi|sonoff|tuya|aqara/i.test(`${d?.manufacturer ?? ''} ${d?.model ?? ''}`) ? 'zigbee' : 'other', model: d?.model ?? null };
+    return { level: val(/^sensor\..*_battery$/), low: !!lowId && S[lowId].state === 'on', signal, maker: /ajax/i.test(d?.manufacturer ?? '') ? 'ajax' : e?.platform === 'mqtt' || /zigbee|xiaomi|sonoff|tuya|aqara/i.test(`${d?.manufacturer ?? ''} ${d?.model ?? ''}`) ? 'zigbee' : 'other', model: d?.model ?? null, lqi: lq, dbm, modelId: d?.model_id ?? null };
   };
   /** a sensor that does not answer keeps no battery and radio beside «не отвечает»: those readings are from before */
-  const info = (id: string, quiet: boolean): DevInfo => { const x = infoOf(id); return quiet ? { ...x, level: null, low: false, signal: null } : x; };
+  const info = (id: string, quiet: boolean): DevInfo => { const x = infoOf(id); return quiet ? { ...x, level: null, low: false, signal: null, lqi: null, dbm: null } : x; };
   // what the owner hid in HA or in the panel's own settings (a hidden room, a hidden device — Okapi's showroom exhibits) is not the house's security
   const live = (id: string) => { const e = ents.find(x => x.entity_id === id), area = areaOf(id); return !e?.disabled_by && !e?.hidden_by && !config?.entities[id]?.hidden && !(area && config?.rooms[area]?.hidden); };
   // Alarmo's own panel, never a hub's or an exhibit's; with several Alarmo areas, its master panel
@@ -104,12 +107,12 @@ export function readSecurity(reg: Registry, config?: HouseConfig, now: number = 
   const a = S[alarmId];
   // «Датчик левого окна (MCCGQ02HL) Левое окно кухни» → «Левое окно кухни»: the words after the model are the name
   const tidy = (id: string) => { const last = String(S[id]?.attributes.friendly_name ?? id).split(' · ').at(-1)!, after = last.includes(')') ? last.slice(last.lastIndexOf(')') + 1).trim() : '', n = (after || last).replace(/\s*\([^)]*\)/g, '').trim(); return n.charAt(0).toUpperCase() + n.slice(1); };
+  const boot = restartAt(S);
   const bypassed = Array.isArray(a.attributes.bypassed_sensors) ? (a.attributes.bypassed_sensors as string[]) : [];
   const guarded: Guarded[] = Object.keys(S).filter(id => id.startsWith('binary_sensor.') && live(id) && ['door', 'window', 'opening'].includes(String(S[id].attributes.device_class))).map(id => {
     const stem = id.replace(/_contact$/, ''), tamperId = `${stem}_tamper`;
-    return { ...info(id, on(S[id].state) === null), id, name: tidy(id), room: roomOf(id), kind: (S[id].attributes.device_class === 'door' || /door/.test(id) ? 'door' : 'window') as Guarded['kind'], open: on(S[id].state), since: ts(S[id].last_changed), tamper: S[tamperId] ? on(S[tamperId].state) : null, bypassed: bypassed.includes(id) };
+    return { ...info(id, on(S[id].state) === null), id, name: tidy(id), room: roomOf(id), kind: (S[id].attributes.device_class === 'door' || /door/.test(id) ? 'door' : 'window') as Guarded['kind'], open: on(S[id].state), since: byRestart(ts(S[id].last_changed), boot) ? null /* U-12: HA's restart is not when it was opened or closed */ : ts(S[id].last_changed), tamper: S[tamperId] ? on(S[tamperId].state) : null, bypassed: bypassed.includes(id) };
   }).sort((x, y) => Number(y.kind === 'door') - Number(x.kind === 'door') || x.room.localeCompare(y.room) || x.name.localeCompare(y.name));
-  const boot = restartAt(S);
   const gasActive = S['input_boolean.security_gas_alarm_active']?.state === 'on';
   const sib = (id: string, re: RegExp) => { const e = ents.find(x => x.entity_id === id); const k = e?.device_id ? ents.find(x => x.device_id === e.device_id && re.test(x.entity_id) && S[x.entity_id])?.entity_id : undefined; return k ? on(S[k].state) : null; };
   const hazards: Hazard[] = Object.keys(S).filter(id => id.startsWith('binary_sensor.') && live(id) && ['gas', 'moisture', 'smoke', 'carbon_monoxide'].includes(String(S[id].attributes.device_class))).map(id => {

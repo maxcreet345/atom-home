@@ -87,8 +87,37 @@ function calmSentence(s: Security, t: T, home: number, guests: boolean): string 
 /** «кран воды · Ванная», «кран горячей воды · Кухня»: a valve as the sentence names it */
 const valveWhere = (v: Valve, t: T): string => { const n = valveLabel(v, sk(t, 'valveName')); return `${n.charAt(0).toLowerCase()}${n.slice(1)}${v.room ? ` · ${v.room}` : ''}`; };
 /** What is wrong with a sensor that still answers, in words beside its state («закрыто · слабый сигнал»; SC-17): the case opened, the battery, the radio. */
-export const faultWords = (info: Pick<DevInfo, 'low' | 'signal'> & { level?: number | null }, tamper: boolean | null, t: T): string[] =>
-  [tamper ? sk(t, 'tamper') : '', typeof info.level === 'number' && info.level <= DEAD_BATTERY ? t('fx.batteryDead' as Key) /* A-01: «батарея села», not «садится» */ : info.low ? sk(t, 'fault.battery') : '', info.signal === 'weak' ? sk(t, 'fault.weak') : ''].filter(Boolean);
+export const faultWords = (info: Pick<DevInfo, 'low' | 'signal'> & Partial<Pick<DevInfo, 'lqi' | 'dbm'>> & { level?: number | null }, tamper: boolean | null, t: T): string[] =>
+  [tamper ? sk(t, 'tamper') : '', typeof info.level === 'number' && info.level <= DEAD_BATTERY ? t('fx.batteryDead' as Key) /* A-01: «батарея села», not «садится» */ : info.low ? sk(t, 'fault.battery') : '', info.signal === 'weak' ? weakWord(info, t) : ''].filter(Boolean);
+const c4 = (t: T, k: string, p?: Record<string, string | number>) => t(`c4a.${k}` as Key, p);
+/** a dBm figure with a real minus: «−87» */
+const dbmText = (v: number) => String(Math.round(v)).replace('-', '\u2212');
+/** U-12 (audit 12.12.2026): a weak radio with its number — «слабый сигнал (LQI 40)», «слабый сигнал (−87 дБм)»; without a number as before. */
+export function weakWord(info: Partial<Pick<DevInfo, 'lqi' | 'dbm'>>, t: T): string {
+  if (typeof info.lqi === 'number' && Number.isFinite(info.lqi)) return c4(t, 'weak.lqi', { v: Math.round(info.lqi) });
+  if (typeof info.dbm === 'number' && Number.isFinite(info.dbm)) return c4(t, 'weak.dbm', { v: dbmText(info.dbm) });
+  return sk(t, 'fault.weak');
+}
+/** The radio's row of a sensor's details: «Слабый · LQI 40», «Нормальный · −77 дБм», the word alone without a number. */
+export function signalRow(info: Pick<DevInfo, 'signal'> & Partial<Pick<DevInfo, 'lqi' | 'dbm'>>, t: T): string {
+  const w = info.signal ? sk(t, `sig.${info.signal}`) : '';
+  if (typeof info.lqi === 'number' && Number.isFinite(info.lqi)) return c4(t, 'sig.lqi', { w, v: Math.round(info.lqi) });
+  if (typeof info.dbm === 'number' && Number.isFinite(info.dbm)) return c4(t, 'sig.dbm', { w, v: dbmText(info.dbm) });
+  return w;
+}
+/** The battery a sensor takes, by its model — only where the house's own records say it (book/03-devices: SNZB-04P CR2032, SNZB-04PR2 CR2477);
+ *  any other model: null, and the advice says only «замените батарейку». */
+export function batteryOf(model: string | null | undefined, modelId?: string | null): string | null {
+  const m = `${modelId ?? ''} ${model ?? ''}`;
+  if (/\bSNZB-04PR2\b/i.test(m)) return 'CR2477';
+  if (/\bSNZB-04P\b/i.test(m)) return 'CR2032';
+  return null;
+}
+/** «Слабый сигнал (LQI 40) — переставьте ближе или замените батарейку CR2032» (the battery's type only when the model tells it). */
+export function weakAdvice(info: Pick<DevInfo, 'model'> & Partial<Pick<DevInfo, 'lqi' | 'dbm' | 'modelId'>>, t: T): string {
+  const b = batteryOf(info.model, info.modelId);
+  return `${weakWord(info, t)} — ${b ? c4(t, 'weak.adviceBattery', { b }) : c4(t, 'weak.advice')}`;
+}
 /** A group's summary: «Всё закрыто · 10»; with something open, alarmed or silent «Внимание: 2 из 10»; when everything is closed (or calm) and only
  *  a battery, a radio or a case needs a look, it says so beside «всё закрыто» instead of an «Внимание» that contradicts it (SC-17). */
 export function groupSummary(t: T, doors: boolean, x: { n: number; bad: number; faults: number }): string {
@@ -103,7 +132,15 @@ export function devicesWord(s: Security, t: T): string {
   return [open ? sk(t, 'openN', { n: open }) : '', silent ? sk(t, 'silentN', { n: silent }) : ''].filter(Boolean).join(' · ') || sk(t, 'allClosed');
 }
 /** What a door or a window says now. */
-export const guardedNow = (g: Guarded, t: T, time: string): string => g.open === null ? sk(t, 'silent') : g.open ? sk(t, 'openSince', { t: time }) + (g.bypassed ? ` · ${sk(t, 'bypassed')}` : '') : sk(t, 'closed');
+export const guardedNow = (g: Guarded, t: T, time: string): string => g.open === null ? sk(t, 'silent') : g.open ? (time ? sk(t, 'openSince', { t: time }) : t(`c4a.${g.kind === 'door' ? 'door' : 'window'}.open` as Key) /* U-12: a time that was only HA's restart is not said */) + (g.bypassed ? ` · ${sk(t, 'bypassed')}` : '') : sk(t, 'closed');
+/** U-12: what a door or a window says in «Безопасность → Датчики», with since when — «закрыта · с 19:32», «открыто с 08:10», a day that is not
+ *  today with its date («с 12.12 06:40»); no time when it is not known (only HA's restart). A door is «она», a window «оно». */
+export function guardedSince(g: Guarded, t: T, now: number = Date.now()): string {
+  if (g.open === null) return sk(t, 'silent');
+  const k = g.kind === 'door' ? 'door' : 'window', time = g.since !== null ? hm(g.since, now) : null;
+  const word = g.open ? (time ? c4(t, `${k}.openSince`, { t: time }) : c4(t, `${k}.open`)) : time ? c4(t, `${k}.closedSince`, { t: time }) : c4(t, `${k}.closed`);
+  return word + (g.open && g.bypassed ? ` · ${sk(t, 'bypassed')}` : '');
+}
 /** What a gas, smoke or water sensor says now: a silent one «не отвечает», never «сухо»; only a leak sensor that has not reported yet «ждёт первого срабатывания». */
 export const hazardWord = (h: Hazard, t: T): string => h.stale ? sk(t, h.what === 'leak' ? 'staleLeak' : h.what === 'gas' ? 'staleGas' : 'staleSmoke') : h.alarm ? sk(t, `${h.what}Now`) : h.fault ? sk(t, 'gasFault') : h.preheat ? sk(t, 'gasPreheat') : h.alarm === false ? sk(t, h.kind === 'leak' ? 'dry' : 'calmGas') : h.silent ? sk(t, 'silent') : sk(t, 'waitFirst');
 export const hazardName = (h: Hazard, t: T): string => `${sk(t, h.what)}${h.spot ? ` · ${h.spot}` : ''}`;
