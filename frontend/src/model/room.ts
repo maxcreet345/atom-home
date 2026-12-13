@@ -20,7 +20,7 @@ export interface Thing {
   /** watts now and kWh today, its own or its plug's */ power: number | null; today: number | null; powerIds: string[];
   /** every entity of the device, for its sentence */ ids: string[];
 }
-export interface Consumer { key: string; name: string; power: number; today: number | null }
+export interface Consumer { key: string; name: string; power: number; today: number | null; /** a consumer that is no card of the room (the boiler's plug, B-07): its kind for the row's glyph */ kind?: ThingKind }
 export interface RoomModel { id: string; readings: Readings; heat: HeatRoom | null; air: Thing[]; things: Thing[]; consumers: Consumer[]; total: number | null; vacuum: { linked: boolean } | null }
 
 const CONTROL = /^(light|switch|fan|media_player|vacuum|water_heater|humidifier|camera|valve|cover|lock)\./;
@@ -78,6 +78,12 @@ export function readRoom(reg: Registry, roomId: string, roomName: string, heatin
     door: bin((e, dc) => ['door', 'opening'].includes(dc ?? '') && /door|dver/.test(e.entity_id)),
     leak: bin((_, dc) => dc === 'moisture'), gas: bin((_, dc) => dc === 'gas'), scale: air?.scale ?? 'room',
   };
+  // B-07 (audit 12.12.2026): a plug whose power reading HA files as «diagnostic» (the UPS's and the boiler's ttec plugs) still draws power —
+  // its diagnostic power / today's energy stand in for the reading it lacks among its own entities; nothing else of its diagnostics is taken
+  const diag = new Map<string, string[]>();
+  for (const e of reg.entities) if (e.entity_category === 'diagnostic' && !e.disabled_by && e.device_id && e.entity_id.startsWith('sensor.') && reg.states[e.entity_id] && ['power', 'energy'].includes(dcOf(reg, e) ?? '') && !/_est$/.test(e.entity_id)) (diag.get(e.device_id) ?? diag.set(e.device_id, []).get(e.device_id)!).push(e.entity_id);
+  const isPower = (i: string) => i.startsWith('sensor.') && reg.states[i]?.attributes.device_class === 'power' && !/_est$/.test(i); // B-08: an estimate (`sensor.*_power_est`, the feeder's, the fountain's) is not a reading — the owner took them out of «Кто тянет» (06.11.2026)
+  const extra: Consumer[] = [];
   // devices
   const groups = new Map<string, EntityRow[]>();
   for (const e of rows) { const k = e.device_id ?? e.entity_id; (groups.get(k) ?? groups.set(k, []).get(k)!).push(e); }
@@ -85,11 +91,13 @@ export function readRoom(reg: Registry, roomId: string, roomName: string, heatin
   for (const [key, list] of groups) {
     const d = devById.get(key), raw = d ? ((d as { name_by_user?: string | null }).name_by_user ?? d.name ?? '') : (reg.states[list[0].entity_id]?.attributes.friendly_name as string ?? list[0].entity_id), ids = list.map(e => e.entity_id);
     if (/\bspm\b|ввод/i.test(`${raw} ${d?.model ?? ''}`)) continue; // the house's mains belong to «Энергия», never to a room's cards
+    const powerId = ids.find(isPower) ?? diag.get(key)?.find(isPower) ?? null;
+    const todayId = ids.find(i => /_energy_today$/.test(i)) ?? diag.get(key)?.find(i => /_energy_today$/.test(i)) ?? null;
+    // the boiler's plug is a consumer of the room, never a card with a button there (B-07: «котёл — без кнопки»; the heating owns the boiler)
+    if (/котл|котёл|boiler/i.test(raw) && /розетк|реле|plug|socket/i.test(raw) && !ids.some(i => i.startsWith('climate.')) && powerId && ids.some(i => live(reg, i))) { const p = val(reg, powerId); if (p !== null) extra.push({ key, name: GEN[poweredBy(raw)?.toLowerCase().split(/\s+/)[0] ?? ''] ?? plainName(raw, roomName), power: p, today: val(reg, todayId), kind: 'boiler' }); continue; }
     if (INFRA.test(raw) || ids.some(i => i.startsWith('climate.')) || /котл|котёл|boiler/i.test(raw)) continue; // the hub's own relays; the radiator heads and the boiler belong to the heating
     if (list.some(e => e.entity_id.startsWith('binary_sensor.') && ['gas', 'moisture', 'window', 'door', 'opening', 'smoke'].includes(dcOf(reg, e) ?? ''))) continue; // a detector with a test switch is still a detector: the strip // the hub's own relays; the radiator heads live in the climate block
     if (/док-станц|dock/i.test(raw) && vacuum) continue; // the dock is part of the robot
-    const powerId = ids.find(i => i.startsWith('sensor.') && reg.states[i]?.attributes.device_class === 'power' && !/_est$/.test(i)) ?? ids.find(i => i.startsWith('sensor.') && reg.states[i]?.attributes.device_class === 'power') ?? null;
-    const todayId = ids.find(i => /_energy_today$/.test(i)) ?? null;
     const controls = ids.filter(i => CONTROL.test(i));
     if (!controls.length && !powerId) continue; // a pure sensor speaks in the strip
     const name = plainName(raw, roomName), kind = kindOf(name, ids, d?.model ?? '');
@@ -113,7 +121,7 @@ export function readRoom(reg: Registry, roomId: string, roomName: string, heatin
   const ORDER: ThingKind[] = ['light', 'vacuum', 'kettle', 'feeder', 'fountain', 'airfryer', 'tv', 'player', 'speaker', 'washer', 'dryer', 'fridge', 'valve', 'camera', 'boiler', 'socket', 'other'];
   const airKinds: ThingKind[] = ['purifier', 'humidifier', 'vent'];
   const sorted = things.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.name.localeCompare(b.name, 'ru'));
-  const consumers = sorted.filter(t => t.power !== null && t.available).map(t => ({ key: t.key, name: t.name, power: t.power!, today: t.today })).sort((a, b) => b.power - a.power);
+  const consumers = [...sorted.filter(t => t.power !== null && t.available).map(t => ({ key: t.key, name: t.name, power: t.power!, today: t.today })), ...extra].sort((a, b) => b.power - a.power);
   const total = consumers.length ? consumers.reduce((s, c) => s + c.power, 0) : null;
   void now;
   return {

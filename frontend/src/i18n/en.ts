@@ -21,6 +21,7 @@ import { wordsMeters } from './words-meters.ts';
 import { wordsFx6 } from './words-fx6.ts';
 import { wordsWater } from './words-water.ts';
 import { wordsStage3 } from './words-stage3.ts';
+import { wordsC4Laundry } from './words-c4-laundry.ts';
 import type { Dictionary } from './ru.ts';
 export const en: Dictionary = {
   'systems.attentionMore': 'Every device not answering or sensor that went off · {n}', 'ep.unit.bar': 'bar', 'ep.unit.kg': 'kg', 'ep.unit.g': 'g', 'ep.unit.hpa': 'hPa', 'ep.unit.lx': 'lx', 'ep.unit.l': 'L', 'ep.unit.h': 'h', 'ep.unit.min': 'min', 'ep.unit.mm': 'mm', 'ep.unit.m³': 'm³', 'cs.title': 'Thermometers', 'cs.street': 'Outside', 'cs.offline': 'Not answering', 'cs.hint': 'Outdoor and room sensors', 'gas.title': 'Gas', 'gas.today': 'Today', 'gas.month': 'This month', 'gas.reading': 'Meter reading', 'gas.m3': 'm³', 'gas.offline': 'The meter is not answering', 'climate.heatYes': 'Turn on', 'climate.heatAsk': 'Turn the heating on at {t}°?', 'hn.power_on_behavior': 'After a power cut', 'hn.power_on_behaviour': 'After a power cut', 'hn.child_lock': 'Child lock', 'hn.indicator_mode': 'Indicator light', 'hn.led_indication': 'Indicator light', 'hn.backlight_mode': 'Backlight', 'hn.switch_type': 'Switch type', 'hn.operation_mode': 'Operation mode', 'hn.detach_relay_mode': 'Detach relay', 'hn.window_detection': 'Open window detection', 'hn.open_window': 'Open window', 'hn.valve_detection': 'Valve check', 'hn.away_mode': 'Away mode', 'hn.boost_heating': 'Boost', 'hn.local_temperature_calibration': 'Temperature offset', 'hn.temperature_calibration': 'Temperature offset', 'hn.linkquality': 'Signal quality', 'hn.last_seen': 'Last seen', 'hn.restart': 'Restart', 'hn.identify': 'Identify', 'hn.toggle': 'Toggle', 'hn.firmware': 'Firmware', 'hn.delayed_power_on_state': 'Delayed power-on', 'hn.delayed_power_on_time': 'Power-on delay', 'hn.network_indicator': 'Network indicator', 'hn.turbo_mode': 'Stronger radio signal', 'hn.countdown': 'Off timer', 'crash.page': 'This section did not open. The rest of the panel works', 'crash.sheet': 'This card did not open', 'crash.tile': 'Card unavailable', 'crash.retry': 'Try again',
@@ -1132,4 +1133,5 @@ export const en: Dictionary = {
   ...wordsFx6.en,
   ...wordsWater.en,
   ...wordsStage3.en,
+  ...wordsC4Laundry.en,
 };

@@ -31,7 +31,8 @@ function LaundrySheet({ view, registry, host, t, lang, onClose, room, wide }: Ap
   const read = readLaundry(registry, inst, t, now)!;
   const latest = useRef({ registry, inst, read }); latest.current = { registry, inst, read }; // what the machine says when «да» is pressed, not when it was asked
   const l: Laundry = host.online ? read : { ...read, phase: 'unavailable' }; // with no connection to the house nothing it last said is «now»
-  const dryer = l.machine === 'dryer', there = l.phase !== 'unavailable';
+  // a plug that is off (W-11) is not the machine «there»: nothing of it is shown but the plug's state and its button
+  const dryer = l.machine === 'dryer', plugOff = l.phase === 'plugOff', there = l.phase !== 'unavailable' && !plugOff;
   const photo = usePhoto(B.status ?? B.running), ui = useRun(host, t);
   const [ask, setAsk] = useState<Question | null>(null), [screen, setScreen] = useState<'main' | 'settings'>('main'), [draft, setDraft] = useState<Draft>({});
   useEffect(() => { ui.seen(); }, [l.phase, l.step]); // the machine answered: the button that waited for it is free again
@@ -39,11 +40,13 @@ function LaundrySheet({ view, registry, host, t, lang, onClose, room, wide }: Ap
   const remoteOff = l.remote === false, busy = ui.busy !== null, locked = !['idle', 'off', 'done'].includes(l.phase); // the program and its options are set before a cycle, not during one or over an error
   const canWrite = there && !remoteOff && !busy;
   // ---- energy: now, and of this cycle from the plug's meter (HA's statistics), else today's ----
-  const watts = there ? numOf(st('plugPower')?.state) : null, today = there ? numOf(st('plugToday')?.state) : null;
+  const watts = there && !l.byPlug ? numOf(st('plugPower')?.state) : null /* the plug's watts already are the status line (B-02) */, today = there ? numOf(st('plugToday')?.state) : null;
   const cycle = useCycleEnergy(host, B.plugEnergy, l, now);
   // ---- commands ----
   const act = (a: Act) => { const c = callFor(registry, inst, a); if (!c) return; const own = dryer && (a === 'pause' || a === 'stop'); // the dryer's buttons say what they do: «Поставить на паузу», «Прекратить сушку» / «Пусть сушит» (AP-11)
     setAsk({ text: w(t, `ask.${a}.${l.machine}`, { p: l.program ?? '' }).replace(' «»', ''), yes: w(t, own ? `yes.${a}.dryer` : `yes.${a}`), ...(dryer && a === 'stop' ? { no: w(t, 'no.stop.dryer') } : {}), run: () => { const x = latest.current; if (!actsFor(x.read, x.registry, x.inst).includes(a)) return; /* the machine moved on (it finished) while the question was open: nothing is sent */ const now2 = callFor(x.registry, x.inst, a); if (now2) void ui.run(a, [now2], HOLD_MS); } }); };
+  // W-11: the plug that feeds the machine, switched on after one question; nothing is sent when it came on by itself meanwhile (the house opens the water)
+  const plugOn = () => setAsk({ text: w(t, `plugAsk.${l.machine}`), yes: w(t, 'plugYes'), run: () => { const x = latest.current.read; if (x.phase !== 'plugOff' || !x.plugId) return; void ui.run('plug', [['switch', 'turn_on', { entity_id: x.plugId }]], HOLD_MS); } });
   const set = (role: string, domain: string, service: string, data: Record<string, unknown>, key: keyof Draft, value: string | number) => { const id = B[role]; if (!id) return; setDraft(d => ({ ...d, [key]: value })); void ui.run(role, [[domain, service, { entity_id: id, ...data }]]).then(ok => { if (!ok) setDraft(d => { const x = { ...d }; delete x[key]; return x; }); }); };
   // a value the machine now reports wins over the draft
   useEffect(() => { setDraft({}); }, [st('cycle')?.state, st('dryLevel')?.state, st('dryTime')?.state, st('delay')?.state, st('delayEnd')?.state, st('buzzer')?.state, st('finishSound')?.state]);
@@ -53,7 +56,7 @@ function LaundrySheet({ view, registry, host, t, lang, onClose, room, wide }: Ap
   const big = (l.phase === 'running' || l.phase === 'paused') && l.left !== null ? l.left : null;
   // no connection to the house is the house's, not the machine's (AP-08); a status the card does not know is «Нет данных» (AP-19); under the big
   // minutes only the stage — the minutes already say what is left (AP-17)
-  const status = !host.online ? t('ui.offline') : !there ? (l.unread ? t('state.unknown') : w(t, `offline.${l.machine}`)) : big !== null && big > 0 ? phaseWord(l, t) : lineOf(l, t, lang) ?? ''; // at 0 the line still says «почти готово»
+  const status = !host.online ? t('ui.offline') : plugOff ? w(t, 'plugOff') : !there ? (l.unread ? t('state.unknown') : w(t, `offline.${l.machine}`)) : big !== null && big > 0 ? phaseWord(l, t) : lineOf(l, t, lang) ?? ''; // at 0 the line still says «почти готово»
   const acts = there ? actsFor(l, registry, inst) : [];
   const actLabel = (a: Act) => w(t, `act.${a}.${l.brand}`);
   const hero = <section className={`at-kt-hero at-ln-hero is-${l.phase}`} data-laundry-phase={l.phase}>
@@ -62,11 +65,13 @@ function LaundrySheet({ view, registry, host, t, lang, onClose, room, wide }: Ap
     {big !== null ? <p className="at-kt-temp at-ln-time" aria-label={w(t, 'left', { m: minutesText(big, t) })}>{big >= 60 ? <><b>{Math.floor(big / 60)}</b><i>{w(t, 'hUnit')}</i>{big % 60 > 0 && <>{' '}<b>{big % 60}</b><i>{w(t, 'mUnit')}</i></>}</> : <><b>{big}</b><i>{w(t, 'mUnit')}</i></>}</p>
       : <span className="at-ln-face"><ProductPhoto src={null}><LaundryArt phase={l.phase} dryer={dryer} /></ProductPhoto></span>}
     <p className="at-kt-status" role="status">{status}</p>
+    {there && l.byPlug && l.lag && <small className="at-ln-sub" data-laundry-lag>{w(t, 'lag', { brand: l.brand === 'lg' ? 'LG' : 'Samsung' })}</small>}
+    {plugOff && host.online && l.plugId && <div className="at-af-acts at-ln-acts"><button type="button" className="hm-pill at-kt-stop" data-laundry-act="plugOn" aria-busy={ui.busy === 'plug'} disabled={busy} onClick={plugOn}><Icon name="socket" size={18} />{ui.busy === 'plug' ? w(t, 'sending') : w(t, 'plugOn')}</button></div>}
     {there && l.endAt !== null && !l.overdue && (l.phase === 'running' || l.phase === 'paused') && <small className="at-ln-sub">{w(t, 'endsAt', { time: clockText(l.endAt, lang) })}</small>}
     {there && l.phase === 'done' && <small className="at-ln-sub">{l.doneAt !== null ? w(t, 'doneAt', { time: clockText(l.doneAt, lang) }) + ' · ' : ''}{w(t, dryer ? 'takeOutDry' : 'takeOut')}</small>}
     {there && l.phase === 'idle' && l.total !== null && l.total > 0 && <small className="at-ln-sub">{w(t, 'takes', { m: minutesText(l.total, t) })}</small>}
     {l.progress !== null && there && <span className="at-kt-bar" role="progressbar" aria-label={w(t, 'progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(l.progress * 100)}><i style={{ width: `${Math.round(l.progress * 100)}%` }} /></span>}
-    {there && (l.phase === 'running' || l.phase === 'paused' || l.phase === 'done') && <Steps l={l} t={t} />}
+    {there && !l.byPlug && (l.phase === 'running' || l.phase === 'paused' || l.phase === 'done') && <Steps l={l} t={t} />}
     {there && acts.length > 0 && <div className="at-af-acts at-ln-acts">{acts.map((a, i) => <button type="button" className={`hm-pill at-kt-stop ${i > 0 ? 'is-quiet' : ''}`} data-laundry-act={a} aria-busy={ui.busy === a} disabled={busy || remoteOff} onClick={() => act(a)}>{ui.busy === a ? w(t, 'sending') : actLabel(a)}</button>)}</div>}
     {there && (watts !== null || today !== null || cycle !== null) && <small className="at-kt-energy at-ln-energy">{[watts !== null && watts > 5 ? w(t, 'watts', { w: num(watts, lang, 0) }) : '', cycle !== null ? w(t, 'cycleKwh', { kwh: num(cycle, lang, 2) }) : today !== null ? w(t, 'today', { kwh: num(today, lang, 2) }) : ''].filter(Boolean).join(' · ')}</small>}
   </section>;
