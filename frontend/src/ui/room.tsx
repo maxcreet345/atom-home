@@ -1,7 +1,8 @@
 import type { AirRoomRef } from '../model/air.ts';
 import type { ComponentChildren } from 'preact';
 import { mayControl } from '../runtime/actions.ts';
-import { useContext, useRef } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
+import { meterQuietSince } from '../model/plug.ts';
 /* The room page (owner's choice of 09.11.2026, variant «Пульт»; docs/ROOM.md): a hero with what the room reads and one sentence about it,
  * one-tap actions, a card per real device in that device's own words, the room's radiator and who draws the power. */
 import { Icon } from './primitives.tsx';
@@ -35,7 +36,8 @@ export interface RoomProps { /** W-18: the house's security, for a valve's words
   /** an appliance HA knows only through switches (1.27.0, model/appliance.ts): the device a tap opens — never one of its switches */ applianceOf?: (deviceId: string) => HomeDevice | undefined;
   /** the device's own card, when one was made for it (kettle, feeder, robot, camera): the room draws exactly that card */ ownCard?: (th: Thing, all: Thing[]) => ComponentChildren | null | false;
   /** cards the installer put in this room from the catalog that no device of the room draws (model/card-catalog.ts) */ extra?: (all: Thing[]) => Array<{ key: string; node: ComponentChildren }>;
-  /** «＋ Добавить карточку», for the administrator */ addCard?: ComponentChildren }
+  /** «＋ Добавить карточку», for the administrator */ addCard?: ComponentChildren;
+  /** B-06: since when a plug's meter is silent (RoomView reads it) */ meterQuiet?: (powerEntity: string) => number | null }
 type P = RoomProps;
 
 export const GLYPH: Record<ThingKind, string> = { light: 'light', kettle: 'cup', feeder: 'paw', fountain: 'water', fridge: 'socket', tv: 'media', speaker: 'speaker', player: 'media', vacuum: 'vacuum', washer: 'washer', dryer: 'washer', camera: 'camera', purifier: 'air', humidifier: 'water', vent: 'fan', airfryer: 'pot', boiler: 'flame', valve: 'valve', socket: 'socket', other: 'generic' };
@@ -156,8 +158,22 @@ function shownMain(th: Thing, p: P): Thing {
   if (!alt) return th; const s = p.reg.states[alt]?.state ?? '';
   return { ...th, main: alt, on: ['on', 'playing', 'paused', 'idle', 'cleaning'].includes(s) };
 }
-export function RoomView(p: RoomProps) {
-  const read = readRoom(p.reg, p.roomId, p.roomName, p.heating, p.vacuum, p.now, p.houseRooms);
+/** B-06 (stage 4): the room's plugs that are on and read exactly 0 W — one read of the house's hourly statistics per set of them (not per minute):
+ *  since when each meter is silent after it used to draw (model/plug.ts). The method is optional and may fail: then nothing is said. */
+function useMeterQuiet(things: Thing[], host: Host): (id: string) => number | null {
+  const ids = things.filter(th => th.kind === 'socket' && th.on && th.power === 0 && th.powerIds[0]).map(th => th.powerIds[0]).sort().join(',');
+  const [quiet, setQuiet] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!ids || !host.statistics) { setQuiet({}); return; }
+    let alive = true; const now = Date.now();
+    host.statistics(ids.split(','), now - 14 * 86400000, now, 'hour', ['mean', 'max']).then(rows => { if (!alive) return; const out: Record<string, number> = {}; for (const id of ids.split(',')) { const since = meterQuietSince(rows[id] ?? [], now); if (since !== null) out[id] = since; } setQuiet(out); }).catch(() => { if (alive) setQuiet({}); });
+    return () => { alive = false; };
+  }, [ids, host]);
+  return id => quiet[id] ?? null;
+}
+export function RoomView(p0: RoomProps) {
+  const read = readRoom(p0.reg, p0.roomId, p0.roomName, p0.heating, p0.vacuum, p0.now, p0.houseRooms);
+  const meterQuiet = useMeterQuiet(read.things, p0.host), p: RoomProps = { ...p0, meterQuiet };
   const m = { ...read, things: read.things.map(th => shownMain(th, p)), air: read.air.map(th => shownMain(th, p)) };
   // one lamp lives in the one-tap row; several get their own cards
   const tiles = [...m.things.filter(t => t.kind !== 'light' || m.things.filter(x => x.kind === 'light').length > 1), ...m.air].filter(th => !p.hidden?.(th));

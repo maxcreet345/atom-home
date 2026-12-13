@@ -1430,3 +1430,5 @@
 .hm-shell .hm-confirm>div:last-child{flex-wrap:wrap}.hm-shell .hm-confirm>div:last-child .hm-pill{white-space:normal;text-wrap:balance;min-width:0;flex:1 1 8rem}
 /* P-02 (audit 12.12.2026): at a 200 % system font the room's name and the security tile's title are not cut */
 .hm-shell .rm-live-name strong{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.hm-shell .at-sec-tile-head{flex-wrap:wrap}.hm-shell .at-sec-tile-head strong{overflow-wrap:anywhere;min-width:0}
+/* stage 4 (audit 12.12.2026, answer 17): a plug's timer, protection and «после пропажи света» as one titled group; a long choice wraps its row, not the sheet */
+.hm-shell .at-plug-set{display:grid;gap:6px}.hm-shell .at-plug-set .hm-setting{flex-wrap:wrap}.hm-shell .at-plug-set .ah-row-text{flex:1 1 9rem}.hm-shell .at-plug-set select{max-width:100%;min-width:0;margin-left:auto}.hm-shell .at-plug-set .ah-row-text :is(strong,small){white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}

@@ -5,6 +5,7 @@ import type { Registry, EntityRow } from './registry.ts';
 import { airRooms, toneOf, type Tone, type HumidityScale, optionsFor, type AirRoomRef } from './air.ts';
 import type { Heating, HeatRoom } from './heating.ts';
 import type { Vacuum } from './vacuum.ts';
+import { applianceOf } from './plug.ts';
 
 export type Metric = 'temperature' | 'humidity' | 'co2' | 'pm25';
 export interface Num { id: string; value: number | null; tone: Tone }
@@ -19,6 +20,7 @@ export interface Thing {
   /** the entity a tap switches, if the device has one worth a tap */ main: string | null; on: boolean | null;
   /** watts now and kWh today, its own or its plug's */ power: number | null; today: number | null; powerIds: string[];
   /** every entity of the device, for its sentence */ ids: string[];
+  /** a plug or a meter that powers no device of the room: its card is the plug's (stage 4, B-09) — whatever appliance its name says */ plug?: boolean;
 }
 export interface Consumer { key: string; name: string; power: number; today: number | null; /** a consumer that is no card of the room (the boiler's plug, B-07): its kind for the row's glyph */ kind?: ThingKind }
 export interface RoomModel { id: string; readings: Readings; heat: HeatRoom | null; air: Thing[]; things: Thing[]; consumers: Consumer[]; total: number | null; vacuum: { linked: boolean } | null }
@@ -30,7 +32,6 @@ const dcOf = (reg: Registry, e: EntityRow) => (reg.states[e.entity_id]?.attribut
 const live = (reg: Registry, id: string) => { const s = reg.states[id]?.state; return s !== undefined && s !== 'unavailable'; };
 /** «Гостиная · Розетка Apple TV (Xiaomi)» → «Розетка Apple TV»: the room and the model are said elsewhere. */
 export const plainName = (raw: string, room: string) => { let n = raw.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim(); const r = room.toLowerCase(); for (const sep of [' · ', ' — ']) { if (n.toLowerCase().startsWith(r + sep)) n = n.slice(r.length + sep.length); } return n; };
-const GEN: Record<string, string> = { 'холодильника': 'Холодильник', 'чайника': 'Чайник', 'котла': 'Котёл', 'монитора': 'Монитор', 'компьютера': 'Компьютер', 'ибп': 'ИБП', 'телевизора': 'Телевизор', 'увлажнителя': 'Увлажнитель', 'очистителя': 'Очиститель' };
 /** what a plug or a meter powers, from its own name: «Розетка холодильника», «Счётчик энергии (телевизор)» */
 const poweredBy = (raw: string): string | null => { const m = raw.match(/\(([^)]*)\)\s*$/); if (/счётчик|счетчик|meter/i.test(raw) && m) return m[1]; const p = raw.replace(/^.*·\s*/, '').match(/^(?:розетка|реле)\s+(.+?)(?:\s*\(.*)?$/i); if (p && m && /^(xiaomi|sonoff|tapo|tuya|aqara)$/i.test(p[1])) return m[1]; /* «Розетка Xiaomi (Apple TV)» */ return p && !p[1].startsWith('(') ? p[1] : null; /* «Розетка (реле ZBMINIR2)»: a tail all in brackets is the model, not what it powers */ };
 const stem = (w: string) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5);
@@ -94,7 +95,7 @@ export function readRoom(reg: Registry, roomId: string, roomName: string, heatin
     const powerId = ids.find(isPower) ?? diag.get(key)?.find(isPower) ?? null;
     const todayId = ids.find(i => /_energy_today$/.test(i)) ?? diag.get(key)?.find(i => /_energy_today$/.test(i)) ?? null;
     // the boiler's plug is a consumer of the room, never a card with a button there (B-07: «котёл — без кнопки»; the heating owns the boiler)
-    if (/котл|котёл|boiler/i.test(raw) && /розетк|реле|plug|socket/i.test(raw) && !ids.some(i => i.startsWith('climate.')) && powerId && ids.some(i => live(reg, i))) { const p = val(reg, powerId); if (p !== null) extra.push({ key, name: GEN[poweredBy(raw)?.toLowerCase().split(/\s+/)[0] ?? ''] ?? plainName(raw, roomName), power: p, today: val(reg, todayId), kind: 'boiler' }); continue; }
+    if (/котл|котёл|boiler/i.test(raw) && /розетк|реле|plug|socket/i.test(raw) && !ids.some(i => i.startsWith('climate.')) && powerId && ids.some(i => live(reg, i))) { const p = val(reg, powerId); if (p !== null) extra.push({ key, name: (w => w ? applianceOf(w) : null)(poweredBy(raw)) ?? plainName(raw, roomName), power: p, today: val(reg, todayId), kind: 'boiler' }); continue; }
     if (INFRA.test(raw) || ids.some(i => i.startsWith('climate.')) || /котл|котёл|boiler/i.test(raw)) continue; // the hub's own relays; the radiator heads and the boiler belong to the heating
     if (list.some(e => e.entity_id.startsWith('binary_sensor.') && ['gas', 'moisture', 'window', 'door', 'opening', 'smoke'].includes(dcOf(reg, e) ?? ''))) continue; // a detector with a test switch is still a detector: the strip // the hub's own relays; the radiator heads live in the climate block
     if (/док-станц|dock/i.test(raw) && vacuum) continue; // the dock is part of the robot
@@ -112,9 +113,13 @@ export function readRoom(reg: Registry, roomId: string, roomName: string, heatin
     const host = things.filter(t => score(t) > 1).sort((a, b) => score(b) - score(a))[0];
     if (host) { host.power = (host.power ?? 0) + (thing.power ?? 0); host.today = thing.today !== null ? (host.today ?? 0) + thing.today : host.today; host.powerIds.push(...thing.powerIds); host.available ||= thing.available; if (!host.main && thing.main) { host.main = thing.main; host.on = thing.on; } continue; }
     // a meter says what it feeds in its own words («Счётчик энергии (телевизор)»); a plug's «Розетка утюга» is grammar of one language: a word
-    // the dictionary knows becomes the appliance («Холодильник»), any other plug keeps the name its owner gave it, in whatever language
-    const w = target!.toLowerCase().split(/\s+/)[0], said = /\(([^)]*)\)\s*$/.exec(raw)?.[1] === target;
-    thing.name = GEN[w] ?? (said ? target![0].toUpperCase() + target!.slice(1) : thing.name); thing.kind = kindOf(thing.name, thing.ids, ''); if (thing.kind === 'other') thing.kind = 'socket';
+    // the dictionary knows becomes the appliance («Утюг», answer 14 of 12.12.2026; model/plug.ts), any other plug keeps the name its owner gave it
+    const said = /\(([^)]*)\)\s*$/.exec(raw)?.[1] === target;
+    thing.name = applianceOf(target!) ?? (said ? target![0].toUpperCase() + target!.slice(1) : thing.name);
+    // stage 4 (B-09): it stays a plug — «Телевизор», «Яндекс Станция» or «Увлажнитель» here is a plug with no media player or humidifier of its
+    // own, and its card says what the plug sees (watts, on, off). The fridge keeps its own words (compressor, defrost); the switch is the main
+    const k = kindOf(thing.name, thing.ids, ''); thing.kind = k === 'fridge' ? 'fridge' : 'socket'; thing.plug = true; thing.main ??= thing.ids.find(i => /^switch\./.test(i)) ?? null;
+    if (thing.main && thing.on === null) thing.on = reg.states[thing.main]?.state === 'on';
     things.push(thing);
   }
   for (let i = things.length - 1; i >= 0; i--) { const twin = things.findIndex((t, j) => j < i && t.name === things[i].name); if (twin >= 0) { const a = things[twin], b = things[i]; a.ids.push(...b.ids); a.main ??= b.main; a.available ||= b.available; things.splice(i, 1); } } // one camera, two HA devices

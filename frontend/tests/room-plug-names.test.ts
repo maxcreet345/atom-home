@@ -1,5 +1,5 @@
 // A plug on a room's page: the dictionary turns «Розетка холодильника» into «Холодильник»; a plug whose word it does not know keeps its own name
-// («Розетка утюга», not «Утюга»), in any language; a meter names what it feeds in its own words («Счётчик энергии (телевизор)» → «Телевизор»).
+// («Розетка лампы», not «Лампы»), in any language; a meter names what it feeds in its own words («Счётчик энергии (телевизор)» → «Телевизор»).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readRoom } from '../src/model/room.ts';
@@ -13,8 +13,10 @@ const plug = (devs: Array<[id: string, name: string]>): Registry => ({
 } as unknown as Registry);
 const names = (reg: Registry, room = 'Кухня') => readRoom(reg, 'k', room, null, null).things.map(t => t.name).sort();
 
+// stage 4 (owner's answer 14, 12.12.2026): «Розетка утюга» and «Розетка микроволновки» are named by the appliance now; a word the dictionary
+// does not know still keeps the plug's own name
 test('a plug the dictionary does not know keeps its own name, not a word in the genitive', () => {
-  assert.deepEqual(names(plug([['iron', 'Кухня · Розетка утюга (SONOFF S60ZBTPF)'], ['mw', 'Кухня · Розетка микроволновки']])), ['Розетка микроволновки', 'Розетка утюга']);
+  assert.deepEqual(names(plug([['iron', 'Кухня · Розетка утюга (SONOFF S60ZBTPF)'], ['mw', 'Кухня · Розетка микроволновки'], ['lamp', 'Кухня · Розетка лампы']])), ['Микроволновка', 'Розетка лампы', 'Утюг']);
 });
 test('the words the dictionary knows still name the appliance; a meter names what it feeds', () => {
   assert.deepEqual(names(plug([['fridge', 'Кухня · Розетка холодильника (SONOFF S60ZBTPF)'], ['m', 'Кухня · Счётчик энергии (телевизор)']])), ['Телевизор', 'Холодильник']);
