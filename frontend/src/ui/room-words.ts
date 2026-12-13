@@ -7,6 +7,8 @@ import type { T, Key } from '../i18n/index.ts';
 import type { Lang } from './format.ts';
 import type { Thing } from '../model/room.ts';
 import { batteryOf, batteryDead } from '../model/house-status.ts';
+import type { Security } from '../model/security.ts';
+import { sk, valveLineCap, valveWordsOf } from '../model/security-words.ts';
 export const rk = (t: T, k: string, p?: Record<string, string | number>) => t(`room.${k}` as Key, p);
 const LOC: Record<Lang, string> = { ru: 'ru-RU', ro: 'ro-RO', en: 'en-GB' };
 export const fmt = (v: number, lang: Lang, d = 0) => v.toLocaleString(LOC[lang], { maximumFractionDigits: d, minimumFractionDigits: 0 }).replace(/^-/, '\u2212'); // «−12,5°» with the minus sign, not a hyphen (audit 06.12.2026)
@@ -14,13 +16,13 @@ export const fmt = (v: number, lang: Lang, d = 0) => v.toLocaleString(LOC[lang],
 export const watts = (w: number, t: T, lang: Lang) => Math.round(w) >= 1000 ? rk(t, 'kw', { v: fmt(w / 1000, lang, 1) }) : rk(t, 'w', { v: fmt(w, lang, w < 10 ? 1 : 0) });
 /** `commands` is the shell's one command runner (nothing while offline, one command per tap, a refusal told in words); `act` runs a device's own
  * listed action through the sheet's runner, with its confirmation (a valve's open and close). */
-export interface DetailInput { reg: Registry; lang: Lang; t: T; host: Host; commands: Pick<Commands, 'run'>; deviceOf: (entity: string) => HomeDevice | undefined; toggle: (d: HomeDevice) => void; act: (d: HomeDevice, actionId: string) => void }
+export interface DetailInput { reg: Registry; lang: Lang; t: T; host: Host; commands: Pick<Commands, 'run'>; deviceOf: (entity: string) => HomeDevice | undefined; toggle: (d: HomeDevice) => void; act: (d: HomeDevice, actionId: string) => void; /** W-18: the house's security as «Безопасность» reads it — a valve says its words */ security?: Security | null }
 /* ---------- each device in its own words ---------- */
 export type Tone = 'ok' | 'warn' | 'muted' | 'on';
 export interface Fact { text: string; tone?: 'warn' }
 /** `action.key` is the runner's key of the command: the button waits while it is pending. `link`: what a lamp's own main entity says when it says
  * no state — a lamp whose bulb is `unavailable` while its backlight still answers is «Нет связи», never «Выключен» (studio ST-01) */
-export interface Detail { status: string; tone: Tone; active: boolean; facts: Fact[]; action: { label: string; run: () => void; key: string } | null; link?: 'unknown' | 'unavailable'; /** A-01 (audit 06.12.2026): a protection device whose battery is dead — the room's headline, said as a danger */ dead?: string }
+export interface Detail { status: string; tone: Tone; active: boolean; facts: Fact[]; action: { label: string; run: () => void; key: string; /** the device itself is on its way (a valve turning): the button waits */ busy?: boolean } | null; link?: 'unknown' | 'unavailable'; /** A-01 (audit 06.12.2026): a protection device whose battery is dead — the room's headline, said as a danger */ dead?: string }
 /** The lamp's own state, read from its main entity apart from the device's other entities (`Thing.available` is the device as a whole: a backlight
  * or a meter that still answers keeps it «available»). A lamp without a main entity has nothing to read here: the device's state stands. */
 export function lampLink(th: Thing, reg: Registry): 'unknown' | 'unavailable' | null {
@@ -79,14 +81,18 @@ export function detail(th: Thing, p: DetailInput): Detail {
       return { status: s === 'end' ? k('washDone') : k('notWashing'), tone: 'ok', active: false, facts: [{ text: th.on === false ? k('plugOff') : plugW ? k('plugOnW', { w: plugW }) : k('plugOn') }], action: null }; }
     case 'dryer': { const s = st(/machine_state$/), r = n(/dryer_remaining$/), drum = n(/drum_clean_due_in$/); const facts: Fact[] = drum !== null ? [{ text: drum <= 1 ? k('drumNow') : k('drumIn', { n: Math.round(drum) }), tone: drum <= 1 ? 'warn' : undefined }] : [];
       return s === 'run' || s === 'active' ? { status: r ? k('dryingLeft', { v: fmt(r, lang) }) : k('drying'), tone: 'on', active: true, facts, action: null } : { status: k('notDrying'), tone: 'ok', active: false, facts, action: null }; }
-    case 'valve': { if (!main || main.state === 'unavailable') return silent(); const s = main.state, open = s === 'open', moving = s === 'opening' || s === 'closing', d = th.main ? p.deviceOf(th.main) : undefined;
+    case 'valve': { const d = th.main ? p.deviceOf(th.main) : undefined, s = main?.state ?? 'unavailable';
+      // W-18 (audit 12.12.2026, answer 18 = A): the valve says what «Безопасность» says of it, word for word (`valveWords`): the reason it is closed,
+      // «уточняется…» right after a restart, «Кран не отвечает»; one button, «Открыть» / «Закрыть», as there. A valve the security panel does not
+      // read (an office's building) is the same words of its plain state, never a reason the panel does not know.
+      const { valve: v, words: w } = valveWordsOf(p.security, th.main ?? th.key, main?.state, t);
       // A-01 / RL-26 (audit 06.12.2026): the valve's battery on its card, and a dead one is the room's headline — the valve may not close on a leak
-      const bat = d ? batteryOf(d)?.level ?? null : null /* the battery is a diagnostic entity: not among the room's own ids */, dead = batteryDead(bat), batFacts: Fact[] = bat !== null && bat <= 15 ? [{ text: t((dead ? 'fx.batt.factDead' : 'fx.batt.fact') as Key, { n: Math.round(bat) }), tone: 'warn' }] : [];
+      const bat = v.battery ?? (d ? batteryOf(d)?.level ?? null : null) /* the battery is a diagnostic entity: not among the room's own ids */, dead = v.state !== 'offline' && batteryDead(bat), batFacts: Fact[] = v.state !== 'offline' && bat !== null && bat <= 15 ? [{ text: t((dead ? 'fx.batt.factDead' : 'fx.batt.fact') as Key, { n: Math.round(bat) }), tone: 'warn' }] : [];
       // a valve has «open» and «close», not a toggle. The owner's rule (ROUND-2 «Decided», as in «Безопасность»): shutting the water is ONE tap and never
       // asks — it goes straight through the command runner; opening always asks («Вода пойдёт сразу») — the valve's own action through the sheet's
-      // runner. A state that is neither open nor closed is said as it is, and offers only to shut the water.
-      return { status: open ? k('valveOpen') : s === 'closed' ? k('valveClosed') : moving ? k('valveMoving') : k('valveUnknown'), tone: open && !dead ? 'ok' : s === 'closed' || dead ? 'warn' : 'muted', active: false, facts: batFacts, ...(dead ? { dead: t('fx.valveDead' as Key) } : {}),
-        action: moving ? null : s === 'closed' ? (d ? { label: k('valveOpenDo'), run: () => p.act(d, 'open'), key: d.key } : null) : th.main ? { label: k('valveClose'), key: roomKey(th.main), run: () => { const e = th.main!; void p.commands.run(roomKey(e), () => p.host.call('valve', 'close_valve', { entity_id: e }), { until: () => p.host.states()[e]?.state !== s }); } } : null }; } // …and waits until the valve says it moved (a second tap meanwhile sends nothing)
+      // runner, whose question is «Безопасность»'s (`valveOpenAsk`). Turning, the button waits; «уточняется…» and «не отвечает» offer none.
+      return { status: valveLineCap(w), tone: dead ? 'warn' : w.tone, active: false, facts: batFacts, ...(dead ? { dead: t('fx.valveDead' as Key) } : {}),
+        action: w.canOpen ? (d ? { label: sk(t, 'valveDoOpen'), run: () => p.act(d, 'open'), key: d.key } : null) : w.canClose && th.main ? { label: sk(t, 'valveDoClose'), key: roomKey(th.main), busy: w.moving, run: () => { const e = th.main!; void p.commands.run(roomKey(e), () => p.host.call('valve', 'close_valve', { entity_id: e }), { until: () => p.host.states()[e]?.state !== s }); } } : null }; } // …and waits until the valve says it moved (a second tap meanwhile sends nothing)
     case 'camera': if (st(/_power$/) === 'off') return { status: t('module.camera.closed' as never), tone: 'ok', active: false, facts: [], action: null }; /* a closed lens gives no picture and is not «Не в сети» */ return { status: th.available ? k('cameraOn') : k('offline'), tone: th.available ? 'ok' : 'muted', active: false, facts: [], action: null };
     default: if (!th.available) return silent(); return { status: th.on ? k('on') : k('offN'), tone: th.on ? 'on' : 'ok', active: !!th.on, facts: plugW ? [{ text: plugW }] : [], action: tog(k('turnOn'), k('turnOff')) };
   }

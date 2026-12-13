@@ -9,9 +9,9 @@ import type { Key, T } from '../i18n/index.ts';
 import type { Registry } from '../model/registry.ts';
 import type { HouseConfig } from '../model/config.ts';
 import { errorText, locales, type Lang } from './format.ts';
-import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, valveDead, hazardDead, valveLabel, valveTrouble, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
+import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, hazardDead, valveLabel, valveTrouble, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
 import { houseToday, houseDay, zoneOption } from '../runtime/zone.ts';
-import { hm as clock, closedByLeak, announcement, armWarning, devicesWord, failLine, faultWords, groupSummary, joined, guardedNow, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, where } from '../model/security-words.ts';
+import { hm as clock, announcement, armWarning, devicesWord, failLine, faultWords, groupSummary, joined, guardedNow, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, valveWords, where } from '../model/security-words.ts';
 import { people } from '../model/people.ts';
 import { readWaterEvents, type WaterEvent } from '../model/water-log.ts';
 import type { LogRow } from '../model/office-security.ts';
@@ -186,18 +186,18 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
   </div>; };
   // the valves of the room in view; with none in the house yet, one card says «ещё не подключён» (the list of all rooms only)
   const valvesShown = s.valves.filter(v => room === 'all' || v.room === room), missingShown = !s.valves.length && room === 'all';
-  const valveCard = (v: Valve | null) => { const vs = v?.state, name = v ? valveLabel(v, sk(t, 'valveName')) : sk(t, 'valveName'), valveDo = vs === 'closed' ? sk(t, 'valveDoOpen') : sk(t, 'valveDoClose');
+  const valveCard = (v: Valve | null) => { const vs = v?.state, vw = v ? valveWords(s, v, t) : null, name = v ? valveLabel(v, sk(t, 'valveName')) : sk(t, 'valveName'), valveDo = vw?.canOpen ? sk(t, 'valveDoOpen') : sk(t, 'valveDoClose');
     // the valve waits for its own command only, and for its own turning; a valve that does not answer gets no command at all (HA would quietly drop it)
     const valveWaits = !!v && (waits(`valve:${vs === 'closed' ? 'open' : 'close'}:${v.id}`) || vs === 'moving'), asking = !!v && ask === 'valve' && askValve === v.id, valveAsk = asking ? valveOpenAsk(s, t, v) : null;
     return <div className={`at-osec-dev at-sec-valve ${vs === 'closed' ? 'is-closed' : ''}`} key={v ? `valve:${v.id}` : 'valve'}>
       <div className="at-osec-dev-hit is-static">
         <span className="at-osec-pic"><HouseArt kind="valve" /></span>
         <span className="at-osec-dev-text"><b>{name}</b>{v?.room && <small>{v.room}</small>}
-          <span className={`at-osec-now ${v && valveTrouble(s, v) ? 'is-warn' : ''}`}>{!v ? sk(t, 'valveMissing') : vs === 'closed' ? (s.vacation?.on ? sk(t, 'valveClosedVac') : s.hazards.some(h => h.kind === 'leak' && h.alarm && (!v.room || !h.room || h.room === v.room || s.valves.length === 1)) ? sk(t, 'valveClosedWet') /* U-06: while it is wet the valve is shut on purpose, not «откройте кнопкой» */ : s.leak && closedByLeak(s, v) ? sk(t, 'valveClosedLeak', { t: clock(s.leak.at) }) /* W-18: why it is closed */ : sk(t, 'valveClosed')) : vs === 'checking' ? sk(t, 'valveChecking') /* W-07: right after a restart */ : vs === 'open' ? sk(t, 'valveOpen') : vs === 'moving' ? sk(t, 'valveMoving') : vs === 'offline' ? sk(t, 'valveOffline') : sk(t, 'noData')}{v && valveDead(v) ? ` · ${t('fx.valveDead' as Key)}` /* A-01 (audit 06.12.2026) */ : ''}</span>
+          <span className={`at-osec-now ${v && valveTrouble(s, v) ? 'is-warn' : ''}`}>{!v ? sk(t, 'valveMissing') : vw!.line /* W-18: the same words on the room page and in the valve's sheet */}</span>
           {v && v.battery !== null && <span className="at-osec-icons"><Battery v={v.battery} /></span>}
           {s.exercise?.on && <small>{sk(t, 'exercise', { n: String(s.exercise.days ?? 7), t: s.exercise.time ?? '03:00' })}</small>}</span>
         {/* closing is one tap (the safe way); opening always asks, and with a wet leak sensor the question says so and keeping it closed comes first */}
-        {v && <button type="button" className="hm-pill at-sec-valve-btn" aria-label={sk(t, 'valveAct', { name: `${name}${s.valves.length > 1 && v.room ? ` · ${v.room}` : ''}`, do: valveDo })} disabled={offline || vs === 'offline' || vs === 'checking'} aria-disabled={valveWaits || undefined} aria-busy={valveWaits || undefined} onClick={e => { if (valveWaits) return; if (vs === 'closed') question('valve', e.currentTarget, v.id); else send(`valve:close:${v.id}`, `valve:${v.id}`, call('valve', 'close_valve', { entity_id: v.id })); }}>{valveDo}</button>}
+        {v && (vw!.canOpen || vw!.canClose) /* W-18: the button the room card and the sheet offer — none while «уточняется…» or not answering */ && <button type="button" className="hm-pill at-sec-valve-btn" aria-label={sk(t, 'valveAct', { name: `${name}${s.valves.length > 1 && v.room ? ` · ${v.room}` : ''}`, do: valveDo })} disabled={offline} aria-disabled={valveWaits || undefined} aria-busy={valveWaits || undefined} onClick={e => { if (valveWaits) return; if (vw!.canOpen) question('valve', e.currentTarget, v.id); else send(`valve:close:${v.id}`, `valve:${v.id}`, call('valve', 'close_valve', { entity_id: v.id })); }}>{valveDo}</button>}
       </div>
       {v && err && errAt === `valve:${v.id}` && <small className="at-sec-err" role="alert">{failLine(sk(t, 'fail'), err)}</small>}
       {asking && valveAsk && <Ask text={valveAsk.text} yes={sk(t, 'ask.valveOpenYes')} no={valveAsk.leak ? sk(t, 'ask.valveKeep') : sk(t, 'ask.no')} danger={valveAsk.leak} onYes={answer} onNo={closeAsk} />}

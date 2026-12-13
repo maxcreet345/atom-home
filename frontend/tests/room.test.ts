@@ -96,7 +96,7 @@ function withValve(state: string): Registry {
 }
 test('the valve on a room page: opening is its own «open» action (it asks), shutting is ONE tap through the command runner (owner: closing never asks); never a toggle; a state that is neither is said', async () => {
   const dev = { key: 'dev:valve' } as never;
-  for (const [state, status, label, action] of [['closed', 'Вода перекрыта', 'Открыть воду', 'open'], ['open', 'Вода открыта', 'Перекрыть воду', 'close'], ['unknown', 'Нет данных о кране', 'Перекрыть воду', 'close']] as const) {
+  for (const [state, status, label, action] of [['closed', 'Закрыт — откройте кнопкой', 'Открыть', 'open'], ['open', 'Открыт', 'Закрыть', 'close'], ['unknown', 'Нет данных', 'Закрыть', 'close']] /* W-18 (c4-valve): «Безопасность»'s words */ as const) {
     const reg = withValve(state), th = readRoom(reg, 'vannaia', 'Ванная', null, null).things.find(x => x.kind === 'valve')!;
     let toggled = 0; acted.length = 0; ran.length = 0;
     const d = detail(th, { ...P(reg), deviceOf: () => dev, toggle: () => { toggled++; } });
@@ -107,7 +107,7 @@ test('the valve on a room page: opening is its own «open» action (it asks), sh
     assert.equal(toggled, 0);
   }
   const moving = withValve('opening'), th = readRoom(moving, 'vannaia', 'Ванная', null, null).things.find(x => x.kind === 'valve')!;
-  const d = detail(th, { ...P(moving), deviceOf: () => dev }); assert.equal(d.status, 'Кран поворачивается'); assert.equal(d.action, null);
+  const d = detail(th, { ...P(moving), deviceOf: () => dev }); assert.equal(d.status, 'Поворачивается'); assert.equal(d.action?.label, 'Закрыть'); assert.equal(d.action?.busy, true) /* W-18: as in «Безопасность», the one button waits while it turns */;
 });
 test('the TV button of a room goes through the command runner under its own key, not straight to the host', async () => {
   const reg = house({ 'sensor.living_tv_active_app': 'YouTube' }), tv = readRoom(reg, 'gostinaia', 'Гостиная', null, null).things.find(x => x.kind === 'tv')!;

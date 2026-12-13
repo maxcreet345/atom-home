@@ -1,6 +1,6 @@
 /* What the Security tile and panel say (docs/SECURITY.md): pure, so it is tested under Node. */
 import type { Key, T } from '../i18n/index.ts';
-import { allShut, lostValves, openOnes, silentOnes, countdown, valveLabel, valveDead, waterShut, DEAD_BATTERY, type DevInfo, type Guarded, type Hazard, type Security, type Valve } from './security.ts';
+import { allShut, lostValves, openOnes, silentOnes, countdown, valveLabel, valveDead, valveTrouble, waterShut, DEAD_BATTERY, type DevInfo, type Guarded, type Hazard, type Security, type Valve } from './security.ts';
 import { zoneOption, houseDay } from '../runtime/zone.ts';
 /** «21:22» by the house's clock (the same in every language of the panel); a day that is not today gets its date: «10.12 21:22» */
 export const hm = (ms: number, now: number = Date.now()): string => { const time = new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...zoneOption() });
@@ -112,6 +112,33 @@ export function armWarning(s: Security, t: T): string | null {
   const silent = silentOnes(s); if (!silent.length) return null;
   return silent.length === 1 ? sk(t, 'ask.armSilent1', { what: where(silent[0], t) }) : sk(t, 'ask.armSilentN', { n: silent.length });
 }
+/** W-18 (audit 12.12.2026, answer 18 = A): ONE valve card everywhere — «Безопасность → Датчики → Вода», the room page and the valve's sheet say
+ *  the very same words and offer the same buttons. `line` is what «Безопасность» says after the valve's name (lowercase): while a leak sensor of
+ *  its room is wet «закрыт из-за протечки», shut by the house's leak automation «закрыт после протечки в 21:22 — откройте кнопкой», in «Отпуск»
+ *  «закрыт · отпуск», right after HA's restart «уточняется…», and «Кран не отвечает»; a dead battery adds « · батарея села — может не закрыться».
+ *  `canOpen` / `canClose`: which one button the valve offers — closing is one tap, opening asks (`valveOpenAsk`); `moving`: it is turning, the
+ *  button waits; neither while it is «уточняется…» or does not answer (a command would be dropped). `exercise`: the weekly exercise, house-wide. */
+export interface ValveWords { line: string; why: 'wet' | 'leak' | 'vacation' | null; tone: 'ok' | 'warn' | 'muted'; canOpen: boolean; canClose: boolean; moving: boolean; exercise: string | null }
+export function valveWords(s: Security, v: Valve, t: T): ValveWords {
+  const vs = v.state, vac = !!s.vacation?.on;
+  const wet = vs === 'closed' && !vac && s.hazards.some(h => h.kind === 'leak' && h.alarm && (!v.room || !h.room || h.room === v.room || s.valves.length === 1));
+  const why: ValveWords['why'] = vs !== 'closed' ? null : vac ? 'vacation' : wet ? 'wet' /* U-06: while it is wet the valve is shut on purpose, not «откройте кнопкой» */ : s.leak && closedByLeak(s, v) ? 'leak' /* W-18: why it is closed */ : null;
+  const base = vs === 'closed' ? (why === 'vacation' ? sk(t, 'valveClosedVac') : why === 'wet' ? sk(t, 'valveClosedWet') : why === 'leak' ? sk(t, 'valveClosedLeak', { t: hm(s.leak!.at) }) : sk(t, 'valveClosed'))
+    : vs === 'checking' ? sk(t, 'valveChecking') /* W-07: right after a restart */ : vs === 'open' ? sk(t, 'valveOpen') : vs === 'moving' ? sk(t, 'valveMoving') : vs === 'offline' ? sk(t, 'valveOffline') : sk(t, 'noData');
+  const line = valveDead(v) ? `${base} · ${t('fx.valveDead' as Key)}` /* A-01 (audit 06.12.2026) */ : base;
+  const tone = valveTrouble(s, v) ? 'warn' : vs === 'open' || vs === 'closed' ? 'ok' : 'muted';
+  return { line, why, tone, canOpen: vs === 'closed', canClose: vs === 'open' || vs === 'moving' || vs === 'unknown', moving: vs === 'moving', exercise: s.exercise?.on ? sk(t, 'exercise', { n: String(s.exercise.days ?? 7), t: s.exercise.time ?? '03:00' }) : null };
+}
+/** A valve by its entity: as «Безопасность» reads it, or — one the security panel does not read (an office's building) — its plain state from HA,
+ *  with no reason the panel does not know (no leak, no «Отпуск»). The room page and the valve's sheet both take it here. */
+export function valveWordsOf(s: Security | null | undefined, id: string, haState: string | undefined, t: T): { valve: Valve; words: ValveWords } {
+  const known = s?.valves.find(x => x.id === id), st = haState ?? 'unavailable';
+  const valve: Valve = known ?? { id, name: null, room: '', since: null, battery: null, state: st === 'open' ? 'open' : st === 'closed' ? 'closed' : st === 'opening' || st === 'closing' ? 'moving' : st === 'unavailable' ? 'offline' : 'unknown' };
+  return { valve, words: valveWords(known ? s! : NO_SECURITY, valve, t) };
+}
+const NO_SECURITY = { valves: [], hazards: [], leak: null, vacation: null, exercise: null } as unknown as Security;
+/** The same words as a sentence of their own (a room's card, the valve's sheet): «Закрыт после протечки в 21:22 — откройте кнопкой». */
+export const valveLineCap = (w: Pick<ValveWords, 'line'>): string => w.line.charAt(0).toUpperCase() + w.line.slice(1);
 /** Opening the water always asks; while a leak sensor is wet the question names the leak and the safe choice comes first. */
 /** With several valves the question names the one being opened («Открыть кран горячей воды?»): a «yes» must not be a guess which water starts. */
 export function valveOpenAsk(s: Security, t: T, v: Valve | null = s.valve): { text: string; leak: boolean } {

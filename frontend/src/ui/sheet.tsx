@@ -17,6 +17,7 @@ import { parseSleep, SLEEP_MIRROR } from '../model/lights.ts';
 import { familyDescription } from '../model/automation-text.ts';
 import { human } from './setting-name.ts';
 import { batteryOf, batteryDead, BATTERY_KINDS, PROTECT_KINDS } from '../model/house-status.ts';
+import { sk, valveLineCap, type ValveWords } from '../model/security-words.ts';
 
 /** `run` resolves true when the house accepted the command; false when it only asked first, was dropped as a second tap, was refused or the house is offline. */
 export interface Runner { run(device: HomeDevice, action: Action, value?: unknown): Promise<boolean>; busy: ReadonlySet<string> }
@@ -183,6 +184,12 @@ function Hero({ device, runner, t, lang, host, offline }: Common & { host?: Host
   }
   return <div className={`ah-hero ${on ? 'is-on' : ''}`}>{glyph}<div className="ah-hero-main"><b>{bigReading(p, t, lang)}</b></div></div>;
 }
+/** W-18 (audit 12.12.2026, answer 18 = A): the valve's sheet says what «Безопасность → Датчики → Вода» says of it — the same line with its reason
+ *  («Закрыт после протечки в 21:22 — откройте кнопкой», «Уточняется…», «Кран не отвечает») and the weekly exercise. */
+function ValveHero({ device, words }: { device: HomeDevice; words: ValveWords }) {
+  return <div className={`ah-hero ah-hero-valve is-${words.tone}`} data-valve={device.primary.state}><span className="ah-hero-glyph" style={`--tile:${tileColor(device)}`}><Icon name={device.icon ?? iconOfKind.valve ?? 'generic'} size={44} /></span>
+    <div className="ah-hero-main"><b>{valveLineCap(words)}</b>{words.exercise && <small>{valveLineCap({ line: words.exercise })}</small>}</div></div>;
+}
 /** AUTO-2 of the audit: the automations of HA that drive this card — name, last run, on/off dot. Read-only, nothing to tap. */
 export type SheetAutomation = AutomationRow & { byRoom: boolean };
 const locales: Record<Lang, string> = { ru: 'ru-RU', ro: 'ro-RO', en: 'en-GB' };
@@ -197,7 +204,7 @@ export function Automations({ rows, t, lang }: { rows: SheetAutomation[]; t: T; 
   if (!rows.length) return null;
   return <Fold title={`${t('auto.title')} (${rows.length})`}>{rows.map(a => <div className={`ah-row hm-setting at-auto-row ${a.enabled ? '' : 'is-off'}`}><span className="ah-row-icon at-auto-icon"><Icon name="settings" size={18} /></span><span className="ah-row-text"><strong>{a.name}</strong><small>{[familyDescription(a.description), a.byRoom ? t('auto.byRoom') : ''].filter(Boolean).join(' · ')}</small></span><small className="at-auto-when">{a.enabled ? whenRan(a.lastTriggered, lang, t) : t('auto.off')}<i className="at-auto-dot" aria-hidden="true" /></small></div>)}</Fold>;
 }
-export function DeviceSheet({ device, runner, onClose, t, lang, stage, host, room, automations = [], title, kindLabel, notes }: { device: HomeDevice; runner: Runner; onClose: () => void; t: T; lang: Lang; stage?: ComponentChildren; host?: Host; room?: string; automations?: SheetAutomation[]; title?: string; /** AP-21 (audit 06.12.2026): what needs a hand, said at the top («нет воды — долейте») */ notes?: string[]; /** what the device is, when its HA kind says it badly (a catalog card: «Очиститель воздуха», not «Вентилятор») */ kindLabel?: string }) {
+export function DeviceSheet({ device, runner, onClose, t, lang, stage, host, room, automations = [], title, kindLabel, notes, valve }: { /** W-18 (audit 12.12.2026): a valve's words, the same as «Безопасность» and its room card say (`valveWordsOf`) */ valve?: ValveWords; device: HomeDevice; runner: Runner; onClose: () => void; t: T; lang: Lang; stage?: ComponentChildren; host?: Host; room?: string; automations?: SheetAutomation[]; title?: string; /** AP-21 (audit 06.12.2026): what needs a hand, said at the top («нет воды — долейте») */ notes?: string[]; /** what the device is, when its HA kind says it badly (a catalog card: «Очиститель воздуха», not «Вентилятор») */ kindLabel?: string }) {
   const heading = shownName(title ?? device.name, device.kind, t); // the same short name as on the tile; the room stands above it, once
   // a camera without a sheet of its own (an ONVIF lens) has «Во весь экран» too, the same way as CameraSheet's (owner, 23.11.2026)
   const stageRef = useRef<HTMLDivElement>(null), full = useRef<StageFullscreen | null>(null);
@@ -207,17 +214,17 @@ export function DeviceSheet({ device, runner, onClose, t, lang, stage, host, roo
   const roomShown = roomBeside(heading, room);
   const acts = actionsFor(device), p = device.primary;
   const own = usePhoto(p.id), shot = takesPhoto(device) ? device.photo ?? own : null; // the appliance's own photo (the `photo` slot of its device) on its plate; without one, the stock scene or the glyph as before
-  const toggle = acts.find(a => a.kind === 'toggle' && (a.id === 'toggle')), selects = acts.filter(a => a.kind === 'select'), sliders = acts.filter(a => a.kind === 'number' && !(device.kind === 'climate' && a.id === 'temperature')), buttons = acts.filter(a => a.kind === 'button'), otherToggles = acts.filter(a => a.kind === 'toggle' && a !== toggle);
+  const toggle = acts.find(a => a.kind === 'toggle' && (a.id === 'toggle')), selects = acts.filter(a => a.kind === 'select'), sliders = acts.filter(a => a.kind === 'number' && !(device.kind === 'climate' && a.id === 'temperature')), buttons = acts.filter(a => a.kind === 'button' && !(valve && device.kind === 'valve' && (a.id === 'open' ? !valve.canOpen : a.id === 'close' ? !valve.canClose : false))) /* W-18: a valve offers the one button «Безопасность» offers */, otherToggles = acts.filter(a => a.kind === 'toggle' && a !== toggle);
   const head = <div className="hm-sheet-head"><span className="hm-sheet-photo"><ProductPhoto src={shot} eager>{artOf(device) ? <DeviceArt type={artOf(device)!} fill /> : <Icon name={(device.key.startsWith('app:') || kindLabel ? device.icon : null) ?? iconOfKind[device.kind] ?? 'generic'} size={30} />}</ProductPhoto></span><div><small>{kindLabel ?? (device.key.startsWith('app:') ? t('devices.appliance') /* an appliance known only through its switches (model/appliance.ts) */ : t(`kind.${device.kind}` as Key))}{roomShown ? ` · ${roomShown}` : ''}</small><h2>{heading}</h2>{offline && <span className="hm-badge tone-danger at-sheet-offline" style="justify-self:start">{t('ui.offline')}</span>}</div><button type="button" className="hm-icon-btn" aria-label={t('ui.closeSheet')} onClick={onClose}>×</button></div>;
   // The light card: a lamp of the room draws its own body (slider, temperature, ambient light; a relay gets the big bulb), then the readings and settings as everywhere.
   if (device.kind === 'light') return <div className="hm-sheet-body ah-sheet at-light-sheet" data-kind="light">{head}<LightBody device={device} runner={runner} t={t} lang={lang} host={host} sleepAt={parseSleep(host?.states?.()[SLEEP_MIRROR]?.state)[device.primary.id] ?? null} /><Facts device={device} t={t} lang={lang} /><Automations rows={automations} t={t} lang={lang} /><Settings device={device} runner={runner} t={t} lang={lang} host={host} offline={offline} /></div>;
   return <div className="hm-sheet-body ah-sheet" data-kind={device.kind}>
     {head}
-    {stage ? <><div className="hm-camera-frame at-camera-stage" ref={stageRef}>{stage}</div><div className="at-cam-tools"><button type="button" className="at-cam-tool at-cam-full" onClick={fullscreen}><b><Icon name="panel" size={22} /></b>{t('module.camera.tool.fullscreen' as Key)}</button></div></> : <Hero device={device} runner={runner} t={t} lang={lang} host={host} offline={offline} />}
+    {stage ? <><div className="hm-camera-frame at-camera-stage" ref={stageRef}>{stage}</div><div className="at-cam-tools"><button type="button" className="at-cam-tool at-cam-full" onClick={fullscreen}><b><Icon name="panel" size={22} /></b>{t('module.camera.tool.fullscreen' as Key)}</button></div></> : valve && device.kind === 'valve' ? <ValveHero device={device} words={valve} /> : <Hero device={device} runner={runner} t={t} lang={lang} host={host} offline={offline} />}
     <BatteryLine device={device} t={t} />
     {notes?.map(n => <p className="ah-batt-line is-warn">{n.charAt(0).toUpperCase() + n.slice(1)}</p>)}
     {toggle && <PowerRow device={device} action={toggle} runner={runner} t={t} lang={lang} offline={offline} />}
-    {buttons.length > 0 && <div className="hm-chips at-actions">{buttons.map(a => <button type="button" className={`hm-pill ${a.confirm ? 'is-primary' : ''}`} aria-label={`${label(a, t)}: ${heading}`} {...held(runner.busy.has(device.key), offline)} disabled={!p.available} onClick={() => { if (!runner.busy.has(device.key)) void runner.run(device, a); }}>{label(a, t)}</button>)}</div>}
+    {buttons.length > 0 && <div className="hm-chips at-actions">{buttons.map(a => { const word = valve && device.kind === 'valve' && (a.id === 'open' || a.id === 'close') ? sk(t, a.id === 'open' ? 'valveDoOpen' : 'valveDoClose') : label(a, t), busy = runner.busy.has(device.key) || (!!valve?.moving && a.id === 'close'); return <button type="button" className={`hm-pill ${a.confirm ? 'is-primary' : ''}`} aria-label={`${word}: ${heading}`} {...held(busy, offline)} disabled={!p.available} onClick={() => { if (!busy) void runner.run(device, a); }}>{word}</button>; })}</div>}
     {selects.map(a => <ModeRow device={device} action={a} runner={runner} t={t} lang={lang} nameOf={namesOf(host)} offline={offline} />)}
     {(sliders.length > 0 || otherToggles.length > 0) && <div className="ah-rows">{sliders.map(a => <SliderRow device={device} action={a} runner={runner} t={t} lang={lang} offline={offline} />)}{otherToggles.map(a => <SettingRow device={device} action={a} runner={runner} t={t} lang={lang} icon="power" color={a.current === true ? '#30d158' : '#8e8e93'} offline={offline} />)}</div>}
     <Facts device={device} t={t} lang={lang} />
