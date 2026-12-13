@@ -90,7 +90,9 @@ test('the washer\'s tile line in every state', () => {
   assert.equal(at('error', { [b.error]: { state: iso(NOW), attributes: { event_type: 'water_drain_error' } } }), 'Ошибка: вода не сливается');
   assert.equal(at('error', { [b.error]: { state: 'unknown', attributes: { event_type: null } } }), 'Ошибка: машина сообщила об ошибке');
   assert.equal(at('reserved', { [b.delayEndAt]: { state: '2026-11-21T18:30:00Z' } }).startsWith('Отложено · закончит в'), true);
-  assert.equal(at('unavailable'), 'Нет связи', 'said by the card itself (audit 22.11.2026, H-3)');
+  // owner 13.12.2026: LG ThinQ goes silent while the washer is switched off — «Нет связи» only when its plug does not answer either
+  assert.equal(at('unavailable', { [b.plug]: { state: 'unavailable' } }), 'Нет связи', 'said by the card itself (audit 22.11.2026, H-3)');
+  assert.equal(at('unavailable'), 'Выключена', 'silent on a resting plug: switched off at its body');
   // the generic tile of a primary that is not there: the instance's own device is unavailable
   const v = instanceView(withStates({ [b.status]: { state: 'unavailable' } }), 'x', w)!; assert.equal(v.device.available, false);
 });
@@ -123,10 +125,13 @@ test('the dryer\'s tile line in every state', () => {
   assert.deepEqual(readLaundry(withStates({ [b.alarm]: { state: 'FilterAlarm, DoorA_Opened' } }), d, t, NOW)!.alerts, ['FilterAlarm', 'DoorA_Opened']);
   assert.equal(alertText('FilterAlarm', t), 'Почистите фильтр ворса');
   assert.equal(at('active', 'delaywash', { [b.running]: { state: 'off' } }).startsWith('Отложено · закончит в'), true);
-  assert.equal(line(withStates({ [b.running]: { state: 'unavailable' } }), d), 'Нет связи');
-  // the state sensor silent while the «running» flag still reads «off», and a machine that says «unknown»: «Нет связи», never «Выключено» or «Ожидание»
-  if (b.machine) assert.equal(line(withStates({ [b.machine]: { state: 'unavailable' } }), d), 'Нет связи');
-  assert.equal(line(withStates({ [b.running]: { state: 'unknown' } }), d), 'Нет связи');
+  // owner 13.12.2026: silent on a plug that answers and rests is «Выключена»; «Нет связи» when the plug does not answer either
+  const noPlug = { [b.plug]: { state: 'unavailable' } };
+  assert.equal(line(withStates({ [b.running]: { state: 'unavailable' }, ...noPlug }), d), 'Нет связи');
+  assert.equal(line(withStates({ [b.running]: { state: 'unavailable' } }), d), 'Выключена');
+  // the state sensor silent while the «running» flag still reads «off», and a machine that says «unknown»: «Нет связи», never «Ожидание»
+  if (b.machine) assert.equal(line(withStates({ [b.machine]: { state: 'unavailable' }, ...noPlug }), d), 'Нет связи');
+  assert.equal(line(withStates({ [b.running]: { state: 'unknown' }, ...noPlug }), d), 'Нет связи');
 });
 test('start, pause and stop are the machine\'s own controls; only what the machine has is offered; nothing while remote control is off', () => {
   const w = washerInst(), d = dryerInst();
@@ -196,10 +201,10 @@ test('audit 02.12.2026: an end long past is not «почти готово · з�
   // the sheet's line under a big «0 мин» is still «почти готово»
   assert.equal(lineOf(wash(NOW - 60_000), t, 'ru'), 'Стирка · почти готово');
   // AP-07: the dryer's power sensor silent while it says neither run nor done: «Нет связи», no «Запустить»; the tile goes grey
-  const deadPower = withStates({ [db.machine]: { state: 'idle' }, [db.stage]: { state: 'none' }, [db.running]: { state: 'off' }, [db.power]: { state: 'unavailable' } });
+  const deadPower = withStates({ [db.machine]: { state: 'idle' }, [db.stage]: { state: 'none' }, [db.running]: { state: 'off' }, [db.power]: { state: 'unavailable' }, [db.plug]: { state: 'unavailable' } /* owner 13.12.2026: a plug that answers and rests would make it «Выключена» */ });
   const dp = readLaundry(deadPower, d, t, NOW)!; assert.equal(dp.phase, 'unavailable'); assert.deepEqual(actsFor(dp, deadPower, d), []);
   assert.equal(family.tileSilent!(deadPower, d), true);
-  assert.equal(family.tileSilent!(withStates({ [db.machine]: { state: 'unavailable' } }), d), true);
+  assert.equal(family.tileSilent!(withStates({ [db.machine]: { state: 'unavailable' }, [db.plug]: { state: 'unavailable' } }), d), true);
   // …but a dryer that says it runs keeps its stop, whatever its power sensor says
   const runDead = withStates({ [db.machine]: { state: 'active' }, [db.stage]: { state: 'drying' }, [db.running]: { state: 'on' }, [db.power]: { state: 'unavailable' }, [db.finishAt]: { state: iso(NOW + 42 * 60_000) } });
   assert.equal(readLaundry(runDead, d, t, NOW)!.phase, 'running'); assert.equal(family.tileSilent!(runDead, d), false);

@@ -15,7 +15,6 @@ const ru = {
   'module.kettle.plugOn': 'Включить розетку',
   'module.kettle.plugAsk': 'Включить розетку чайника?',
   'module.kettle.plugYes': 'Включить',
-  'module.kettle.plugAlert': 'Розетка чайника выключена',
 };
 const en: typeof ru = {
   'cat.r.lnPlug': 'Socket: power switch',
@@ -32,7 +31,6 @@ const en: typeof ru = {
   'module.kettle.plugOn': 'Turn the socket on',
   'module.kettle.plugAsk': 'Turn on the kettle’s socket?',
   'module.kettle.plugYes': 'Turn on',
-  'module.kettle.plugAlert': 'The kettle’s socket is off',
 };
 const ro: typeof ru = {
   'cat.r.lnPlug': 'Priză: alimentare',
@@ -49,6 +47,5 @@ const ro: typeof ru = {
   'module.kettle.plugOn': 'Pornește priza',
   'module.kettle.plugAsk': 'Pornim priza fierbătorului?',
   'module.kettle.plugYes': 'Pornește',
-  'module.kettle.plugAlert': 'Priza fierbătorului e oprită',
 };
 export const wordsC4Laundry = { ru, en, ro };

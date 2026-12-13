@@ -86,6 +86,7 @@ import { HouseStatusStrip } from './house-status.tsx';
 import { people } from '../model/people.ts';
 import { instanceViews, loudLost, selfDrawn, roomCards, shownOnPage, modulesOnPage, builtinsOnPage, isPagePlace, INSTANCE_PREFIX, type InstanceView, type PagePlace } from '../model/card-catalog.ts';
 import { familyOf } from '../appliances/profiles.ts';
+import { laundryResting } from '../appliances/laundry.profiles.ts';
 import { readCar } from '../appliances/car.profiles.ts';
 import { applianceUi } from '../appliances/index.ts';
 import { heatLayoutOf } from '../model/heating-layout.ts';
@@ -460,7 +461,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const pageCards = (page: PagePlace): LayItem[] => [...pageBuiltins(page), ...pageModules(page), ...pageTiles(page)];
   const pageTiles = (page: PagePlace): LayItem[] => shownOnPage(cardViews, page).filter(v => !(page === 'systems' && listed.some(d => d.key === v.device.key)) && !(page === 'lights' && v.device.kind === 'light') /* the page lists that device itself: one tile, not two */).map(v => { const x = home.devices.find(dv => dv.key === v.device.key) ?? v.device, own = ownTile(v, page); return own ? { key: `card:${v.id}`, label: x.name, ...own } : { key: `card:${v.id}`, label: x.name, node: <Guard where={`card:${v.id}`} kind="tile" t={t}><AccessoryTile device={x} name={x.name} room={roomName(x.roomId)} pending={runner.busy.has(x.key)} onToggle={canToggle(x) ? () => toggle(x) : undefined} onOpen={() => go({ section: page, device: x.key })} t={t} lang={lang} /></Guard> }; });
   // only the fryer itself rests (the device that carries its status), not the metering plug it stands on: a silent plug is still «без связи»
-  const fryerIds = new Set([fryerMod?.entities.status].filter((v): v is string => typeof v === 'string'));
+  const fryerIds = new Set([fryerMod?.entities.status, ...laundryResting(registry, cardViews)].filter((v): v is string => typeof v === 'string')); // …and a washer switched off at its body (LG ThinQ goes silent then), owner 13.12.2026
   const resting = (d: HomeDevice) => (d.kind === 'camera' && tileState(d)?.closed === true) || (fryerIds.size > 0 && [d.primary, ...d.controls, ...d.metrics, ...d.parameters, ...d.diagnostics].some(e => fryerIds.has(e.id)));
   // EC-03 (audit 02.12.2026): the car's own guard raising the alarm (Sentry «panic») is on the strip like the house's alarm — the tile said «Стоит»
   const cars = familyCards('car').map(v => ({ id: v.id, name: v.instance.name ?? v.device.name, r: readCar(registry, v.instance.bindings, now.getTime(), host.online) }));

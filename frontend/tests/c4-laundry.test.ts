@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Registry, StateRow } from '../src/model/registry.ts';
 import { suggestBindings, type ProfileInstance } from '../src/model/card-catalog.ts';
-import { family, LG_WASHER, SAMSUNG_DRYER, readLaundry, lineOf, tileOf, actsFor, plugOf, plugWatch, forgetPlugs, WORK_MS, REST_MS, LAG_MS } from '../src/appliances/laundry.profiles.ts';
+import { family, LG_WASHER, SAMSUNG_DRYER, laundryResting, readLaundry, lineOf, tileOf, actsFor, plugOf, plugWatch, forgetPlugs, WORK_MS, REST_MS, LAG_MS } from '../src/appliances/laundry.profiles.ts';
 import { readRoom } from '../src/model/room.ts';
 import { kettleSpec } from '../src/modules/catalog.ts';
 import { translator } from '../src/i18n/index.ts';
@@ -144,18 +144,25 @@ test('B-02: the memory of a plug starts over on another snapshot (a value that m
 });
 
 // ---- B-01 ----
-test('B-01: the kettle silent because its plug is off — «Розетка выключена» with «Включить розетку» behind a question; the strip names the plug', () => {
+test('B-01: the kettle silent because its plug is off — «Розетка выключена» with «Включить розетку» behind a question; no chip on the strip', () => {
   const entities = kettleSpec.detect(live)!.entities as Record<string, string>;
   assert.equal(entities.plug, 'switch.kitchen_kettle_plug');
   assert.equal(live.states['switch.kitchen_kettle_plug'].state, 'off'); assert.equal(live.states['water_heater.kitchen_kettle'].state, 'unavailable');
   const src = readFileSync(new URL('../src/modules/kettle.tsx', import.meta.url), 'utf8'); // a .tsx module: read, not run, under node --test
-  assert.match(src, /h\.state === 'unavailable' \? t\(\(entities\.plug && registry\.states\[entities\.plug\]\?\.state === 'off' \? 'module\.kettle\.plugAlert' : 'module\.kettle\.offline'\)/, 'the strip');
-  assert.equal(t('module.kettle.plugAlert' as never), 'Розетка чайника выключена');
+  // owner 13.12.2026: the plug off is the kettle switched off — no chip on the strip; «Нет связи с чайником» only while its plug is on or silent
+  const alert = (reg: Registry) => { const h = reg.states[entities.heater]; return h && h.state === 'unavailable' && !(entities.plug && reg.states[entities.plug]?.state === 'off') ? t('module.kettle.offline' as never) : null; };
+  assert.match(src, /alert: \(registry, entities, t\) => \{ const h = entities\.heater \? registry\.states\[entities\.heater\] : undefined; return h && h\.state === 'unavailable' && !\(entities\.plug && registry\.states\[entities\.plug\]\?\.state === 'off'\) \? t\('module\.kettle\.offline' as Key\) : null; \}/, 'the strip: the very rule checked below');
+  assert.equal(alert(live), null, 'the snapshot: plug off → no chip');
+  assert.equal(alert(withStates({ 'switch.kitchen_kettle_plug': { state: 'unavailable' } })), 'Нет связи с чайником');
+  assert.equal(alert(withStates({ 'switch.kitchen_kettle_plug': { state: 'on' } })), 'Нет связи с чайником');
   assert.match(src, /const plugOff = !available && host\.online && !!entities\.plug && st\('plug'\)\?\.state === 'off'/);
   assert.match(src, /k\.plugOff \? kk\(t, 'plugOff'\) : k\.phase === 'off' \? kk\(t, 'offline'\)/, 'the sheet');
   assert.match(src, /const line = k\.plugOff \? kk\(t, 'plugOff'\)/, 'the tile');
   assert.match(src, /if \(!latest\.current\.plugOff \|\| !E\.plug\) return; void ui\.run\('plug', \[\['switch', 'turn_on', \{ entity_id: E\.plug \}\]\]/);
   assert.equal(t('module.kettle.plugAsk' as never), 'Включить розетку чайника?');
+  assert.match(src, /k\.plugOff && !ask && <button[^>]*data-kettle-act="plugOn"[^>]*onClick=\{\(\) => setAsk\(true\)\}/, 'the button only opens the question');
+  assert.match(src, /k\.plugOff && ask && <div className="at-hu-ask" role="alertdialog"[^>]*><p>\{kk\(t, 'plugAsk'\)\}<\/p>[^]*data-kettle-act="plugYes"[^>]*onClick=\{plugOn\}/);
+  assert.doesNotMatch(src, /from '\.\.\/ui\/setup\.tsx'/, 'ui/setup.tsx imports the modules: importing it back leaves the kettle undefined in the module list');
 });
 
 // ---- B-07, B-08 ----
@@ -176,4 +183,40 @@ test('B-08: the feeder\'s and the fountain\'s estimates (`sensor.*_power_est`) a
   const kitchen = readRoom(live, 'kukhnia', 'Кухня', null, null);
   assert.ok(!kitchen.consumers.some(c => /кормушк|поилк/i.test(c.name)), JSON.stringify(kitchen.consumers));
   assert.ok(![...kitchen.things, ...kitchen.air].some(x => x.powerIds.some(i => /_est$/.test(i))));
+});
+
+// ---- owner 13.12.2026: a washer switched off at its body (LG ThinQ makes every entity unavailable) ----
+test('LG ThinQ silent while switched off: «Выключена» on a plug that is on and rests, or with no plug; «Розетка выключена» with it off; «Нет связи» only with the plug silent too', () => {
+  forgetPlugs();
+  const w = washer(), b = w.bindings, silent = Object.fromEntries(Object.entries(b).filter(([r]) => !/^plug/.test(r)).map(([, id]) => [id, { state: 'unavailable' }]));
+  const at = (more: Record<string, Partial<StateRow>>) => read(withStates({ ...silent, ...more }), w, CAPTURED);
+  let l = at({ 'switch.bath_washer_socket': { state: 'on' }, 'sensor.bath_washer_socket_power': { state: '0' } });
+  assert.equal(l.phase, 'off'); assert.equal(l.resting, true); assert.equal(lineOf(l, t, 'ru'), 'Выключена'); assert.deepEqual(actsFor(l, live, w), []);
+  assert.equal(family.tileSilent!(withStates({ ...silent, 'switch.bath_washer_socket': { state: 'on' }, 'sensor.bath_washer_socket_power': { state: '0' } }), w), false);
+  assert.equal(lineOf(at({ 'switch.bath_washer_socket': { state: 'off' } }), t, 'ru'), 'Розетка выключена');
+  l = at({ 'switch.bath_washer_socket': { state: 'unavailable' }, 'sensor.bath_washer_socket_power': { state: 'unavailable' } });
+  assert.equal(l.phase, 'unavailable'); assert.equal(lineOf(l, t, 'ru'), 'Нет связи'); assert.equal(l.resting, undefined);
+  // no plug at all (no meter bound): «Выключена»
+  const bare: ProfileInstance = { ...w, bindings: Object.fromEntries(Object.entries(b).filter(([r]) => !/^plug/.test(r))) };
+  assert.equal(lineOf(read(withStates(silent), bare, CAPTURED), t, 'ru'), 'Выключена');
+  // the plug draws 5…50 W, or over 50 W for less than 2 min: not «Выключена» (something runs), not yet the plug's word either
+  forgetPlugs(); assert.equal(at({ 'switch.bath_washer_socket': { state: 'on' }, 'sensor.bath_washer_socket_power': { state: '20' } }).phase, 'unavailable');
+});
+test('the resting washer is left out of «без связи» and «Внимание», like the air fryer (ui/app.tsx `resting`)', () => {
+  forgetPlugs();
+  const w = washer(), silent = Object.fromEntries(Object.entries(w.bindings).filter(([r]) => !/^plug/.test(r)).map(([, id]) => [id, { state: 'unavailable' }]));
+  const reg = withStates({ ...silent, 'sensor.bath_washer_socket_power': { state: '0' } });
+  const views = [{ profile: LG_WASHER, instance: w }, { profile: SAMSUNG_DRYER, instance: dryer() }];
+  assert.deepEqual(laundryResting(reg, views), ['sensor.bath_washer_current_status']);
+  assert.deepEqual(laundryResting(withStates({ ...silent, 'switch.bath_washer_socket': { state: 'unavailable' } }), views), [], 'plug silent too: «Нет связи» stays');
+  const app = readFileSync(new URL('../src/ui/app.tsx', import.meta.url), 'utf8');
+  assert.match(app, /const fryerIds = new Set\(\[fryerMod\?\.entities\.status, \.\.\.laundryResting\(registry, cardViews\)\]/);
+});
+test('the Samsung dryer, which stays on the network when off, reads «Выключена» / «Ожидание» / «Готово» as before', () => {
+  forgetPlugs();
+  const d = dryer(), quiet = { 'sensor.bath_dryer_socket_power': { state: '0', last_changed: iso(CAPTURED - 3_600_000) } };
+  assert.equal(lineOf(read(withStates({ ...quiet }), d, CAPTURED), t, 'ru'), 'Выключена', 'the snapshot: its power sensor off');
+  assert.equal(lineOf(read(withStates({ ...quiet, 'binary_sensor.bath_dryer_power': { state: 'on' } }), d, CAPTURED), t, 'ru'), 'Ожидание');
+  assert.equal(lineOf(read(withStates({ ...quiet, 'sensor.bath_dryer_stage': { state: 'finish' } }), d, CAPTURED), t, 'ru'), 'Готово');
+  assert.equal(read(withStates({ ...quiet }), d, CAPTURED).resting, undefined, 'its own word, not a guess');
 });

@@ -9,7 +9,6 @@ import type { Host } from '../runtime/host.ts';
 import type { Registry } from '../model/registry.ts';
 import type { Key, T } from '../i18n/index.ts';
 import { errorText, num, type Lang } from '../ui/format.ts';
-import { Ask, type Question } from '../ui/setup.tsx';
 /** Xiaomi Smart Kettle 2 Pro, drawn after its Mi Home screen (owner 09.11.2026, studied on the owner's phone): the water's temperature big on a
  * teal wave, «Нагреть» and «Вскипятить», the kettle's own keep-warm modes, then its settings (keep warm after boiling, remember the temperature
  * when lifted, reminders, «Не беспокоить», the knob). One card and one sheet instead of seven switches named «function …». */
@@ -93,10 +92,11 @@ const STEP_SEND_MS = 600;
 export function KettleSheet(props: Props & { room?: string; onClose: () => void; wide?: boolean }) {
   const { entities: E, t, lang, room, onClose, wide, host } = props;
   const photo = usePhoto(E.heater); // the kettle's own product photo, when the house has set one: in the head and next to the water's temperature
-  const k = read(props), ui = useRun(host, t), [ask, setAsk] = useState<Question | null>(null);
-  // the plug, after one question; nothing is sent when it came on by itself meanwhile
+  const k = read(props), ui = useRun(host, t), [ask, setAsk] = useState(false);
+  // the plug, after one question (inline, as the humidifier's: ui/setup.tsx imports the modules, so a module cannot import it back); nothing is
+  // sent when it came on by itself meanwhile
   const latest = useRef(k); latest.current = k;
-  const plugOn = () => setAsk({ text: kk(t, 'plugAsk'), yes: kk(t, 'plugYes'), run: () => { if (!latest.current.plugOff || !E.plug) return; void ui.run('plug', [['switch', 'turn_on', { entity_id: E.plug }]], HOLD_MS); } });
+  const plugOn = () => { setAsk(false); if (!latest.current.plugOff || !E.plug) return; void ui.run('plug', [['switch', 'turn_on', { entity_id: E.plug }]], HOLD_MS); };
   // «heat to» is the kettle's own value until the person picks another one: a kettle that came back while the sheet is open is read again
   const [openId, setOpen] = useState<string | null>(null), [picked, setHeatTo] = useState<number | null>(null), [view, setView] = useState<'main' | 'settings'>('main');
   const heatTo = picked ?? k.heatTo, open = k.available ? openId : null;
@@ -140,7 +140,8 @@ export function KettleSheet(props: Props & { room?: string; onClose: () => void;
     <p className="at-kt-status" role="status">{status}</p>
     {progress !== null && <span className="at-kt-bar" role="progressbar" aria-label={status} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}><i style={{ width: `${Math.round(progress * 100)}%` }} /></span>}
     {active && <button type="button" className="hm-pill at-kt-stop" disabled={ui.busy !== null} onClick={() => void stop()}>{kk(t, 'stop')}</button>}
-    {k.plugOff && <button type="button" className="hm-pill at-kt-stop" data-kettle-act="plugOn" aria-busy={ui.busy === 'plug'} disabled={ui.busy !== null} onClick={plugOn}><Icon name="socket" size={18} />{ui.busy === 'plug' ? kk(t, 'starting') : kk(t, 'plugOn')}</button>}
+    {k.plugOff && !ask && <button type="button" className="hm-pill at-kt-stop" data-kettle-act="plugOn" aria-busy={ui.busy === 'plug'} disabled={ui.busy !== null} onClick={() => setAsk(true)}><Icon name="socket" size={18} />{ui.busy === 'plug' ? kk(t, 'starting') : kk(t, 'plugOn')}</button>}
+    {k.plugOff && ask && <div className="at-hu-ask" role="alertdialog" aria-label={kk(t, 'plugOn')}><p>{kk(t, 'plugAsk')}</p><div><button type="button" className="hm-pill at-kt-stop" data-kettle-act="plugYes" disabled={ui.busy !== null} onClick={plugOn}>{kk(t, 'plugYes')}</button><button type="button" className="hm-pill at-kt-stop is-quiet" onClick={() => setAsk(false)}>{t('setup.cancel' as Key)}</button></div></div>}
     {k.watts !== null && (k.watts > 5 || k.today !== null) && <small className="at-kt-energy">{k.watts > 5 ? kk(t, 'watts', { w: num(k.watts, lang, 0) }) : ''}{k.watts > 5 && k.today !== null ? ' · ' : ''}{k.today !== null ? kk(t, 'today', { kwh: num(k.today, lang, 2) }) : ''}</small>}
     <Wave />
   </section>;
@@ -176,7 +177,6 @@ export function KettleSheet(props: Props & { room?: string; onClose: () => void;
       <button type="button" className="hm-icon-btn" aria-label={t('ui.closeSheet')} onClick={onClose}>×</button></div>
     {ui.err && <p className="at-kt-err" role="alert">{kk(t, 'fail')}: {ui.err}</p>}
     <div className="at-kt-cols"><div className="at-kt-col">{hero}</div><div className="at-kt-col">{modes}</div></div>
-    {ask && <Ask q={ask} t={t} onClose={() => setAsk(null)} />}
   </div>;
 }
 function ModeGlyph({ k }: { k: 'heat' | 'boil' | 'mode' }) {
@@ -186,7 +186,8 @@ function ModeGlyph({ k }: { k: 'heat' | 'boil' | 'mode' }) {
 }
 export const kettle: ModuleDef = {
   // AP-21 (audit 06.12.2026): a kettle that does not answer is said on the strip, as the humidifier is
-  alert: (registry, entities, t) => { const h = entities.heater ? registry.states[entities.heater] : undefined; return h && h.state === 'unavailable' ? t((entities.plug && registry.states[entities.plug]?.state === 'off' ? 'module.kettle.plugAlert' : 'module.kettle.offline') as Key) : null; },
+  // owner 13.12.2026: a kettle whose plug is off is switched off, not a fault — no chip on the strip (its tile and sheet say «Розетка выключена»)
+  alert: (registry, entities, t) => { const h = entities.heater ? registry.states[entities.heater] : undefined; return h && h.state === 'unavailable' && !(entities.plug && registry.states[entities.plug]?.state === 'off') ? t('module.kettle.offline' as Key) : null; },
   ...kettleSpec, sheetKey: 'kettle', photoEntity: entities => entities.heater,
   // the kettle's own entities only: the socket it stands on stays a socket of its own
   claims: entities => [entities.heater, ...(entities.rest ?? '').split(',')].filter((x): x is string => !!x),

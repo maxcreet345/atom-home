@@ -112,6 +112,7 @@ export interface Laundry {
   /** the switch of the plug that feeds the machine (bound, or the one beside its bound meter) and what it says: true / false / not known */ plugId?: string | null; plug?: boolean | null;
   /** B-02: the phase is the plug's word, not the machine's (its cloud still says «idle» / «off»): the watts it draws now */ byPlug?: { watts: number } | null;
   /** B-02: the machine's own last word is older than LAG_MS while the plug says otherwise: «данные Samsung запаздывают» */ lag?: boolean;
+  /** owner 13.12.2026: «Выключена» read from a machine whose own entities are silent (LG ThinQ while switched off) on a resting plug: not «без связи» */ resting?: boolean;
 }
 const n = (v: unknown): number | null => { if (v === null || v === undefined || typeof v === 'boolean' || (typeof v === 'string' && !v.trim())) return null; const x = Number(v); return Number.isFinite(x) ? x : null; };
 const ms = (v: unknown): number | null => { if (typeof v !== 'string' || !/^\d{4}-\d\d-\d\d/.test(v)) return null; const x = Date.parse(v); return Number.isFinite(x) ? x : null; };
@@ -199,7 +200,15 @@ export function readLaundry(reg: Registry, inst: Pick<ProfileInstance, 'profileI
   // W-11: a plug that is off is the whole story — the machine has no power, whatever its cloud last said
   const plugId = plugOf(reg, inst.bindings), plug = plugId ? onOff(reg.states[plugId]) : null, l: Laundry = { ...own, plugId, plug };
   if (plug === false) return { ...l, phase: 'plugOff', step: null, endAt: null, left: null, overdue: false, progress: null, error: null, alerts: [], unread: false, selfOff: false, delayAt: null, doneAt: null, startAt: null };
-  return byPlug(reg, inst.bindings, l, now);
+  const r = byPlug(reg, inst.bindings, l, now);
+  // owner 13.12.2026: LG ThinQ makes every entity of the washer `unavailable` while the machine is switched off at its body. A machine whose
+  // own entities are silent while its plug is on and rests (< REST_W), or that has no plug, is «Выключена» — resting, not «Нет связи», as the
+  // air fryer is. Only a plug that does not answer either leaves «Нет связи».
+  if (r.phase === 'unavailable' && !r.unread) {
+    const w = wattsOf(inst.bindings.plugPower ? reg.states[inst.bindings.plugPower] : undefined);
+    if (!plugId || (plug === true && (w === null || w < REST_W))) return { ...r, phase: 'off', resting: true };
+  }
+  return r;
 }
 
 // ---- B-02: the plug's word when the maker's cloud lags ----
@@ -346,3 +355,8 @@ export const family: ApplianceFamily = {
   // AP-21 (audit 06.12.2026): a machine that reports an error is on the house's strip, in its sheet's words
   alert(registry, instance, t, lang) { const l = readLaundry(registry, instance, t); if (!l || l.phase !== 'error') return null; const line = lineOf(l, t, lang); return `${machineName(registry, instance) ?? t(`laundry.kind.${l.machine}` as Key)}: ${line ? line.charAt(0).toLowerCase() + line.slice(1) : t('laundry.error' as Key).toLowerCase()}`; },
 };
+/** The main entities of the laundry cards that rest (switched off at the body, their entities silent on a resting plug): the house's «без
+ * связи» and «Внимание» leave them out, as they leave out the air fryer off at its body (ui/app.tsx `resting`). */
+export function laundryResting(reg: Registry, views: Array<{ profile: Pick<Profile, 'card' | 'anchor'>; instance: Pick<ProfileInstance, 'profileId' | 'bindings'>; incomplete?: string[] }>): string[] {
+  return views.filter(v => v.profile.card === 'laundry' && !v.incomplete?.length).flatMap(v => { const l = readLaundry(reg, v.instance, null); const id = v.instance.bindings[v.profile.anchor ?? '']; return l?.resting && id ? [id] : []; });
+}
