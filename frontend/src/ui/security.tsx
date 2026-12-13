@@ -11,9 +11,10 @@ import type { HouseConfig } from '../model/config.ts';
 import { errorText, locales, type Lang } from './format.ts';
 import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, valveDead, hazardDead, valveLabel, valveTrouble, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
 import { houseToday, houseDay, zoneOption } from '../runtime/zone.ts';
-import { hm as clock, closedByLeak, announcement, armWarning, devicesWord, failLine, faultWords, groupSummary, joined, guardedNow, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, where } from '../model/security-words.ts';
+import { hm as clock, closedByLeak, announcement, armWarning, devicesWord, failLine, faultWords, groupSummary, joined, guardedNow, guardedSince, signalRow, weakAdvice, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, where } from '../model/security-words.ts';
 import { people } from '../model/people.ts';
 import { readWaterEvents, type WaterEvent } from '../model/water-log.ts';
+import { openFor, OPENINGS_DAYS, recentOpenings, type Opening } from '../model/door-log.ts';
 import type { LogRow } from '../model/office-security.ts';
 import { useSlotSize } from './slot-size.ts';
 import { NO_RETURN_DAY } from '../model/heating.ts';
@@ -84,7 +85,7 @@ function HouseArt({ kind }: { kind: 'gas' | 'leak' | 'valve' | 'motion' }) {
         : <><rect x="8" y="27" width="48" height="10" rx="4" className="is-body" /><rect x="22" y="18" width="20" height="24" rx="6" className="is-body" /><rect x="28" y="9" width="8" height="10" rx="2" className="is-body" /><rect x="22" y="7" width="20" height="4" rx="2" className="is-lens" /></>}
   </svg>;
 }
-type Dev = { id: string; room: string; name: string; art: 'door' | 'window' | 'gas' | 'leak' | 'valve' | 'motion'; now: string; tone: '' | 'is-warn' | 'is-alarm' | 'is-live'; info: Guarded | Hazard | null; tamper: boolean | null };
+type Dev = { id: string; room: string; name: string; art: 'door' | 'window' | 'gas' | 'leak' | 'valve' | 'motion'; now: string; tone: '' | 'is-warn' | 'is-alarm' | 'is-live'; info: Guarded | Hazard | null; tamper: boolean | null; /** U-12: a door's or a window's time, so its openings are read again when it moves */ since?: number | null };
 /** A motion or presence sensor of the house as «Безопасность» lists it (1.27.0): its state only, nothing to press. `on` null — it says nothing. */
 export interface MotionSensor { id: string; name: string; room: string; on: boolean | null; since: number | null }
 type SecGroup = 'doors' | 'water' | 'fire' | 'motion';
@@ -158,7 +159,7 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
     if (at && at === a && a.disabled && d && !d.disabled) d.focus({ preventScroll: true }); else if (at && at === d && d.disabled && a && !a.disabled) a.focus({ preventScroll: true }); }, [armed, st]);
   // every device of the house's security as a card, by room: the door and windows, gas, the leaks, the valve
   const devs: Dev[] = [
-    ...s.guarded.map(g => ({ id: g.id, room: g.room, name: g.name, art: g.kind, info: g, tamper: g.tamper, now: guardedNow(g, t, hm(g.since, lang)), tone: (g.open === null || g.open ? 'is-warn' : '') as Dev['tone'] })),
+    ...s.guarded.map(g => ({ id: g.id, room: g.room, name: g.name, art: g.kind, info: g, tamper: g.tamper, now: guardedSince(g, t) /* U-12: since when, with the date when not today */, since: g.since, tone: (g.open === null || g.open ? 'is-warn' : '') as Dev['tone'] })),
     ...s.hazards.map(h => ({ id: h.id, room: h.room, name: hazardName(h, t), art: h.kind, info: h, tamper: null, now: hazardWord(h, t), tone: (h.alarm ? 'is-alarm' : h.silent || hazardDead(h) /* A-01: a dead battery may not raise the alarm */ ? 'is-warn' : '') as Dev['tone'] })),
     // motion only tells; a sensor that says nothing is «нет данных», never «тихо»
     ...motion.map(m => ({ id: m.id, room: m.room, name: m.name, art: 'motion' as const, info: null, tamper: null, now: m.on === null ? sk(t, 'noData') : m.on ? sk(t, 'motionNow') : sk(t, 'motionQuiet'), tone: (m.on === null ? 'is-warn' : m.on ? 'is-live' : '') as Dev['tone'] })),
@@ -179,9 +180,10 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
     {isOpen && <div className="at-osec-rows">
       <Row k={d.art === 'gas' ? sk(t, 'row.gas') : d.art === 'leak' ? sk(t, 'row.leak') : sk(t, 'row.contact')} v={d.now} bad={d.tone === 'is-alarm' ? true : d.tone === 'is-warn' ? 'warn' : false} />
       {d.tamper !== null && <Row k={sk(t, 'row.case')} v={d.tamper ? sk(t, 'row.caseOpen') : sk(t, 'row.caseClosed')} bad={!!d.tamper} />}
-      {d.info?.signal && <Row k={sk(t, 'row.signal')} v={sk(t, `sig.${d.info.signal}`)} bad={d.info.signal === 'weak'} />}
+      {d.info?.signal && <Row k={sk(t, 'row.signal')} v={d.info.signal === 'weak' ? cap(weakAdvice(d.info, t)) /* U-12: its number and what to do */ : signalRow(d.info, t)} bad={d.info.signal === 'weak'} />}
       {d.info?.level != null && <Row k={sk(t, 'row.battery')} v={`${Math.round(d.info.level)} %${d.info.low ? ` · ${sk(t, 'row.low')}` : ''}`} bad={d.info.level <= 20 || d.info.low} />}
       {d.info?.model && <Row k={sk(t, 'row.model')} v={d.info.model} />}
+      {(d.art === 'door' || d.art === 'window') && <Openings id={d.id} kind={d.art} since={d.since ?? null} host={host} t={t} />}
     </div>}
   </div>; };
   // the valves of the room in view; with none in the house yet, one card says «ещё не подключён» (the list of all rooms only)
@@ -339,6 +341,19 @@ function SecuritySettings({ s, host, t, lang }: { s: Security; host: Host; t: T;
   </section>;
 }
 
+const cap = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
+/** U-12 (audit 12.12.2026): a door's or a window's last five openings and how long each stood open, from HA's logbook, read when its details
+ *  open (and again when it opens or closes). A house that cannot answer shows nothing here: the rest of the details stand as they were. */
+function Openings({ id, kind, since, host, t }: { id: string; kind: 'door' | 'window'; since: number | null; host: Host; t: T }) {
+  const [rows, setRows] = useState<Opening[] | 'wait' | 'none'>('wait'), online = host.online;
+  useEffect(() => { let alive = true; if (!host.ws || !online) { setRows('none'); return; }
+    host.ws<LogRow[]>({ type: 'logbook/get_events', start_time: new Date(Date.now() - OPENINGS_DAYS * 864e5).toISOString(), entity_ids: [id] }).then(r => { if (alive) setRows(recentOpenings(Array.isArray(r) ? r : [], id)); }, () => { if (alive) setRows('none'); });
+    return () => { alive = false; }; }, [host, id, online, since]);
+  if (rows === 'none') return null;
+  return <div className="at-osec-row at-sec-opens"><small>{t('c4a.openings' as Key)}</small>
+    {rows === 'wait' ? <b>…</b> : !rows.length ? <b>{t('c4a.openings.none' as Key)}</b> : <ul>{rows.map(o => <li key={o.at}><b>{clock(o.at)}</b><span>{o.closedAt === null ? t(`c4a.${kind}.stillOpen` as Key) : openFor(o.closedAt - o.at, t)}</span></li>)}</ul>}
+  </div>;
+}
 /** W-13 (audit 12.12.2026): water and gas of the last week in the journal — a leak (its flaps as one line), dry again, the valves and who turned them. */
 function WaterFeed({ s, people: ppl, host, t, lang }: { s: Security; people: Array<{ user: string | null; name: string }>; host: Host; t: T; lang: Lang }) {
   const [rows, setRows] = useState<WaterEvent[] | null>(null), online = host.online;
