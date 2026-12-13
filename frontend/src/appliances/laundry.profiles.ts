@@ -6,7 +6,10 @@
  *  - Samsung DV8400D dryer (DA_WM_TP1_21_COMMON) through LocalThings (HACS, local): machine state, stage, progress, remaining minutes,
  *    estimated finish, alarm code, Smart Control, child lock, the program and its options, start / pause / stop buttons, delay, the drum
  *    light. Its SmartThings cloud copy is the same dryer (`sibling`). Program names: LocalThings' own table «dryer_cycle_table_03».
- *  - An optional plug with a meter (Sonoff POW) under either: the power now and the energy of the cycle.
+ *  - An optional plug with a meter (Sonoff POW) under either: the power now and the energy of the cycle; its switch says «Розетка выключена»
+ *    and offers to switch it on (W-11, audit 12.12.2026: a leak in the bathroom switches both plugs off). Unbound, the switch of the device
+ *    whose power meter is bound is taken. While the maker's cloud says «idle» / «off» and the plug draws > 50 W for 2 min, the card says what
+ *    the plug shows («Сушит · 660 Вт»), and «Готово» when it falls < 5 W for 3 min after working (B-02).
  * Child lock: LocalThings reports it as a `lock` binary sensor in HA's sense — `on` = UNLOCKED (its dryer table inverts the wire value).
  * Commands to start, pause or stop are only ever sent after the person confirmed them (laundry.tsx); every write needs remote control on the
  * machine itself (LG «Дистанционный старт», Samsung «Smart Control»), and the card says so in words when it is off. */
@@ -14,12 +17,13 @@ import type { ApplianceFamily } from './types.ts';
 import type { Profile, ProfileInstance, RoleSpec } from '../model/card-catalog.ts';
 import type { Registry, StateRow } from '../model/registry.ts';
 import type { Key, T } from '../i18n/index.ts';
-import { locales, type Lang } from '../ui/format.ts';
+import { locales, num, type Lang } from '../ui/format.ts';
 import { dateFormat, zoneOption } from '../runtime/zone.ts';
 
 const own = (id: string, labelKey: string, domains: string[], suffix: RegExp, extra: Partial<RoleSpec> = {}): RoleSpec => ({ id, labelKey, domains, suffix, required: false, source: 'own', ...extra });
 /** the plug that feeds the machine: another device, picked by the installer (the room's own plug first) */
 const PLUG: RoleSpec[] = [
+  { id: 'plug', labelKey: 'cat.r.lnPlug', hintKey: 'cat.r.lnPlug.hint', required: false, domains: ['switch'], as: 'parameter', plug: true },
   { id: 'plugPower', labelKey: 'cat.r.lnPlugPower', hintKey: 'cat.r.lnPlug.hint', required: false, domains: ['sensor'], deviceClass: ['power'], units: ['W', 'kW'], suffix: /_power$/, as: 'metric', plug: true },
   { id: 'plugEnergy', labelKey: 'cat.r.lnPlugEnergy', hintKey: 'cat.r.lnPlug.hint', required: false, domains: ['sensor'], deviceClass: ['energy'], units: ['kWh', 'Wh'], suffix: /_energy_total$/, plug: true },
   { id: 'plugToday', labelKey: 'cat.r.lnPlugToday', required: false, domains: ['sensor'], deviceClass: ['energy'], units: ['kWh', 'Wh'], suffix: /_energy_today$/, plug: true },
@@ -78,6 +82,7 @@ export const SAMSUNG_DRYER: Profile = {
     own('buzzer', 'cat.r.lnBuzzer', ['select'], /_buzzer_sound$/),
     own('finishSound', 'cat.r.lnFinishSound', ['select'], /_finish_sound$/),
     own('energy', 'cat.r.lnEnergy', ['sensor'], /_energy$/),
+    own('lastSeen', 'cat.r.lnLastSeen', ['sensor'], /_last_response$/, { as: 'parameter' }), // a diagnostic entity: the moment LocalThings last heard the dryer
     // the same dryer through SmartThings' cloud: any of its entities; its tiles go away with this card. No suffix: its progress sensor
     // has the dryer's own name and would be taken for the LocalThings one — the installer picks it
     { id: 'cloud', labelKey: 'cat.r.lnCloud', hintKey: 'cat.r.lnCloud.hint', required: false, domains: ['sensor', 'binary_sensor', 'select', 'switch'], sibling: true },
@@ -86,7 +91,7 @@ export const SAMSUNG_DRYER: Profile = {
 };
 
 // ---- reading a machine ----
-export type Phase = 'unavailable' | 'off' | 'idle' | 'delay' | 'running' | 'paused' | 'done' | 'error';
+export type Phase = 'unavailable' | 'plugOff' | 'off' | 'idle' | 'delay' | 'running' | 'paused' | 'done' | 'error';
 export type Step = 'sense' | 'wash' | 'steam' | 'rinse' | 'rinseHold' | 'spin' | 'dry' | 'cool' | 'refresh' | 'wrinkle';
 export interface Laundry {
   machine: 'washer' | 'dryer'; brand: 'lg' | 'samsung';
@@ -104,6 +109,10 @@ export interface Laundry {
   /** AP-24 (audit 06.12.2026): «Готово» read from a machine that already switched itself off after the cycle — nothing to switch off */ selfOff?: boolean;
   childLock: boolean | null; wrinkle: boolean; drumClean: number | null; cycles: number | null;
   /** the cycle began (ms), for the plug's energy of the cycle */ startAt: number | null;
+  /** the switch of the plug that feeds the machine (bound, or the one beside its bound meter) and what it says: true / false / not known */ plugId?: string | null; plug?: boolean | null;
+  /** B-02: the phase is the plug's word, not the machine's (its cloud still says «idle» / «off»): the watts it draws now */ byPlug?: { watts: number } | null;
+  /** B-02: the machine's own last word is older than LAG_MS while the plug says otherwise: «данные Samsung запаздывают» */ lag?: boolean;
+  /** owner 13.12.2026: «Выключена» read from a machine whose own entities are silent (LG ThinQ while switched off) on a resting plug: not «без связи» */ resting?: boolean;
 }
 const n = (v: unknown): number | null => { if (v === null || v === undefined || typeof v === 'boolean' || (typeof v === 'string' && !v.trim())) return null; const x = Number(v); return Number.isFinite(x) ? x : null; };
 const ms = (v: unknown): number | null => { if (typeof v !== 'string' || !/^\d{4}-\d\d-\d\d/.test(v)) return null; const x = Date.parse(v); return Number.isFinite(x) ? x : null; };
@@ -186,8 +195,79 @@ function readSamsung(reg: Registry, b: Record<string, string>, now: number): Lau
 /** One machine of an instance, as the card and the tile say it. `now`: the clock, for what is left (tests pin it). */
 export function readLaundry(reg: Registry, inst: Pick<ProfileInstance, 'profileId' | 'bindings'>, t: T | null, now = Date.now()): Laundry | null {
   const fam = familyKind(inst.profileId); if (!fam) return null;
-  const l = fam === 'lg' ? readLg(reg, inst.bindings, now) : readSamsung(reg, inst.bindings, now);
-  if (fam === 'samsung' && t) l.program = cycleName(l.programCode, t);
+  const own = fam === 'lg' ? readLg(reg, inst.bindings, now) : readSamsung(reg, inst.bindings, now);
+  if (fam === 'samsung' && t) own.program = cycleName(own.programCode, t);
+  // W-11: a plug that is off is the whole story — the machine has no power, whatever its cloud last said
+  const plugId = plugOf(reg, inst.bindings), plug = plugId ? onOff(reg.states[plugId]) : null, l: Laundry = { ...own, plugId, plug };
+  if (plug === false) return { ...l, phase: 'plugOff', step: null, endAt: null, left: null, overdue: false, progress: null, error: null, alerts: [], unread: false, selfOff: false, delayAt: null, doneAt: null, startAt: null };
+  const r = byPlug(reg, inst.bindings, l, now);
+  // owner 13.12.2026: LG ThinQ makes every entity of the washer `unavailable` while the machine is switched off at its body. A machine whose
+  // own entities are silent while its plug is on and rests (< REST_W), or that has no plug, is «Выключена» — resting, not «Нет связи», as the
+  // air fryer is. Only a plug that does not answer either leaves «Нет связи».
+  if (r.phase === 'unavailable' && !r.unread) {
+    const w = wattsOf(inst.bindings.plugPower ? reg.states[inst.bindings.plugPower] : undefined);
+    if (!plugId || (plug === true && (w === null || w < REST_W))) return { ...r, phase: 'off', resting: true };
+  }
+  return r;
+}
+
+// ---- B-02: the plug's word when the maker's cloud lags ----
+/** watts above which the plug says the machine works, and how long it must hold */
+export const WORK_W = 50, WORK_MS = 2 * 60_000;
+/** watts under which a machine that worked is done, and how long it must hold */
+export const REST_W = 5, REST_MS = 3 * 60_000;
+/** the machine's last word older than this, while the plug says it works: «данные … запаздывают» */
+export const LAG_MS = 30 * 60_000;
+/** The switch of the plug that feeds the machine: the bound one, else the one switch of the HA device whose power meter is bound (the house's
+ * cards were made before the field existed: `sensor.bath_dryer_socket_power` → `switch.bath_dryer_socket`, its own config switches aside). */
+export function plugOf(reg: Registry, b: Record<string, string>): string | null {
+  if (b.plug) return b.plug;
+  const meter = b.plugPower ?? b.plugEnergy ?? b.plugToday; if (!meter) return null;
+  const dev = reg.entities.find(e => e.entity_id === meter)?.device_id; if (!dev) return null;
+  const sw = reg.entities.filter(e => e.device_id === dev && e.entity_id.startsWith('switch.') && !e.entity_category && !e.disabled_by && reg.states[e.entity_id]);
+  return sw.length === 1 ? sw[0].entity_id : null;
+}
+interface PlugMemo { above: number | null; below: number | null; worked: boolean; doneAt: number | null; seen: { v: number; at: number } | null }
+/** What the panel has seen of each plug while it is open: since when it draws > WORK_W, since when < REST_W, and whether it worked before. A
+ * reading that has not changed since `last_changed` held its value all that time, so a steady one is known at once; a changing one is
+ * followed from the first time it is seen. Kept per meter, shared by the tile and the sheet. */
+const memo = new Map<string, PlugMemo>();
+/** tests: forget every plug */
+export const forgetPlugs = () => memo.clear();
+export function plugWatch(id: string, watts: number, since: number, now: number): { working: boolean; done: boolean; doneAt: number | null } {
+  const fresh = (): PlugMemo => ({ above: null, below: null, worked: false, doneAt: null, seen: null });
+  let m = memo.get(id) ?? fresh(); const at = Math.min(since, now);
+  // a reading whose time went back, or whose value moved while its time did not, is another snapshot of the house (a fixture, a reload): start
+  // over. The clock of the reader is not asked: the tile reads with this second, the sheet with its own half-minute clock
+  if (m.seen && (since < m.seen.at || (since === m.seen.at && watts !== m.seen.v))) m = fresh();
+  m.seen = { v: watts, at: since };
+  if (watts > WORK_W) { m.above ??= at; m.below = null; m.doneAt = null; if (now - m.above >= WORK_MS) m.worked = true; }
+  else { if (m.above !== null && now - m.above >= WORK_MS) m.worked = true; m.above = null;
+    if (watts < REST_W) { m.below ??= at; if (m.worked && now - m.below >= REST_MS) m.doneAt ??= m.below; } else m.below = null; }
+  memo.set(id, m);
+  return { working: m.above !== null && now - m.above >= WORK_MS, done: m.doneAt !== null && now - m.doneAt < DONE_KEEP_MS, doneAt: m.doneAt };
+}
+const wattsOf = (s: StateRow | undefined): number | null => { if (!s || dead(s)) return null; const v = n(s.state); if (v === null) return null; return s.attributes.unit_of_measurement === 'kW' ? v * 1000 : v; };
+/** The machine's own last word (ms): its «last response» when bound, else the latest update of its own bound entities (never the plug's). */
+function lastWord(reg: Registry, b: Record<string, string>): number | null {
+  // unbound (the house's card was made before the field): the machine's own `…_last_response` beside its main entity
+  const dev = reg.entities.find(e => e.entity_id === (b.running ?? b.status))?.device_id;
+  const lastId = b.lastSeen ?? (dev ? reg.entities.find(e => e.device_id === dev && /_last_response$/.test(e.entity_id) && !e.disabled_by)?.entity_id : undefined);
+  const seen = ms(lastId ? reg.states[lastId]?.state : undefined); if (seen !== null) return seen;
+  let best: number | null = null;
+  for (const [role, id] of Object.entries(b)) { if (/^plug|^cloud$|^lastSeen$/.test(role)) continue; const at = ms(reg.states[id]?.last_updated); if (at !== null && (best === null || at > best)) best = at; }
+  return best;
+}
+function byPlug(reg: Registry, b: Record<string, string>, l: Laundry, now: number): Laundry {
+  const meter = b.plugPower, s = meter ? reg.states[meter] : undefined, watts = wattsOf(s);
+  if (!meter || watts === null) return l;
+  const v = plugWatch(meter, watts, ms(s!.last_changed) ?? now, now);
+  // only where the machine's own word is «nothing going on»: a cycle it reports itself, its pause, its error or its «done» are its own
+  if (!['idle', 'off', 'unavailable'].includes(l.phase) || l.unread) return l;
+  const last = lastWord(reg, b), lag = last === null || now - last > LAG_MS;
+  if (v.working) return { ...l, phase: 'running', step: null, endAt: null, left: null, overdue: false, progress: null, total: null, delayAt: null, error: null, byPlug: { watts }, lag, startAt: null };
+  // «Готово» by the plug until the machine itself says something after it: then its word stands again
+  if (v.done && (last === null || last < v.doneAt!)) return { ...l, phase: 'done', step: null, doneAt: v.doneAt, byPlug: { watts }, lag, total: null, startAt: null };
   return l;
 }
 
@@ -203,6 +283,7 @@ export function errorWords(l: Laundry, t: T): string { const e = l.error; if (!e
 /** What the machine is doing, in a few words: the tile's line and the sheet's status. */
 export function lineOf(l: Laundry, t: T, lang: Lang): string | null {
   switch (l.phase) {
+    case 'plugOff': return t('laundry.plugOff' as Key);
     case 'unavailable': return t(l.unread ? 'state.unknown' : 'state.unavailable'); // said by the card itself: the tile's own word goes by the main entity alone, and a machine whose state sensor is silent while its «running» flag still reads «off» was «Выключено» (audit 22.11.2026, H-3)
     case 'off': return t('laundry.off');
     case 'idle': return t('laundry.idle');
@@ -210,7 +291,7 @@ export function lineOf(l: Laundry, t: T, lang: Lang): string | null {
     case 'error': return `${t('laundry.error')}: ${errorWords(l, t)}`;
     case 'done': return l.wrinkle ? t('laundry.doneWrinkle') : t('laundry.done');
     case 'paused': { const w = phaseWord(l, t); return l.overdue ? w /* a paused machine's old end says nothing */ : l.left !== null && l.step !== 'rinseHold' ? `${w} · ${t('laundry.left', { m: minutesText(l.left, t) })}` : w; }
-    case 'running': { const w = phaseWord(l, t); return l.overdue ? `${w} · ${t('laundry.waitMachine')}` : l.left === null ? w : l.left <= 0 ? `${w} · ${t('laundry.almost')}` : `${w} · ${t('laundry.left', { m: minutesText(l.left, t) })}`; }
+    case 'running': { if (l.byPlug) return t(`laundry.byPlug.${l.machine}` as Key, { w: num(l.byPlug.watts, lang, 0) }); const w = phaseWord(l, t); return l.overdue ? `${w} · ${t('laundry.waitMachine')}` : l.left === null ? w : l.left <= 0 ? `${w} · ${t('laundry.almost')}` : `${w} · ${t('laundry.left', { m: minutesText(l.left, t) })}`; }
   }
 }
 /** the stage alone («Стирка», «Пауза»): the sheet's line under the big minutes, which already say how long is left (AP-17) */
@@ -220,7 +301,7 @@ export function phaseWord(l: Laundry, t: T): string {
 }
 /** The tile's second line: the time first («42 мин · стирка»), so that a narrow tile that cuts the end still says how long is left (AP-06). */
 export function tileOf(l: Laundry, t: T, lang: Lang): string | null {
-  if ((l.phase === 'running' || l.phase === 'paused') && l.step !== 'rinseHold') {
+  if ((l.phase === 'running' || l.phase === 'paused') && l.step !== 'rinseHold' && !l.byPlug) {
     if (l.overdue) return l.phase === 'running' ? t('laundry.waitShort') : lineOf(l, t, lang);
     if (l.left !== null && l.left > 0) return `${minutesText(l.left, t)} · ${phaseWord(l, t).toLocaleLowerCase(locales[lang])}`;
   }
@@ -258,6 +339,7 @@ export function callFor(reg: Registry, inst: Pick<ProfileInstance, 'profileId' |
 export function actsFor(l: Laundry, reg: Registry, inst: Pick<ProfileInstance, 'profileId' | 'bindings'>): Act[] {
   const can = (a: Act) => callFor(reg, inst, a) !== null;
   const out: Act[] = [];
+  if (l.byPlug) return out; // the machine's own state is not known (its cloud lags): nothing is sent to it on a guess
   if (l.phase === 'idle') { if (can('start')) out.push('start'); }
   else if (l.phase === 'running') { if (can('pause')) out.push('pause'); if (l.brand === 'samsung' && can('stop')) out.push('stop'); }
   else if (l.phase === 'paused') { if (can('resume')) out.push('resume'); if (l.brand === 'samsung' && can('stop')) out.push('stop'); }
@@ -269,7 +351,14 @@ export function actsFor(l: Laundry, reg: Registry, inst: Pick<ProfileInstance, '
 export const family: ApplianceFamily = {
   id: 'laundry', profiles: [LG_WASHER, SAMSUNG_DRYER],
   tileLine(registry, instance, t, lang) { const l = readLaundry(registry, instance, t); return l ? tileOf(l, t, lang) : null; },
+  // the phone's narrow tile cut «Розетка выкл…»: its short form, the sheet says the whole of it
+  tileShort(registry, instance, t) { const l = readLaundry(registry, instance, t); return l?.phase === 'plugOff' ? t('laundry.plugOffShort' as Key) : null; },
   tileSilent(registry, instance) { const l = readLaundry(registry, instance, null); return !!l && laundrySilent(l); },
   // AP-21 (audit 06.12.2026): a machine that reports an error is on the house's strip, in its sheet's words
   alert(registry, instance, t, lang) { const l = readLaundry(registry, instance, t); if (!l || l.phase !== 'error') return null; const line = lineOf(l, t, lang); return `${machineName(registry, instance) ?? t(`laundry.kind.${l.machine}` as Key)}: ${line ? line.charAt(0).toLowerCase() + line.slice(1) : t('laundry.error' as Key).toLowerCase()}`; },
 };
+/** The main entities of the laundry cards that rest (switched off at the body, their entities silent on a resting plug): the house's «без
+ * связи» and «Внимание» leave them out, as they leave out the air fryer off at its body (ui/app.tsx `resting`). */
+export function laundryResting(reg: Registry, views: Array<{ profile: Pick<Profile, 'card' | 'anchor'>; instance: Pick<ProfileInstance, 'profileId' | 'bindings'>; incomplete?: string[] }>): string[] {
+  return views.filter(v => v.profile.card === 'laundry' && !v.incomplete?.length).flatMap(v => { const l = readLaundry(reg, v.instance, null); const id = v.instance.bindings[v.profile.anchor ?? '']; return l?.resting && id ? [id] : []; });
+}

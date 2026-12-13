@@ -9,6 +9,7 @@ import { devicesFor, suggestBindings, candidates, instanceClaims, instanceView, 
 import { family, LG_WASHER, SAMSUNG_DRYER, readLaundry, lineOf, tileOf, phaseWord, alertText, callFor, actsFor, minutesText, cycleName, DRYER_CYCLES, DONE_KEEP_MS } from '../src/appliances/laundry.profiles.ts';
 import { translator } from '../src/i18n/index.ts';
 import { words_laundry } from '../src/i18n/words-laundry.ts';
+import { wordsC4Laundry } from '../src/i18n/words-c4-laundry.ts';
 
 const live: Registry = JSON.parse(readFileSync(new URL('../../private/fixtures/criuleni-registry-live-20261121.json', import.meta.url), 'utf8'));
 const t = translator('ru'), tro = translator('ro'), ten = translator('en');
@@ -74,7 +75,8 @@ test('the snapshot: the washer runs (status «running», though its «Питан
 });
 test('the washer\'s tile line in every state', () => {
   const w = washerInst(), b = w.bindings, end = iso(NOW + 42 * 60_000);
-  const at = (status: string, more: Record<string, Partial<StateRow>> = {}) => line(withStates({ [b.status]: { state: status, last_changed: iso(NOW - 60_000) }, [b.endsAt]: { state: end }, ...more }), w);
+  // c4-laundry (B-02): the snapshot's plug draws 2 035 W (it was washing); a machine that says «Ожидание» / «Выключена» on a busy plug is now said by the plug — here the plug rests
+  const at = (status: string, more: Record<string, Partial<StateRow>> = {}) => line(withStates({ [b.status]: { state: status, last_changed: iso(NOW - 60_000) }, [b.endsAt]: { state: end }, [b.plugPower]: { state: '2' }, ...more }), w);
   assert.equal(at('running'), 'Стирка · осталось 42 мин');
   assert.equal(at('rinsing'), 'Полоскание · осталось 42 мин');
   assert.equal(at('spinning'), 'Отжим · осталось 42 мин');
@@ -88,20 +90,22 @@ test('the washer\'s tile line in every state', () => {
   assert.equal(at('error', { [b.error]: { state: iso(NOW), attributes: { event_type: 'water_drain_error' } } }), 'Ошибка: вода не сливается');
   assert.equal(at('error', { [b.error]: { state: 'unknown', attributes: { event_type: null } } }), 'Ошибка: машина сообщила об ошибке');
   assert.equal(at('reserved', { [b.delayEndAt]: { state: '2026-11-21T18:30:00Z' } }).startsWith('Отложено · закончит в'), true);
-  assert.equal(at('unavailable'), 'Нет связи', 'said by the card itself (audit 22.11.2026, H-3)');
+  // owner 13.12.2026: LG ThinQ goes silent while the washer is switched off — «Нет связи» only when its plug does not answer either
+  assert.equal(at('unavailable', { [b.plug]: { state: 'unavailable' } }), 'Нет связи', 'said by the card itself (audit 22.11.2026, H-3)');
+  assert.equal(at('unavailable'), 'Выключена', 'silent on a resting plug: switched off at its body');
   // the generic tile of a primary that is not there: the instance's own device is unavailable
   const v = instanceView(withStates({ [b.status]: { state: 'unavailable' } }), 'x', w)!; assert.equal(v.device.available, false);
 });
 test('«Готово» stays after the LG washer switched itself off — until it is switched on again or 12 hours pass', () => {
   const w = washerInst(), b = w.bindings, doneAt = NOW - 20 * 60_000;
-  const off = (now: number, changed = NOW - 15 * 60_000) => line(withStates({ [b.status]: { state: 'power_off', last_changed: iso(changed) }, [b.notify]: { state: iso(doneAt), attributes: { event_type: 'washing_is_complete' } } }), w, now);
+  const off = (now: number, changed = NOW - 15 * 60_000) => line(withStates({ [b.status]: { state: 'power_off', last_changed: iso(changed) }, [b.notify]: { state: iso(doneAt), attributes: { event_type: 'washing_is_complete' } }, [b.plugPower]: { state: '2' } /* c4-laundry (B-02): the plug rests */ }), w, now);
   assert.equal(off(NOW), 'Готово');
   assert.equal(off(doneAt + DONE_KEEP_MS + 1), 'Выключена');
   // switched on again after it finished: someone is at the machine
-  assert.equal(line(withStates({ [b.status]: { state: 'initial', last_changed: iso(NOW - 60_000) }, [b.notify]: { state: iso(doneAt), attributes: { event_type: 'washing_is_complete' } } }), w), 'Ожидание');
+  assert.equal(line(withStates({ [b.status]: { state: 'initial', last_changed: iso(NOW - 60_000) }, [b.notify]: { state: iso(doneAt), attributes: { event_type: 'washing_is_complete' } }, [b.plugPower]: { state: '2' } }), w), 'Ожидание');
   // an old «complete» before another run does not make a later power-off «done»
   assert.equal(off(NOW, doneAt + 3 * 3_600_000), 'Готово', 'went off after the note: still that wash');
-  assert.equal(line(withStates({ [b.status]: { state: 'power_off', last_changed: iso(NOW) }, [b.notify]: { state: iso(NOW - 5 * 3_600_000), attributes: { event_type: 'error_during_washing' } } }), w), 'Выключена');
+  assert.equal(line(withStates({ [b.status]: { state: 'power_off', last_changed: iso(NOW) }, [b.notify]: { state: iso(NOW - 5 * 3_600_000), attributes: { event_type: 'error_during_washing' } }, [b.plugPower]: { state: '2' } }), w), 'Выключена');
 });
 test('the dryer\'s tile line in every state', () => {
   const d = dryerInst(), b = d.bindings, fin = iso(NOW + 42 * 60_000);
@@ -121,10 +125,13 @@ test('the dryer\'s tile line in every state', () => {
   assert.deepEqual(readLaundry(withStates({ [b.alarm]: { state: 'FilterAlarm, DoorA_Opened' } }), d, t, NOW)!.alerts, ['FilterAlarm', 'DoorA_Opened']);
   assert.equal(alertText('FilterAlarm', t), 'Почистите фильтр ворса');
   assert.equal(at('active', 'delaywash', { [b.running]: { state: 'off' } }).startsWith('Отложено · закончит в'), true);
-  assert.equal(line(withStates({ [b.running]: { state: 'unavailable' } }), d), 'Нет связи');
-  // the state sensor silent while the «running» flag still reads «off», and a machine that says «unknown»: «Нет связи», never «Выключено» or «Ожидание»
-  if (b.machine) assert.equal(line(withStates({ [b.machine]: { state: 'unavailable' } }), d), 'Нет связи');
-  assert.equal(line(withStates({ [b.running]: { state: 'unknown' } }), d), 'Нет связи');
+  // owner 13.12.2026: silent on a plug that answers and rests is «Выключена»; «Нет связи» when the plug does not answer either
+  const noPlug = { [b.plug]: { state: 'unavailable' } };
+  assert.equal(line(withStates({ [b.running]: { state: 'unavailable' }, ...noPlug }), d), 'Нет связи');
+  assert.equal(line(withStates({ [b.running]: { state: 'unavailable' } }), d), 'Выключена');
+  // the state sensor silent while the «running» flag still reads «off», and a machine that says «unknown»: «Нет связи», never «Ожидание»
+  if (b.machine) assert.equal(line(withStates({ [b.machine]: { state: 'unavailable' }, ...noPlug }), d), 'Нет связи');
+  assert.equal(line(withStates({ [b.running]: { state: 'unknown' }, ...noPlug }), d), 'Нет связи');
 });
 test('start, pause and stop are the machine\'s own controls; only what the machine has is offered; nothing while remote control is off', () => {
   const w = washerInst(), d = dryerInst();
@@ -155,7 +162,7 @@ test('words: every program has a name in three languages; an unknown code is sai
   assert.equal(minutesText(42, t), '42 мин'); assert.equal(minutesText(60, t), '1 ч'); assert.equal(minutesText(95, t), '1 ч 35 мин');
   assert.deepEqual(Object.keys(words_laundry.ro).sort(), Object.keys(words_laundry.ru).sort());
   assert.deepEqual(Object.keys(words_laundry.en).sort(), Object.keys(words_laundry.ru).sort());
-  for (const p of family.profiles) for (const k of [p.titleKey, p.descKey, p.kindKey!, ...p.roles.map(r => r.labelKey)]) assert.ok(k in words_laundry.ru, k);
+  for (const p of family.profiles) for (const k of [p.titleKey, p.descKey, p.kindKey!, ...p.roles.map(r => r.labelKey)]) assert.ok(k in words_laundry.ru || k in wordsC4Laundry.ru /* c4-laundry: the plug's switch and the dryer's last answer */, k);
   assert.equal(lineOf(readLaundry(live, washerInst(), tro, NOW)!, tro, 'ro'), 'Spălare · au rămas 47 min');
 });
 test('the card is called by its machine («Сушильная машина»), not by its anchor entity («Сушилка · Работает»); the installer\'s name wins', () => {
@@ -194,10 +201,10 @@ test('audit 02.12.2026: an end long past is not «почти готово · з�
   // the sheet's line under a big «0 мин» is still «почти готово»
   assert.equal(lineOf(wash(NOW - 60_000), t, 'ru'), 'Стирка · почти готово');
   // AP-07: the dryer's power sensor silent while it says neither run nor done: «Нет связи», no «Запустить»; the tile goes grey
-  const deadPower = withStates({ [db.machine]: { state: 'idle' }, [db.stage]: { state: 'none' }, [db.running]: { state: 'off' }, [db.power]: { state: 'unavailable' } });
+  const deadPower = withStates({ [db.machine]: { state: 'idle' }, [db.stage]: { state: 'none' }, [db.running]: { state: 'off' }, [db.power]: { state: 'unavailable' }, [db.plug]: { state: 'unavailable' } /* owner 13.12.2026: a plug that answers and rests would make it «Выключена» */ });
   const dp = readLaundry(deadPower, d, t, NOW)!; assert.equal(dp.phase, 'unavailable'); assert.deepEqual(actsFor(dp, deadPower, d), []);
   assert.equal(family.tileSilent!(deadPower, d), true);
-  assert.equal(family.tileSilent!(withStates({ [db.machine]: { state: 'unavailable' } }), d), true);
+  assert.equal(family.tileSilent!(withStates({ [db.machine]: { state: 'unavailable' }, [db.plug]: { state: 'unavailable' } }), d), true);
   // …but a dryer that says it runs keeps its stop, whatever its power sensor says
   const runDead = withStates({ [db.machine]: { state: 'active' }, [db.stage]: { state: 'drying' }, [db.running]: { state: 'on' }, [db.power]: { state: 'unavailable' }, [db.finishAt]: { state: iso(NOW + 42 * 60_000) } });
   assert.equal(readLaundry(runDead, d, t, NOW)!.phase, 'running'); assert.equal(family.tileSilent!(runDead, d), false);

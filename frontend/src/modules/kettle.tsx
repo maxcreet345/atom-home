@@ -44,7 +44,9 @@ function read({ registry, entities, host }: Props) {
   const knob = ['one', 'two', 'three', 'four', 'five', 'six'].map(k => String(a[`knob_setting.knob_${k}`] ?? '').split(',')).filter(p => p[0] && n(p[2])).map(p => ({ name: p[0], temp: n(p[2])! }));
   // the socket's figures are the house's last words: with no connection to the house they are not «сейчас» (it said «Нет связи с чайником» and, under it, «Сейчас 1 812 Вт»)
   const watts = host.online ? n(st('plugPower')?.state) : null, today = host.online ? n(st('plugToday')?.state) : null;
-  return { st, available, temp, target, phase, lifted, keepOn, keepTemp, keepTime, warming, heatTo, boilTemp: n(boilMode[0]) ?? 99, modes, knob, watts, today, knobModes: onOffOf(st('knob')?.state) };
+  // B-01 (audit 12.12.2026): a kettle silent because its plug is off is «Розетка выключена» with a button, not «Нет связи»
+  const plugOff = !available && host.online && !!entities.plug && st('plug')?.state === 'off';
+  return { st, available, plugOff, temp, target, phase, lifted, keepOn, keepTemp, keepTime, warming, heatTo, boilTemp: n(boilMode[0]) ?? 99, modes, knob, watts, today, knobModes: onOffOf(st('knob')?.state) };
 }
 /** Our own drawing of the kettle (white body, steel band, the handle's display), with steam while it heats. */
 export function KettleArt({ phase, temp }: { phase: Phase; temp: number | null }) {
@@ -90,12 +92,16 @@ const STEP_SEND_MS = 600;
 export function KettleSheet(props: Props & { room?: string; onClose: () => void; wide?: boolean }) {
   const { entities: E, t, lang, room, onClose, wide, host } = props;
   const photo = usePhoto(E.heater); // the kettle's own product photo, when the house has set one: in the head and next to the water's temperature
-  const k = read(props), ui = useRun(host, t);
+  const k = read(props), ui = useRun(host, t), [ask, setAsk] = useState(false);
+  // the plug, after one question (inline, as the humidifier's: ui/setup.tsx imports the modules, so a module cannot import it back); nothing is
+  // sent when it came on by itself meanwhile
+  const latest = useRef(k); latest.current = k;
+  const plugOn = () => { setAsk(false); if (!latest.current.plugOff || !E.plug) return; void ui.run('plug', [['switch', 'turn_on', { entity_id: E.plug }]], HOLD_MS); };
   // «heat to» is the kettle's own value until the person picks another one: a kettle that came back while the sheet is open is read again
   const [openId, setOpen] = useState<string | null>(null), [picked, setHeatTo] = useState<number | null>(null), [view, setView] = useState<'main' | 'settings'>('main');
   const heatTo = picked ?? k.heatTo, open = k.available ? openId : null;
   const active = k.phase === 'heating' || k.phase === 'keep' || k.phase === 'cooling';
-  useEffect(() => { ui.seen(); }, [k.phase]); // the kettle answered: the button that waited for it is free again
+  useEffect(() => { ui.seen(); }, [k.phase, k.plugOff]); // the kettle answered: the button that waited for it is free again
   // the keep-warm temperature: a burst of taps is one intent, so one command goes out when the taps stop
   const [draft, setDraft] = useState<number | null>(null), stepTimer = useRef<ReturnType<typeof setTimeout> | null>(null), stepValue = useRef<number | null>(null), hostRef = useRef(host); hostRef.current = host;
   const sendKeepTemp = async () => { if (ui.running()) { stepTimer.current = setTimeout(() => void sendKeepTemp(), 300); return; } /* another command of this sheet is on its way: wait for it, do not lose the choice */ stepTimer.current = null; const value = stepValue.current, id = E.keepTemp; stepValue.current = null; if (value === null || !id) return; const ok = await ui.run('keepTemp', [['number', 'set_value', { entity_id: id, value }]]); if (ok) setTimeout(() => setDraft(d => d === value ? null : d), 5000); else setDraft(null); };
@@ -121,7 +127,7 @@ export function KettleSheet(props: Props & { room?: string; onClose: () => void;
     <b>{!k.available || value === null ? '—' : <>{num(value, lang, 0)}<i>{unit}</i></>}</b>
     <button type="button" className="hm-round" aria-label={`${label}: +${step}`} disabled={off || value! >= max} onClick={() => onSet(Math.min(max, value! + step))}>+</button></div>; };
   const left = k.phase === 'keep' && k.keepTime !== null ? Math.max(0, k.keepTime - k.warming) : null, keepT = k.keepTemp === null ? '—' : k.keepTemp;
-  const status = !host.online ? t('ui.offline') /* the house is not there, not the kettle (AP-08) */ : k.phase === 'off' ? kk(t, 'offline') : k.phase === 'lifted' ? kk(t, 'lifted') : k.phase === 'heating' ? kk(t, k.target >= 99 ? 'boiling' : 'heatingTo', { t: k.target }) : k.phase === 'keep' ? kk(t, 'keeping', { t: keepT, h: left === null ? '' : left >= 60 ? kk(t, 'leftH', { n: hours(left) }) : kk(t, 'leftM', { n: Math.round(left) }) }) : k.phase === 'cooling' ? (k.keepTemp === null ? kk(t, 'tileCool') : kk(t, 'cooling', { t: k.keepTemp })) : kk(t, 'idle');
+  const status = !host.online ? t('ui.offline') /* the house is not there, not the kettle (AP-08) */ : k.plugOff ? kk(t, 'plugOff') : k.phase === 'off' ? kk(t, 'offline') : k.phase === 'lifted' ? kk(t, 'lifted') : k.phase === 'heating' ? kk(t, k.target >= 99 ? 'boiling' : 'heatingTo', { t: k.target }) : k.phase === 'keep' ? kk(t, 'keeping', { t: keepT, h: left === null ? '' : left >= 60 ? kk(t, 'leftH', { n: hours(left) }) : kk(t, 'leftM', { n: Math.round(left) }) }) : k.phase === 'cooling' ? (k.keepTemp === null ? kk(t, 'tileCool') : kk(t, 'cooling', { t: k.keepTemp })) : kk(t, 'idle');
   const progress = k.phase === 'heating' && k.temp !== null ? Math.max(0, Math.min(1, (k.temp - 20) / Math.max(1, k.target - 20))) : null;
   const row = (id: string, icon: 'heat' | 'boil' | 'mode', title: string, hint: string, body: ComponentChildren) => <div className={`at-kt-mode ${open === id ? 'is-open' : ''}`}>
     <button type="button" className="at-kt-mode-hit" aria-expanded={open === id} disabled={!k.available} onClick={() => setOpen(open === id ? null : id)}><span className={`at-kt-ico is-${icon}`} aria-hidden="true"><ModeGlyph k={icon} /></span><span className="at-kt-mode-text"><b>{title}</b><small>{hint}</small></span><span className="at-kt-chev" aria-hidden="true">›</span></button>
@@ -134,6 +140,8 @@ export function KettleSheet(props: Props & { room?: string; onClose: () => void;
     <p className="at-kt-status" role="status">{status}</p>
     {progress !== null && <span className="at-kt-bar" role="progressbar" aria-label={status} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}><i style={{ width: `${Math.round(progress * 100)}%` }} /></span>}
     {active && <button type="button" className="hm-pill at-kt-stop" disabled={ui.busy !== null} onClick={() => void stop()}>{kk(t, 'stop')}</button>}
+    {k.plugOff && !ask && <button type="button" className="hm-pill at-kt-stop" data-kettle-act="plugOn" aria-busy={ui.busy === 'plug'} disabled={ui.busy !== null} onClick={() => setAsk(true)}><Icon name="socket" size={18} />{ui.busy === 'plug' ? kk(t, 'starting') : kk(t, 'plugOn')}</button>}
+    {k.plugOff && ask && <div className="at-hu-ask" role="alertdialog" aria-label={kk(t, 'plugOn')}><p>{kk(t, 'plugAsk')}</p><div><button type="button" className="hm-pill at-kt-stop" data-kettle-act="plugYes" disabled={ui.busy !== null} onClick={plugOn}>{kk(t, 'plugYes')}</button><button type="button" className="hm-pill at-kt-stop is-quiet" onClick={() => setAsk(false)}>{t('setup.cancel' as Key)}</button></div></div>}
     {k.watts !== null && (k.watts > 5 || k.today !== null) && <small className="at-kt-energy">{k.watts > 5 ? kk(t, 'watts', { w: num(k.watts, lang, 0) }) : ''}{k.watts > 5 && k.today !== null ? ' · ' : ''}{k.today !== null ? kk(t, 'today', { kwh: num(k.today, lang, 2) }) : ''}</small>}
     <Wave />
   </section>;
@@ -178,13 +186,14 @@ function ModeGlyph({ k }: { k: 'heat' | 'boil' | 'mode' }) {
 }
 export const kettle: ModuleDef = {
   // AP-21 (audit 06.12.2026): a kettle that does not answer is said on the strip, as the humidifier is
-  alert: (registry, entities, t) => { const h = entities.heater ? registry.states[entities.heater] : undefined; return h && h.state === 'unavailable' ? t('module.kettle.offline' as Key) : null; },
+  // owner 13.12.2026: a kettle whose plug is off is switched off, not a fault — no chip on the strip (its tile and sheet say «Розетка выключена»)
+  alert: (registry, entities, t) => { const h = entities.heater ? registry.states[entities.heater] : undefined; return h && h.state === 'unavailable' && !(entities.plug && registry.states[entities.plug]?.state === 'off') ? t('module.kettle.offline' as Key) : null; },
   ...kettleSpec, sheetKey: 'kettle', photoEntity: entities => entities.heater,
   // the kettle's own entities only: the socket it stands on stays a socket of its own
   claims: entities => [entities.heater, ...(entities.rest ?? '').split(',')].filter((x): x is string => !!x),
   Card(props) {
     const { t, lang, onOpen } = props, k = read(props), own = usePhoto(props.entities.heater), photo = k.phase === 'off' ? null : own, size = useSlotSize()?.size; // the kettle's product photo replaces the drawing, when the house has set one; a kettle with no connection keeps the drawing
-    const line = k.phase === 'off' ? kk(t, 'tileOff') : k.phase === 'lifted' ? kk(t, 'tileLifted') : k.phase === 'heating' ? kk(t, k.target >= 99 ? 'tileBoil' : 'tileHeat', { t: k.target }) : k.phase === 'keep' ? kk(t, 'tileKeep', { t: k.keepTemp === null ? '—' : k.keepTemp }) : k.phase === 'cooling' ? kk(t, 'tileCool') : kk(t, 'idle');
+    const line = k.plugOff ? kk(t, 'plugOff') : k.phase === 'off' ? kk(t, 'tileOff') : k.phase === 'lifted' ? kk(t, 'tileLifted') : k.phase === 'heating' ? kk(t, k.target >= 99 ? 'tileBoil' : 'tileHeat', { t: k.target }) : k.phase === 'keep' ? kk(t, 'tileKeep', { t: k.keepTemp === null ? '—' : k.keepTemp }) : k.phase === 'cooling' ? kk(t, 'tileCool') : kk(t, 'idle');
     // like Mi Home's tile: the kettle's picture, its name, the state with the water's temperature
     const temp = k.temp === null ? '' : ` · ${num(k.temp, lang, 0)}°`;
     return <div className={`ah-tile hm-card at-kt-tile is-${k.phase}`} data-module-card="kettle"><button type="button" className="ah-tile-hit" onClick={onOpen} disabled={!onOpen} aria-label={`${kk(t, 'title')}: ${line}${k.temp === null ? '' : `, ${Math.round(k.temp)}°`}`}>

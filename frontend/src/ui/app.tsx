@@ -86,6 +86,7 @@ import { HouseStatusStrip } from './house-status.tsx';
 import { people } from '../model/people.ts';
 import { instanceViews, loudLost, selfDrawn, roomCards, shownOnPage, modulesOnPage, builtinsOnPage, isPagePlace, INSTANCE_PREFIX, type InstanceView, type PagePlace } from '../model/card-catalog.ts';
 import { familyOf } from '../appliances/profiles.ts';
+import { laundryResting } from '../appliances/laundry.profiles.ts';
 import { readCar } from '../appliances/car.profiles.ts';
 import { applianceUi } from '../appliances/index.ts';
 import { heatLayoutOf } from '../model/heating-layout.ts';
@@ -460,7 +461,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const pageCards = (page: PagePlace): LayItem[] => [...pageBuiltins(page), ...pageModules(page), ...pageTiles(page)];
   const pageTiles = (page: PagePlace): LayItem[] => shownOnPage(cardViews, page).filter(v => !(page === 'systems' && listed.some(d => d.key === v.device.key)) && !(page === 'lights' && v.device.kind === 'light') /* the page lists that device itself: one tile, not two */).map(v => { const x = home.devices.find(dv => dv.key === v.device.key) ?? v.device, own = ownTile(v, page); return own ? { key: `card:${v.id}`, label: x.name, ...own } : { key: `card:${v.id}`, label: x.name, node: <Guard where={`card:${v.id}`} kind="tile" t={t}><AccessoryTile device={x} name={x.name} room={roomName(x.roomId)} pending={runner.busy.has(x.key)} onToggle={canToggle(x) ? () => toggle(x) : undefined} onOpen={() => go({ section: page, device: x.key })} t={t} lang={lang} /></Guard> }; });
   // only the fryer itself rests (the device that carries its status), not the metering plug it stands on: a silent plug is still «без связи»
-  const fryerIds = new Set([fryerMod?.entities.status].filter((v): v is string => typeof v === 'string'));
+  const fryerIds = new Set([fryerMod?.entities.status, ...laundryResting(registry, cardViews)].filter((v): v is string => typeof v === 'string')); // …and a washer switched off at its body (LG ThinQ goes silent then), owner 13.12.2026
   // owner, 13.12.2026: a media stick that is unavailable because its room's TV is off is «выключена с телевизором», not «без связи» (S-10)
   const tvOff = (d: HomeDevice) => d.primary.id.startsWith('media_player.') && !d.primary.available && home.devices.some(o => o.key !== d.key && o.roomId === d.roomId && o.primary.id.startsWith('media_player.') && /tv|телевизор|televizor/i.test(`${o.primary.id} ${o.name}`) && ['off', 'standby', 'unavailable'].includes(o.primary.state));
   // owner, 13.12.2026: an appliance silent because its own plug is off («Розетка выключена» on its card) is switched off, not «без связи»
@@ -942,7 +943,7 @@ function RoomPage({ security, ownTile, home, registry, roomId, runner, toggle, g
 }
 /** The whole house's consumers now, room by room, plus the car's charger from the mains (HA's Energy → «Сейчас»): the busiest on top. */
 function HouseLoad({ all, home, registry, heating, vacuum, energyDevices, boilers, grid, t, lang }: { all: HomeDevice[]; home: Home; registry: Registry; heating: ReturnType<typeof readHeating>; vacuum: ReturnType<typeof readVacuum>; energyDevices: HomeDevice[]; boilers: Set<string>; grid: ReadonlySet<string>; t: ReturnType<typeof translator>; lang: 'ru' | 'ro' | 'en' }) {
-  const rows = home.rooms.filter(r => !r.hidden).flatMap(r => { const m = readRoom(registry, r.id, r.name, heating, vacuum, undefined, home.rooms), all = [...m.things, ...m.air]; return m.consumers.map(c => ({ key: c.key, name: c.name, sub: r.name, watts: c.power, icon: GLYPH[all.find(x => x.key === c.key)?.kind ?? 'other'] })); });
+  const rows = home.rooms.filter(r => !r.hidden).flatMap(r => { const m = readRoom(registry, r.id, r.name, heating, vacuum, undefined, home.rooms), all = [...m.things, ...m.air]; return m.consumers.map(c => ({ key: c.key, name: c.name, sub: r.name, watts: c.power, icon: GLYPH[c.kind ?? all.find(x => x.key === c.key)?.kind ?? 'other'] })); });
   for (const ch of channels(energyDevices, boilers, grid).filter(c => c.charger)) { const w = Number(ch.power.state); if (Number.isFinite(w)) rows.push({ key: ch.key, name: ch.name, sub: home.rooms.find(r => r.id === ch.areaId)?.name ?? '', watts: w, icon: 'car' }); }
   // One «сейчас» for the house (audit 2026-11-09: the tile and «Обзор» said 290 W, this list 168 W): what the mains feed draws beyond the
   // consumers that have a meter of their own is one more row, so the total here is the feed's — the figure of the tile.
