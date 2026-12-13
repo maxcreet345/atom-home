@@ -211,7 +211,7 @@ test('the resting washer is left out of «без связи» and «Вниман
   assert.deepEqual(laundryResting(reg, views), ['sensor.bath_washer_current_status']);
   assert.deepEqual(laundryResting(withStates({ ...silent, 'switch.bath_washer_socket': { state: 'unavailable' } }), views), [], 'plug silent too: «Нет связи» stays');
   const app = readFileSync(new URL('../src/ui/app.tsx', import.meta.url), 'utf8');
-  assert.match(app, /const fryerIds = new Set\(\[fryerMod\?\.entities\.status, \.\.\.laundryResting\(registry, cardViews\)\]/);
+  assert.match(app, /const fryerIds = new Set\(\[fryerMod\?\.entities\.status, kettleRest, \.\.\.laundryResting\(registry, cardViews\)\]/); // + the kettle with its plug off (review, 13.12.2026)
 });
 test('the Samsung dryer, which stays on the network when off, reads «Выключена» / «Ожидание» / «Готово» as before', () => {
   forgetPlugs();

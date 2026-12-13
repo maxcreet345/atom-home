@@ -92,8 +92,9 @@ export function readRoom(reg: Registry, roomId: string, roomName: string, heatin
   for (const [key, list] of groups) {
     const d = devById.get(key), raw = d ? ((d as { name_by_user?: string | null }).name_by_user ?? d.name ?? '') : (reg.states[list[0].entity_id]?.attributes.friendly_name as string ?? list[0].entity_id), ids = list.map(e => e.entity_id);
     if (/\bspm\b|ввод/i.test(`${raw} ${d?.model ?? ''}`)) continue; // the house's mains belong to «Энергия», never to a room's cards
-    const powerId = ids.find(isPower) ?? diag.get(key)?.find(isPower) ?? null;
-    const todayId = ids.find(i => /_energy_today$/.test(i)) ?? diag.get(key)?.find(i => /_energy_today$/.test(i)) ?? null;
+    const plugLike = ids.some(i => i.startsWith('switch.')); // B-07: the diagnostic reading stands in only for a plug (a device with its own switch)
+    const powerId = ids.find(isPower) ?? (plugLike ? diag.get(key)?.find(isPower) : undefined) ?? null;
+    const todayId = ids.find(i => /_energy_today$/.test(i)) ?? (plugLike ? diag.get(key)?.find(i => /_energy_today$/.test(i)) : undefined) ?? null;
     // the boiler's plug is a consumer of the room, never a card with a button there (B-07: «котёл — без кнопки»; the heating owns the boiler)
     if (/котл|котёл|boiler/i.test(raw) && /розетк|реле|plug|socket/i.test(raw) && !ids.some(i => i.startsWith('climate.')) && powerId && ids.some(i => live(reg, i))) { const p = val(reg, powerId); if (p !== null) extra.push({ key, name: (w => w ? applianceOf(w) : null)(poweredBy(raw)) ?? plainName(raw, roomName), power: p, today: val(reg, todayId), kind: 'boiler' }); continue; }
     if (INFRA.test(raw) || ids.some(i => i.startsWith('climate.')) || /котл|котёл|boiler/i.test(raw)) continue; // the hub's own relays; the radiator heads and the boiler belong to the heating

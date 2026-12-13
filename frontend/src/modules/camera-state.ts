@@ -9,7 +9,7 @@ export function cameraTileState(states: Record<string, StateRow>, entities: Modu
   const on = (role: string) => s(role)?.state === 'on';
   // owner, 13.12.2026: the C700's privacy switch goes «unavailable» while its lens is closed (the camera sleeps); its stream entity still answers —
   // that is «Объектив закрыт», not «Нет связи»
-  const closed = s('power')?.state === 'off' || (s('power')?.state === 'unavailable' && !!s('camera') && s('camera')!.state !== 'unavailable');
+  const closed = s('power')?.state === 'off' || s('power')?.state === 'unavailable';
   const moving = !closed && (on('cruise') || on('tracking') || on('petTracking'));
   const line = closed ? t('module.camera.closed') : on('cruise') ? t('module.camera.cruise') : on('tracking') ? t('module.camera.tracking') : on('petTracking') ? t('module.camera.petTracking') : on('mute') ? t('module.camera.muted') : s('night')?.state === 'On' ? t('module.camera.night.always') : null;
   return { line, closed, icon: moving ? 'motion' : null };

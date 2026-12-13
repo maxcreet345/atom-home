@@ -206,7 +206,7 @@ export function readLaundry(reg: Registry, inst: Pick<ProfileInstance, 'profileI
   // air fryer is. Only a plug that does not answer either leaves «Нет связи».
   if (r.phase === 'unavailable' && !r.unread) {
     const w = wattsOf(inst.bindings.plugPower ? reg.states[inst.bindings.plugPower] : undefined);
-    if (!plugId || (plug === true && (w === null || w < REST_W))) return { ...r, phase: 'off', resting: true };
+    if ((!plugId && fam === 'lg') /* LG ThinQ goes silent when switched off; a Samsung that goes silent lost its link */ || (plug === true && (w === null || w < REST_W))) return { ...r, phase: 'off', resting: true };
   }
   return r;
 }
@@ -360,5 +360,5 @@ export const family: ApplianceFamily = {
 /** The main entities of the laundry cards that rest (switched off at the body, their entities silent on a resting plug): the house's «без
  * связи» and «Внимание» leave them out, as they leave out the air fryer off at its body (ui/app.tsx `resting`). */
 export function laundryResting(reg: Registry, views: Array<{ profile: Pick<Profile, 'card' | 'anchor'>; instance: Pick<ProfileInstance, 'profileId' | 'bindings'>; incomplete?: string[] }>): string[] {
-  return views.filter(v => v.profile.card === 'laundry' && !v.incomplete?.length).flatMap(v => { const l = readLaundry(reg, v.instance, null); const id = v.instance.bindings[v.profile.anchor ?? '']; return l?.resting && id ? [id] : []; });
+  return views.filter(v => v.profile.card === 'laundry' && !v.incomplete?.length).flatMap(v => { const l = readLaundry(reg, v.instance, null); const id = v.instance.bindings[v.profile.anchor ?? '']; return (l?.resting || l?.phase === 'plugOff') && id ? [id] : []; }); /* its plug is off: switched off, not «без связи» */
 }

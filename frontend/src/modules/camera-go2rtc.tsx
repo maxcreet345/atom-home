@@ -70,7 +70,7 @@ export function CameraSheet({ device: shown, registry, entities, options, host, 
   }, [sheetBusy]);
   const privacy = ref('privacy'), power = ref('power');
   // the shutter (Imou: on = lens closed) or the power switch (C700: off = lens closed)
-  const closed = privacy ? privacy.state === 'on' : !!power && power.state === 'off', off = privacy ? !privacy.available : !power || !power.available;
+  const closed = privacy ? privacy.state === 'on' : !!power && (power.state === 'off' || !power.available) /* owner 13.12.2026: the C700's switch goes silent while the lens is closed */, off = privacy ? !privacy.available : !power || !power.available;
   // the Imou's local stream goes away while its shutter is closed: its settings still work through the cloud
   const device: HomeDevice = privacy ? { ...shown, primary: { ...shown.primary, available: privacy.available } } : shown;
   const busy = runner.busy.has(device.key);

@@ -1,3 +1,4 @@
+import { zoneOption } from '../runtime/zone.ts';
 /* What each device of a room says on its card (docs/ROOM.md): pure, so it is tested under Node. */
 import type { Registry } from '../model/registry.ts';
 import type { HomeDevice } from '../model/discover.ts';
@@ -96,13 +97,13 @@ export function detail(th: Thing, p: DetailInput): Detail {
       // runner, whose question is «Безопасность»'s (`valveOpenAsk`). Turning, the button waits; «уточняется…» and «не отвечает» offer none.
       return { status: valveLineCap(w), tone: dead ? 'warn' : w.tone, active: false, facts: batFacts, ...(dead ? { dead: t('fx.valveDead' as Key) } : {}),
         action: w.canOpen ? (d ? { label: sk(t, 'valveDoOpen'), run: () => p.act(d, 'open'), key: d.key } : null) : w.canClose && th.main ? { label: sk(t, 'valveDoClose'), key: roomKey(th.main), busy: w.moving, run: () => { const e = th.main!; void p.commands.run(roomKey(e), () => p.host.call('valve', 'close_valve', { entity_id: e }), { until: () => p.host.states()[e]?.state !== s }); } } : null }; } // …and waits until the valve says it moved (a second tap meanwhile sends nothing)
-    case 'camera': if (st(/_power$/) === 'off') return { status: t('module.camera.closed' as never), tone: 'ok', active: false, facts: [], action: null }; /* a closed lens gives no picture and is not «Не в сети» */ return { status: th.available ? k('cameraOn') : k('offline'), tone: th.available ? 'ok' : 'muted', active: false, facts: [], action: null };
+    case 'camera': if (st(/_power$/) === 'off' || st(/_power$/) === 'unavailable') /* owner 13.12.2026: the C700's switch goes silent while its lens is closed */ return { status: t('module.camera.closed' as never), tone: 'ok', active: false, facts: [], action: null }; /* a closed lens gives no picture and is not «Не в сети» */ return { status: th.available ? k('cameraOn') : k('offline'), tone: th.available ? 'ok' : 'muted', active: false, facts: [], action: null };
     case 'socket': { // B-09 (stage 4): green only while the appliance works; always its watts; a switch that does not answer is «Нет связи» with nothing to press
       const sw = th.main ? reg.states[th.main]?.state : undefined;
       if (!th.available || (th.main && (sw === undefined || sw === 'unavailable'))) return { status: k('offline'), tone: 'muted', active: false, facts: [], action: null, link: 'unavailable' };
       if (th.main && sw === 'unknown') return { status: t('state.unknown'), tone: 'muted', active: false, facts: [], action: tog(k('turnOn'), k('turnOff')), link: 'unknown' };
       const w = th.power, on = th.main ? sw === 'on' : w !== null && w > workWatts(th.name), quiet = on && w === 0 && th.powerIds[0] ? p.meterQuiet?.(th.powerIds[0]) ?? null : null;
-      const facts: Fact[] = quiet !== null ? [{ text: t('c4.quiet' as Key, { d: new Date(quiet).toLocaleDateString(LOC[lang], { day: '2-digit', month: '2-digit' }) }) }] : w !== null ? [{ text: watts(Math.max(0, w), t, lang) }] : [];
+      const facts: Fact[] = quiet !== null ? [{ text: t('c4.quiet' as Key, { d: new Date(quiet).toLocaleDateString(LOC[lang], { day: '2-digit', month: '2-digit', ...zoneOption() }) }) }] : w !== null ? [{ text: watts(Math.max(0, w), t, lang) }] : [];
       // with no power reading the plug cannot tell working from waiting: «on» stays green, as before
       const works = on && quiet === null && (w === null || w > workWatts(th.name));
       return { status: !on ? k('offN') : works || quiet !== null ? t('c4.on' as Key) : t('c4.waiting' as Key), tone: works ? 'on' : 'ok', active: works, facts, action: th.main ? tog(k('turnOn'), k('turnOff')) : null }; }

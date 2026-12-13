@@ -52,5 +52,7 @@ export function meterQuietSince(rows: readonly StatRow[], now: number, quietH = 
   const since = last.end; if (now - since < quietH * 3600000) return null;
   const week = list.filter(r => r.start >= since - 7 * 86400000 && r.end <= since && typeof r.mean === 'number' && Number.isFinite(r.mean));
   if (!week.length) return null;
-  return week.reduce((s, r) => s + (r.mean as number), 0) / week.length > 1 ? since : null;
+  // a meter that drew steadily (a monitor, a PC, a speaker: most hours of the week), not an iron or a kettle used now and then
+  const steady = week.filter(r => (r.mean as number) > 0.5).length >= week.length * 0.8;
+  return steady && week.reduce((s, r) => s + (r.mean as number), 0) / week.length > 1 ? since : null;
 }
