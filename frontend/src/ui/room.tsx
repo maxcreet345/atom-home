@@ -18,6 +18,7 @@ import type { T } from '../i18n/index.ts';
 import { rk, fmt, watts, detail, quickState, GUARDED } from './room-words.ts';
 import type { Lang } from './format.ts';
 import { NO_ROOM } from '../model/discover.ts';
+import type { Security } from '../model/security.ts';
 import { readRoom, silence, worst, type RoomModel, type Thing, type ThingKind, type Num, type Binary } from '../model/room.ts';
 import { heatRoomWord, HeatRoomCard, heatSetText } from './heating.tsx';
 import { vacuumActions, HOLD_MS } from './vacuum.tsx';
@@ -26,7 +27,7 @@ import { LayoutGrid, type LayItem } from './layout-grid.tsx';
 import { roomScope } from '../model/tile-layout.ts';
 import { useSlotSize } from './slot-size.ts';
 
-export interface RoomProps { reg: Registry; roomId: string; roomName: string; /** the house's rooms, for the room's kind in «Воздух» */ houseRooms?: AirRoomRef[]; heating: Heating | null; vacuum: Vacuum | null; host: Host; t: T; lang: Lang; now: number; alarms: Alarm[] | null;
+export interface RoomProps { /** W-18: the house's security, for a valve's words */ security?: Security | null; reg: Registry; roomId: string; roomName: string; /** the house's rooms, for the room's kind in «Воздух» */ houseRooms?: AirRoomRef[]; heating: Heating | null; vacuum: Vacuum | null; host: Host; t: T; lang: Lang; now: number; alarms: Alarm[] | null;
   deviceOf: (entity: string) => HomeDevice | undefined; toggle: (d: HomeDevice) => void; open: (d: HomeDevice) => void; busy: (d: HomeDevice) => boolean; onHeating: () => void; onAlarms: () => void;
   /** the shell's command runner, and a device's own action by id through the sheet's runner (a valve's «open» / «close», with its question) */ commands: Commands; act: (d: HomeDevice, actionId: string) => void;
   /** a device the owner switched off in «Настройка» («Показывать»): it has no card here either */ hidden?: (th: Thing) => boolean;
@@ -94,7 +95,7 @@ const opensOf = (th: Thing, p: P): (() => void) | null => { const sheet = p.shee
 function Tile({ th, p }: { th: Thing; p: P }) {
   // a button whose command is on its way, or with the house offline, is not `disabled` (the keyboard's focus would fall to nowhere, and a press
   // could not tell why): it is `aria-disabled` — a waiting one ignores the press, an offline one lets the runner say «Нет связи с домом»
-  const x = detail(th, p), opens = opensOf(th, p), waits = !!x.action && p.commands.pending(x.action.key), offline = !p.host.online;
+  const x = detail(th, p), opens = opensOf(th, p), waits = !!x.action && (p.commands.pending(x.action.key) || !!x.action.busy), offline = !p.host.online;
   // the appliance's own photo in place of the kind's glyph; a device with no connection (or nothing known) keeps its glyph
   // on an arranged screen (ui/slot-size.ts) the button carries a power glyph too: a small cell shows it as a round 44 px button when the action is
   // the plain on/off, and hides any other action (a valve, a pump, a pause), which the card's tap still reaches in its sheet
