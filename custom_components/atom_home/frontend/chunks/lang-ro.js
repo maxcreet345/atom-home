@@ -5543,6 +5543,11 @@ var e = {
 }, S = {
 	ru: {
 		"take.collapse": "Свернуть",
+		"sec.checkedOn": "проверен {d}",
+		"sec.set.leakTest": "Проверка датчиков протечки",
+		"sec.set.leakTestHint": "30 минут: намочите каждый датчик салфеткой. Краны закроются, Станции промолчат, вам придут тихие уведомления",
+		"sec.set.leakTestOn": "Идёт проверка — до {t}",
+		"take.undoClean": "Отменить",
 		"take.stuckValve": "{name} не закрылся — перекройте воду вручную",
 		"take.afterLeak": "Протечка устранена",
 		"take.afterLeakSub": "Если там сухо — откройте воду",
@@ -5555,6 +5560,11 @@ var e = {
 	},
 	en: {
 		"take.collapse": "Minimise",
+		"sec.checkedOn": "checked {d}",
+		"sec.set.leakTest": "Leak sensor test",
+		"sec.set.leakTestHint": "30 minutes: wet each sensor with a cloth. The valves close, the speakers stay silent, you get quiet notifications",
+		"sec.set.leakTestOn": "Test running — until {t}",
+		"take.undoClean": "Cancel",
 		"take.stuckValve": "{name} did not close — shut the water by hand",
 		"take.afterLeak": "The leak is over",
 		"take.afterLeakSub": "If it is dry there, turn the water on",
@@ -5567,6 +5577,11 @@ var e = {
 	},
 	ro: {
 		"take.collapse": "Restrânge",
+		"sec.checkedOn": "verificat {d}",
+		"sec.set.leakTest": "Verificarea senzorilor de inundație",
+		"sec.set.leakTestHint": "30 de minute: udați fiecare senzor cu un șervețel. Robinetele se închid, boxele tac, primiți notificări discrete",
+		"sec.set.leakTestOn": "Verificare în curs — până la {t}",
+		"take.undoClean": "Anulează",
 		"take.stuckValve": "{name} nu s-a închis — opriți apa manual",
 		"take.afterLeak": "Inundația s-a oprit",
 		"take.afterLeakSub": "Dacă e uscat acolo, porniți apa",

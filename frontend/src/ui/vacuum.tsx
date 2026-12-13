@@ -141,6 +141,12 @@ function mainAction(v: Vacuum, t: T, chosen: number): { key: 'start' | 'pause' |
 /** No rooms chosen is the whole flat; more than one pass of it goes room by room through every linked room. */
 /** Starting a clean asks first (critique 19.11.2026, the owner's rule in docs/UX-GUIDE.md: «запущенная уборка в 3 ночи» is a costly mistake):
  * the robot leaves at once. Pause, resume, stop and «На базу» go with one tap. */
+/** Answer 22о (owner, 13.12.2026): for 5 s after a clean starts, the button that started it says «Отменить» — the robot goes back to its dock */
+function useUndo(): [boolean, () => void, () => void] {
+  const [until, setUntil] = useState(0);
+  useEffect(() => { if (!until) return; const left = until - Date.now(); if (left <= 0) { setUntil(0); return; } const id = setTimeout(() => setUntil(0), left); return () => clearTimeout(id); }, [until]);
+  return [until > Date.now(), () => setUntil(Date.now() + 5000), () => setUntil(0)];
+}
 const startQuestion = (t: T, rooms: number, go: () => void): Question => ({ text: rooms ? tk(t, 'startAskRooms', { n: rooms }) : tk(t, 'startAskAll'), yes: tk(t, 'startYes'), run: go });
 const run = (v: Vacuum, act: Act, key: 'start' | 'pause' | 'resume', rooms: string[] = [], repeat = 1) => key === 'pause' ? act.pause() : key === 'resume' ? act.start() : rooms.length ? act.rooms(rooms, repeat) : repeat > 1 && v.rooms.length ? act.rooms(v.rooms.map(r => r.areaId), repeat) : act.start();
 function Facts({ v, t, lang }: { v: Vacuum; t: T; lang: Lang }) {
@@ -162,7 +168,8 @@ export function VacuumTile({ v, host, t, lang, onOpen, pics }: { v: Vacuum; host
   const alerts = vacuumAlerts(v), first = alerts[0]; // a leftover error on a docked robot is named too: an amber «!» with no word says nothing
   const progress = v.phase === 'cleaning' || v.phase === 'paused' ? v.progress ?? 0 : 0, can = v.available && host.online !== false;
   const live = useRef(v); live.current = v; const phase = () => live.current.phase, [ask, setAsk] = useState<Question | null>(null);
-  const go = () => ui.run('main', () => run(v, act, main.key), undefined, phase); const tileErr = ui.err('main', 'dock');
+  const go = (after?: () => void) => ui.run('main', () => Promise.resolve(run(v, act, main.key)).then(r => { after?.(); return r; }), undefined, phase); const tileErr = ui.err('main', 'dock');
+  const [undoArmed, armUndo, dropUndo] = useUndo(), undoing = undoArmed && !ui.pending('main'), goStart = () => go(armUndo), undo = () => { dropUndo(); ui.run('dock', act.dock, undefined, phase); };
   return <div className={`ah-tile hm-card at-vac-tile vz-${tone} ${readOnlyClass(v.entity, 'vacuum')}`}>
     {ask && <Ask q={ask} t={t} onClose={() => setAsk(null)} />}
     <button type="button" className="at-vac-open" aria-label={`${tk(t, 'title')}: ${say}${first ? `. ${alertText(first, t, v)}` : ''}. ${tk(t, 'open')}`} onClick={onOpen} />
@@ -170,8 +177,8 @@ export function VacuumTile({ v, host, t, lang, onOpen, pics }: { v: Vacuum; host
     <span className="at-vac-tile-buddy"><RobotPic v={v} tone={tone} pics={pics} size="tile" /></span>
     <Facts v={v} t={t} lang={lang} />
     <div className="at-vac-tile-btns">
-      <button type="button" className={`at-vac-go is-${main.key} ${progress > 0 ? 'has-pct' : ''}`} style={`--p:${progress}%`} aria-label={main.label} aria-busy={ui.pending('main') || undefined} aria-disabled={!can || ui.pending('main') || undefined} onClick={e => { e.stopPropagation(); if (!v.available) return; if (main.key === 'start' && can && !ui.pending('main')) setAsk(startQuestion(t, 0, go)); else go(); /* the house off the line: the command is refused with «Нет связи с домом» in the tile's line */ }}>
-        {progress > 0 && <b className="at-vac-go-pct">{fmt(progress, lang)}<i>%</i></b>}<Icon name={main.icon} size={26} /><span>{main.label}</span></button>
+      <button type="button" className={`at-vac-go is-${main.key} ${progress > 0 ? 'has-pct' : ''}`} style={`--p:${progress}%`} aria-label={undoing ? t('take.undoClean') : main.label} aria-busy={ui.pending('main') || ui.pending('dock') || undefined} aria-disabled={undoing ? undefined : !can || ui.pending('main') || undefined} onClick={e => { e.stopPropagation(); if (!v.available || ui.pending('dock')) return; if (undoing) { undo(); return; } if (main.key === 'start' && can && !ui.pending('main')) setAsk(startQuestion(t, 0, goStart)); else go(); /* the house off the line: the command is refused with «Нет связи с домом» in the tile's line */ }}>
+        {progress > 0 && !undoing && <b className="at-vac-go-pct">{fmt(progress, lang)}<i>%</i></b>}<Icon name={undoing ? 'close' : main.icon} size={26} /><span>{undoing ? t('take.undoClean') : main.label}</span></button>
       <button type="button" className="at-vac-home" aria-label={v.phase === 'docked' ? tk(t, 'onDock') : tk(t, 'dock')} aria-busy={ui.pending('dock') || undefined} aria-disabled={!can || v.phase === 'docked' || ui.pending('dock') || undefined} onClick={e => { e.stopPropagation(); if (v.available && v.phase !== 'docked') ui.run('dock', act.dock, undefined, phase); }}><Icon name="home" size={24} /><span>{v.phase === 'docked' ? tk(t, 'onDock') : tk(t, 'dock')}</span></button>
     </div>
   </div>;
@@ -297,7 +304,8 @@ export function VacuumPanel({ v, host, t, lang, onSettings, pics }: { v: Vacuum;
   // the button is named once: «Режим уборки: Пылесос и швабра», or just «Режим уборки» while the robot's mode is not known
   const modeName = v.cleaningMode?.value ? word(t, `mode.${v.cleaningMode.value}`, v.cleaningMode.value) : null;
   const mapUrl = useTrimmedMap(mapSrc), [mapBroken, setMapBroken] = useState<string | null>(null), modeHead = useRef<HTMLDivElement>(null), [ask, setAsk] = useState<Question | null>(null);
-  const go = () => ui.run('main', () => run(v, act, main.key, chosen, repeat), undefined, phase);
+  const go = (after?: () => void) => ui.run('main', () => Promise.resolve(run(v, act, main.key, chosen, repeat)).then(r => { after?.(); return r; }), undefined, phase);
+  const [undoArmed, armUndo, dropUndo] = useUndo(), undoing = undoArmed && !ui.pending('main'), goStart = () => go(armUndo), undo = () => { dropUndo(); ui.run('dock', act.dock, undefined, phase); };
   return <div className={`at-vac-panel ${stale ? 'is-stale' : ''} ${readOnlyClass(v.entity, 'vacuum')}`}>
     {ask && <Ask q={ask} t={t} onClose={() => setAsk(null)} />}
     <section className={`at-vac-hero vz-${tone}`} aria-label={tk(t, 'title')}>
@@ -320,8 +328,8 @@ export function VacuumPanel({ v, host, t, lang, onSettings, pics }: { v: Vacuum;
         <div className="at-vac-bar-btns">
           {active ? <button type="button" className="at-vac-side" aria-busy={ui.pending('stop') || undefined} aria-disabled={!can || ui.pending('stop') || undefined} onClick={() => { if (v.available) ui.run('stop', act.stop, undefined, phase); }}><span className="at-vac-side-ic"><Icon name="power" size={20} /></span><small>{tk(t, 'stop')}</small></button>
             : <button type="button" className="at-vac-side" aria-label={modeName ? `${tk(t, 'mode')}: ${modeName}` : tk(t, 'mode')} onClick={() => { const box = modeHead.current, h = box?.querySelector('h2') as HTMLElement | null, chip = box?.querySelector('.at-vac-mode[aria-pressed="true"]') as HTMLElement | null; /* by a ref: the live panel sits in a shadow root, where document.getElementById finds nothing */ h?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); (chip ?? h)?.focus({ preventScroll: true }); /* the focus lands on the mode that is on (a control, also where the section is already in view), on the heading when the robot has no modes */ }}><span className="at-vac-side-ic"><Icon name="settings" size={20} /></span><small>{modeName ?? tk(t, 'mode')}</small></button>}
-          <button type="button" className={`at-vac-big is-${main.key}`} aria-label={main.label} aria-busy={ui.pending('main') || undefined} aria-disabled={!can || ui.pending('main') || undefined} onClick={() => { if (!v.available) return; if (main.key === 'start' && can && !ui.pending('main')) setAsk(startQuestion(t, chosen.length, go)); else go(); }}>
-            <Ring p={active ? v.progress ?? 0 : 0}><Icon name={main.icon} size={30} /></Ring><small>{main.label}</small></button>
+          <button type="button" className={`at-vac-big is-${main.key}`} aria-label={undoing ? t('take.undoClean') : main.label} aria-busy={ui.pending('main') || ui.pending('dock') || undefined} aria-disabled={undoing ? undefined : !can || ui.pending('main') || undefined} onClick={() => { if (!v.available || ui.pending('dock')) return; if (undoing) { undo(); return; } if (main.key === 'start' && can && !ui.pending('main')) setAsk(startQuestion(t, chosen.length, goStart)); else go(); }}>
+            <Ring p={active ? v.progress ?? 0 : 0}><Icon name={undoing ? 'close' : main.icon} size={30} /></Ring><small>{undoing ? t('take.undoClean') : main.label}</small></button>
           <button type="button" className="at-vac-side" aria-busy={ui.pending('dock') || undefined} aria-disabled={!can || v.phase === 'docked' || ui.pending('dock') || undefined} onClick={() => { if (v.available && v.phase !== 'docked') ui.run('dock', act.dock, undefined, phase); }}><span className="at-vac-side-ic is-home"><Icon name="home" size={20} /></span><small>{v.phase === 'docked' ? tk(t, 'onDock') : tk(t, 'dock')}</small></button>
         </div>
         <Err text={ui.err('main', 'dock', 'stop', 'locate')} />

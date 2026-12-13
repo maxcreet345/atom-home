@@ -322,6 +322,10 @@ function SecuritySettings({ s, host, t, lang }: { s: Security; host: Host; t: T;
         <b>{sk(t, 'set.back')}</b><small>{sk(t, 'set.backHint')}</small>
         <label className="at-sec-field"><span>{sk(t, 'set.backDate')}</span><Held type="date" min={today} value={s.vacation.to ?? ''} disabled={ui.busy !== null} onCommit={v => { if (!v && !s.vacation!.to) return; if (v && returnDate(v, today).error) { ui.fail(sk(t, 'ask.vacBackBad')); return; } /* an emptied field is the house's «no date» (CODEX-011), not a silent «keep the old one» */ void ui.run('back', () => host.call('input_datetime', 'set_datetime', { entity_id: s.vacation!.toId, datetime: `${v || NO_RETURN_DAY} 00:00:00` })); }} /></label>
       </div>}
+      {s.leakTest && <div className="at-sec-set-card">
+        <div className="at-sec-set-row"><span><b>{sk(t, 'set.leakTest')}</b><small>{s.leakTest.on && s.leakTest.since && s.leakTest.since + 30 * 60000 > Date.now() ? sk(t, 'set.leakTestOn', { t: clock(s.leakTest.since + 30 * 60000) }) : sk(t, 'set.leakTestHint')}</small></span>
+          <button type="button" role="switch" className={`at-sec-sw-btn ${s.leakTest.on ? 'is-on' : ''}`} aria-checked={s.leakTest.on} aria-label={sk(t, 'set.leakTest')} aria-disabled={ui.busy !== null || undefined} aria-busy={ui.busy === 'lt' || undefined} onClick={() => { if (ui.busy === null) void ui.run('lt', () => host.call('input_boolean', s.leakTest!.on ? 'turn_off' : 'turn_on', { entity_id: s.leakTest!.id })); }}><i className="at-sec-sw" /></button></div>
+      </div>}
       {ex && <div className="at-sec-set-card">
         <div className="at-sec-set-row"><span><b>{sk(t, 'set.exercise')}</b><small>{sk(t, 'set.exerciseHint')}</small></span>
           <button type="button" role="switch" className={`at-sec-sw-btn ${ex.on ? 'is-on' : ''}`} aria-checked={ex.on} aria-label={sk(t, 'set.exercise')} aria-disabled={ui.busy !== null || undefined} aria-busy={ui.busy === 'ex' || undefined} onClick={() => { if (ui.busy === null) void ui.run('ex', () => host.call('input_boolean', ex.on ? 'turn_off' : 'turn_on', { entity_id: ex.id })); }}><i className="at-sec-sw" /></button></div>

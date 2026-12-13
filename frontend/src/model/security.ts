@@ -24,6 +24,7 @@ export interface Guarded extends DevInfo { id: string; name: string; room: strin
  * first alarm — the owner's decision of 09.11.2026 for the storage room's sensor, book SECURITY.md п. 7: no «без связи» for it). */
 export interface Hazard extends DevInfo { id: string; name: string; room: string; /** where in the room, from the device's name: «котёл», «раковина» */ spot: string | null; kind: 'gas' | 'leak'; what: 'gas' | 'smoke' | 'co' | 'leak'; alarm: boolean | null; silent: boolean; since: number | null;
   /** W-09 (audit 12.12.2026): the sensor went quiet while it said «утечка»/«мокро» — the alarm stands, said as the last reading, until a real «сухо» */ stale?: boolean;
+  /** a leak sensor's last wet check in the house's test mode (input_datetime.security_leak_checked_<sensor>), null when never (answers 4–5, 13.12.2026) */ checked?: number | null;
   /** a gas sensor's own words beside the alarm (G-02): it reports a fault, or warms up after power returned */ fault?: boolean; preheat?: boolean }
 /** `offline` — the valve is `unavailable`: HA would quietly skip a command to it, so the panel sends none; `unknown` — it answers but has not said
  * where it stands. `name` is the device's own words after the room («Кран горячей воды»), null when it has none. */
@@ -48,6 +49,8 @@ export interface Security {
   /** W-01 (audit 12.12.2026): the house's own leak automation (id `security_leak`) went off in the last 24 h — when, and where it was wet
    *  (the leak sensor that dried last; null when that cannot be told, e.g. after a restart) */
   leak: { at: number; place: string | null } | null;
+  /** the house's leak test mode (answer 4, 13.12.2026): 30 minutes, valves close, no loud pushes, the owner gets quiet ones */
+  leakTest?: { id: string; on: boolean; since: number | null } | null;
 }
 /** When Home Assistant started, if the states say so: a restart gives a large share of all states the same `last_changed` (to ten seconds).
  *  A time equal to it is the restart's, not the device's own (W-14, audit 12.12.2026). Null when no such crowd is there. */
@@ -124,7 +127,7 @@ export function readSecurity(reg: Registry, config?: HouseConfig, now: number = 
     if (quiet && (lastWet.has(id) || (cls === 'gas' && gasActive))) { alarm = true; stale = true; }
     const since = ts(S[id].last_changed), gas = cls === 'gas';
     return { ...info(id, silent), id, name: tidy(id), room: roomOf(id), spot: (String(S[id].attributes.friendly_name ?? '').match(/\(([^)]+)\)/)?.[1] ?? '').replace(/^(tuya|ts\d+|zigbee).*$/i, '') || null, kind: (cls === 'moisture' ? 'leak' : 'gas') as Hazard['kind'], what: WHAT[cls] ?? 'gas', alarm, silent, since: stale && lastWet.has(id) ? lastWet.get(id)! : byRestart(since, boot) ? null : since,
-      ...(stale ? { stale } : {}), ...(gas ? { fault: sib(id, /^binary_sensor\..*_fault$/) === true, preheat: sib(id, /^binary_sensor\..*_preheat$/) === true } : {}) };
+      ...(stale ? { stale } : {}), ...(cls === 'moisture' ? { checked: (c => c && c > 1.5e9 && Date.now() - c * 1000 < 62 * 86400_000 ? c * 1000 : null /* older than two months is not «проверен» */)(Number(S[`input_datetime.security_leak_checked_${id.slice(14).replace(/_water_leak$/, '')}`]?.attributes.timestamp)) } : {}), ...(gas ? { fault: sib(id, /^binary_sensor\..*_fault$/) === true, preheat: sib(id, /^binary_sensor\..*_preheat$/) === true } : {}) };
   });
   const devOf = (id: string) => { const e = ents.find(x => x.entity_id === id); return e?.device_id ? devs.find(d => d.id === e.device_id) ?? null : null; };
   const valveIds = Object.keys(S).filter(id => id.startsWith('valve.') && live(id));
@@ -166,7 +169,7 @@ export function readSecurity(reg: Registry, config?: HouseConfig, now: number = 
     guarded, hazards,
     valves, valve: valves[0] ?? null,
     exercise: ex ? { id: ex, on: S[ex].state === 'on', time: exTime && /^\d\d:\d\d/.test(S[exTime].state) ? S[exTime].state.slice(0, 5) : null, timeId: exTime ?? null, days: exDays && Number.isFinite(Number(S[exDays].state)) ? Math.round(Number(S[exDays].state)) : null, daysId: exDays ?? null } : null,
-    loads, leak,
+    loads, leak, leakTest: S['input_boolean.security_leak_test'] ? { id: 'input_boolean.security_leak_test', on: S['input_boolean.security_leak_test'].state === 'on', since: (lc => byRestart(lc, boot) ? null /* HA's restart is not when the test began */ : lc)(ts(S['input_boolean.security_leak_test'].last_changed)) } : null,
   };
 }
 export type SecTone = 'calm' | 'armed' | 'warn' | 'alarm' | 'off';

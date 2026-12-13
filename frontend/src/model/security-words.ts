@@ -1,7 +1,7 @@
 /* What the Security tile and panel say (docs/SECURITY.md): pure, so it is tested under Node. */
 import type { Key, T } from '../i18n/index.ts';
 import { allShut, lostValves, openOnes, silentOnes, countdown, valveLabel, valveDead, valveTrouble, waterShut, DEAD_BATTERY, type DevInfo, type Guarded, type Hazard, type Security, type Valve } from './security.ts';
-import { zoneOption, houseDay } from '../runtime/zone.ts';
+import { zoneOption, houseDay, houseIso } from '../runtime/zone.ts';
 /** «21:22» by the house's clock (the same in every language of the panel); a day that is not today gets its date: «10.12 21:22» */
 export const hm = (ms: number, now: number = Date.now()): string => { const time = new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...zoneOption() });
   if (houseDay(ms) === houseDay(now)) return time; const d = String(houseDay(ms)); return `${d.slice(-2)}.${d.slice(-4, -2)} ${time}`; };
@@ -142,7 +142,9 @@ export function guardedSince(g: Guarded, t: T, now: number = Date.now()): string
   return word + (g.open && g.bypassed ? ` · ${sk(t, 'bypassed')}` : '');
 }
 /** What a gas, smoke or water sensor says now: a silent one «не отвечает», never «сухо»; only a leak sensor that has not reported yet «ждёт первого срабатывания». */
-export const hazardWord = (h: Hazard, t: T): string => h.stale ? sk(t, h.what === 'leak' ? 'staleLeak' : h.what === 'gas' ? 'staleGas' : 'staleSmoke') : h.alarm ? sk(t, `${h.what}Now`) : h.fault ? sk(t, 'gasFault') : h.preheat ? sk(t, 'gasPreheat') : h.alarm === false ? sk(t, h.kind === 'leak' ? 'dry' : 'calmGas') : h.silent ? sk(t, 'silent') : sk(t, 'waitFirst');
+/** «проверен 13.12» after a wet check in the test mode (answers 4–5) */
+const checkedTail = (h: Hazard, t: T) => h.checked ? ` · ${sk(t, 'checkedOn', { d: houseIso(h.checked).slice(5, 10).split('-').reverse().join('.') })}` : '';
+export const hazardWord = (h: Hazard, t: T): string => h.kind === 'leak' && h.alarm === false && h.checked ? sk(t, 'dry') + checkedTail(h, t) : h.stale ? sk(t, h.what === 'leak' ? 'staleLeak' : h.what === 'gas' ? 'staleGas' : 'staleSmoke') : h.alarm ? sk(t, `${h.what}Now`) : h.fault ? sk(t, 'gasFault') : h.preheat ? sk(t, 'gasPreheat') : h.alarm === false ? sk(t, h.kind === 'leak' ? 'dry' : 'calmGas') : h.silent ? sk(t, 'silent') : sk(t, 'waitFirst');
 export const hazardName = (h: Hazard, t: T): string => `${sk(t, h.what)}${h.spot ? ` · ${h.spot}` : ''}`;
 /** Arming is one tap, unless a sensor does not answer: then the panel says which one the guard will not see and asks. */
 export function armWarning(s: Security, t: T): string | null {
