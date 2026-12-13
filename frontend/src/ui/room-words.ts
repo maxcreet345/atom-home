@@ -7,6 +7,7 @@ import type { T, Key } from '../i18n/index.ts';
 import type { Lang } from './format.ts';
 import type { Thing } from '../model/room.ts';
 import { batteryOf, batteryDead } from '../model/house-status.ts';
+import { workWatts } from '../model/plug.ts';
 export const rk = (t: T, k: string, p?: Record<string, string | number>) => t(`room.${k}` as Key, p);
 const LOC: Record<Lang, string> = { ru: 'ru-RU', ro: 'ro-RO', en: 'en-GB' };
 export const fmt = (v: number, lang: Lang, d = 0) => v.toLocaleString(LOC[lang], { maximumFractionDigits: d, minimumFractionDigits: 0 }).replace(/^-/, '\u2212'); // «−12,5°» with the minus sign, not a hyphen (audit 06.12.2026)
@@ -14,7 +15,8 @@ export const fmt = (v: number, lang: Lang, d = 0) => v.toLocaleString(LOC[lang],
 export const watts = (w: number, t: T, lang: Lang) => Math.round(w) >= 1000 ? rk(t, 'kw', { v: fmt(w / 1000, lang, 1) }) : rk(t, 'w', { v: fmt(w, lang, w < 10 ? 1 : 0) });
 /** `commands` is the shell's one command runner (nothing while offline, one command per tap, a refusal told in words); `act` runs a device's own
  * listed action through the sheet's runner, with its confirmation (a valve's open and close). */
-export interface DetailInput { reg: Registry; lang: Lang; t: T; host: Host; commands: Pick<Commands, 'run'>; deviceOf: (entity: string) => HomeDevice | undefined; toggle: (d: HomeDevice) => void; act: (d: HomeDevice, actionId: string) => void }
+export interface DetailInput { reg: Registry; lang: Lang; t: T; host: Host; commands: Pick<Commands, 'run'>; deviceOf: (entity: string) => HomeDevice | undefined; toggle: (d: HomeDevice) => void; act: (d: HomeDevice, actionId: string) => void;
+  /** B-06 (stage 4): since when a plug's meter that is on reads exactly 0 W after it used to draw (the house's statistics, read by the room page) */ meterQuiet?: (powerEntity: string) => number | null }
 /* ---------- each device in its own words ---------- */
 export type Tone = 'ok' | 'warn' | 'muted' | 'on';
 export interface Fact { text: string; tone?: 'warn' }
@@ -59,7 +61,8 @@ export function detail(th: Thing, p: DetailInput): Detail {
       if (th.main && (pump === undefined || pump === 'unavailable')) return silent(); // AP-30 (audit 06.12.2026): a pump that does not answer is «Нет связи», as its sheet says
       if (th.main && pump !== 'on' && pump !== 'off') return dry ? { status: k('noWater'), tone: 'warn', active: false, facts: [], action: null, link: 'unknown' } : { ...silent(t('state.unknown')), link: 'unknown' };
       return { status: dry ? k('noWater') : th.on ? k('flowing') : k('pumpOff'), tone: dry ? 'warn' : th.on ? 'on' : 'ok', active: !dry && !!th.on, facts: f !== null ? [{ text: k('filter', { v: pct(f) }) + (days !== null ? k('days', { n: fmt(days, lang) }) : ''), tone: f <= 15 ? 'warn' : undefined }] : [], action: tog(k('pumpOn'), k('pumpOffDo')) }; }
-    case 'fridge': { if (!th.available) return silent(); const w = th.power ?? 0; return { status: th.on === false ? k('fridgeUnplugged') : w > 15 ? k('compressorOn') : k('compressorRest'), tone: th.on === false ? 'warn' : 'ok', active: false, facts: th.today !== null ? [{ text: k('today', { v: fmt(th.today, lang, 2) }) }] : [], action: null }; }
+    // B-13 (stage 4): above 400 W it is the defrost heater, not the compressor — «Оттайка · 1,4 кВт»
+    case 'fridge': { if (!th.available) return silent(); const w = th.power ?? 0; return { status: th.on === false ? k('fridgeUnplugged') : w > 400 ? t('c4.defrost' as Key, { w: watts(w, t, lang).replace(' ', '\u00a0') /* «1,4 кВт» never split over two lines */ }) : w > 15 ? k('compressorOn') : k('compressorRest'), tone: th.on === false ? 'warn' : 'ok', active: false, facts: th.today !== null ? [{ text: k('today', { v: fmt(th.today, lang, 2) }) }] : [], action: null }; }
     case 'tv': case 'player': { if (!main || main.state === 'unavailable') return silent(); const app = st(/active_app$/) ?? (main.attributes.app_name as string | undefined) ?? null, standby = /standby/i.test(app ?? '') || (main.state === 'on' && /standby/i.test(st(/active_source$/) ?? '')), live = ['on', 'playing', 'paused'].includes(main.state) && !standby;
       const facts: Fact[] = []; if (live && app && !/^off$/i.test(app)) facts.push({ text: app }); if (plugW) facts.push({ text: live ? plugW : k('standbyW', { w: plugW }) }); if (live && typeof main.attributes.volume_level === 'number') facts.push({ text: k('volume', { v: Math.round(main.attributes.volume_level * 100) }) });
       return { status: live ? (main.state === 'paused' ? k('paused') : k('watching')) : standby ? k('standby') : k('off'), tone: live ? 'on' : 'ok', active: live, facts, action: th.main ? { label: live || standby ? k('turnOff') : k('turnOn'), ...call('media_player', live || standby ? 'turn_off' : 'turn_on', th.main) } : null }; }
@@ -88,6 +91,15 @@ export function detail(th: Thing, p: DetailInput): Detail {
       return { status: open ? k('valveOpen') : s === 'closed' ? k('valveClosed') : moving ? k('valveMoving') : k('valveUnknown'), tone: open && !dead ? 'ok' : s === 'closed' || dead ? 'warn' : 'muted', active: false, facts: batFacts, ...(dead ? { dead: t('fx.valveDead' as Key) } : {}),
         action: moving ? null : s === 'closed' ? (d ? { label: k('valveOpenDo'), run: () => p.act(d, 'open'), key: d.key } : null) : th.main ? { label: k('valveClose'), key: roomKey(th.main), run: () => { const e = th.main!; void p.commands.run(roomKey(e), () => p.host.call('valve', 'close_valve', { entity_id: e }), { until: () => p.host.states()[e]?.state !== s }); } } : null }; } // …and waits until the valve says it moved (a second tap meanwhile sends nothing)
     case 'camera': if (st(/_power$/) === 'off') return { status: t('module.camera.closed' as never), tone: 'ok', active: false, facts: [], action: null }; /* a closed lens gives no picture and is not «Не в сети» */ return { status: th.available ? k('cameraOn') : k('offline'), tone: th.available ? 'ok' : 'muted', active: false, facts: [], action: null };
+    case 'socket': { // B-09 (stage 4): green only while the appliance works; always its watts; a switch that does not answer is «Нет связи» with nothing to press
+      const sw = th.main ? reg.states[th.main]?.state : undefined;
+      if (!th.available || (th.main && (sw === undefined || sw === 'unavailable'))) return { status: k('offline'), tone: 'muted', active: false, facts: [], action: null, link: 'unavailable' };
+      if (th.main && sw === 'unknown') return { status: t('state.unknown'), tone: 'muted', active: false, facts: [], action: tog(k('turnOn'), k('turnOff')), link: 'unknown' };
+      const w = th.power, on = th.main ? sw === 'on' : w !== null && w > workWatts(th.name), quiet = on && w === 0 && th.powerIds[0] ? p.meterQuiet?.(th.powerIds[0]) ?? null : null;
+      const facts: Fact[] = quiet !== null ? [{ text: t('c4.quiet' as Key, { d: new Date(quiet).toLocaleDateString(LOC[lang], { day: '2-digit', month: '2-digit' }) }) }] : w !== null ? [{ text: watts(Math.max(0, w), t, lang) }] : [];
+      // with no power reading the plug cannot tell working from waiting: «on» stays green, as before
+      const works = on && quiet === null && (w === null || w > workWatts(th.name));
+      return { status: !on ? k('offN') : works || quiet !== null ? t('c4.on' as Key) : t('c4.waiting' as Key), tone: works ? 'on' : 'ok', active: works, facts, action: th.main ? tog(k('turnOn'), k('turnOff')) : null }; }
     default: if (!th.available) return silent(); return { status: th.on ? k('on') : k('offN'), tone: th.on ? 'on' : 'ok', active: !!th.on, facts: plugW ? [{ text: plugW }] : [], action: tog(k('turnOn'), k('turnOff')) };
   }
 }

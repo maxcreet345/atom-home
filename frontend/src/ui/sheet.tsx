@@ -17,6 +17,9 @@ import { parseSleep, SLEEP_MIRROR } from '../model/lights.ts';
 import { familyDescription } from '../model/automation-text.ts';
 import { human } from './setting-name.ts';
 import { batteryOf, batteryDead, BATTERY_KINDS, PROTECT_KINDS } from '../model/house-status.ts';
+import { PlugSettings } from './plug-settings.tsx';
+import { plugIds, plugIdList } from './plug-words.ts';
+import { isPlugDevice, plugApplianceName } from '../model/plug.ts';
 
 /** `run` resolves true when the house accepted the command; false when it only asked first, was dropped as a second tap, was refused or the house is offline. */
 export interface Runner { run(device: HomeDevice, action: Action, value?: unknown): Promise<boolean>; busy: ReadonlySet<string> }
@@ -103,8 +106,8 @@ export function Fold({ title, children, open }: { title: string; children: Compo
  * language where the panel knows it (`sheet.v.*`), else the usual state text. Display only: nothing sent to the house changes. */
 const valueText = (p: EntityRef, t: T, lang: Lang) => { if (!p.available || p.state === 'unknown') return stateText(p, t, lang); const key = (p.domain === 'binary_sensor' && /_water_low$/.test(p.id) ? `sheet.v.waterLow.${p.state}` : p.domain === 'sensor' || p.domain === 'binary_sensor' ? `sheet.v.${p.state.trim().toLowerCase().replace(/[\s-]+/g, '_')}` : '') as Key; const s = key ? t(key) : key; return key && s !== key ? s : stateText(p, t, lang); };
 /** Settings rows for the device's secondary entities: switches, numbers, selects and buttons become controls; button entities are grouped as chips. */
-function Settings({ device, runner, t, lang, host, offline }: Common & { host?: Host }) {
-  const params = device.parameters.filter(p => !(p.domain === 'button' && (DUP_BUTTON.test(p.id) || (/_toggle$/.test(p.id) && ['light', 'switch', 'socket', 'fan'].includes(device.kind)) /* «Переключить» repeats the sheet's own power switch */)));
+function Settings({ device, runner, t, lang, host, offline, skip }: Common & { host?: Host; /** drawn above by the plug's own group (answer 17) */ skip?: ReadonlySet<string> }) {
+  const params = device.parameters.filter(p => !skip?.has(p.id) && !(p.domain === 'button' && (DUP_BUTTON.test(p.id) || (/_toggle$/.test(p.id) && ['light', 'switch', 'socket', 'fan'].includes(device.kind)) /* «Переключить» repeats the sheet's own power switch */)));
   // The device's own settings («Detach relay mode», «Power-on behavior», a restart button) change how the device works, not what it does now:
   // an administrator's, and never by one stray tap (owner's rule, audit 2026-11-09). A robot's room buttons are everyday actions and stay as they were.
   const admin = host?.admin === true, everyday = device.kind === 'vacuum';
@@ -198,7 +201,11 @@ export function Automations({ rows, t, lang }: { rows: SheetAutomation[]; t: T; 
   return <Fold title={`${t('auto.title')} (${rows.length})`}>{rows.map(a => <div className={`ah-row hm-setting at-auto-row ${a.enabled ? '' : 'is-off'}`}><span className="ah-row-icon at-auto-icon"><Icon name="settings" size={18} /></span><span className="ah-row-text"><strong>{a.name}</strong><small>{[familyDescription(a.description), a.byRoom ? t('auto.byRoom') : ''].filter(Boolean).join(' · ')}</small></span><small className="at-auto-when">{a.enabled ? whenRan(a.lastTriggered, lang, t) : t('auto.off')}<i className="at-auto-dot" aria-hidden="true" /></small></div>)}</Fold>;
 }
 export function DeviceSheet({ device, runner, onClose, t, lang, stage, host, room, automations = [], title, kindLabel, notes }: { device: HomeDevice; runner: Runner; onClose: () => void; t: T; lang: Lang; stage?: ComponentChildren; host?: Host; room?: string; automations?: SheetAutomation[]; title?: string; /** AP-21 (audit 06.12.2026): what needs a hand, said at the top («нет воды — долейте») */ notes?: string[]; /** what the device is, when its HA kind says it badly (a catalog card: «Очиститель воздуха», not «Вентилятор») */ kindLabel?: string }) {
-  const heading = shownName(title ?? device.name, device.kind, t); // the same short name as on the tile; the room stands above it, once
+  // answer 14 (12.12.2026): a plug is named by its appliance («Розетка утюга» → «Утюг»), and the line above says it is a plug — display only
+  const plug = isPlugDevice(device), appliance = plug ? plugApplianceName(title ?? device.name) ?? plugApplianceName(device.name) : null;
+  const heading = appliance ?? shownName(title ?? device.name, device.kind, t); // the same short name as on the tile; the room stands above it, once
+  if (appliance && !kindLabel) kindLabel = t('c4.plug' as Key);
+  const plugSet = plug && host?.admin === true ? plugIds(device, host.states?.() ?? {}) : null, plugSkip = plugSet ? new Set(plugIdList(plugSet)) : undefined;
   // a camera without a sheet of its own (an ONVIF lens) has «Во весь экран» too, the same way as CameraSheet's (owner, 23.11.2026)
   const stageRef = useRef<HTMLDivElement>(null), full = useRef<StageFullscreen | null>(null);
   useEffect(() => () => full.current?.stop(), []);
@@ -221,7 +228,8 @@ export function DeviceSheet({ device, runner, onClose, t, lang, stage, host, roo
     {selects.map(a => <ModeRow device={device} action={a} runner={runner} t={t} lang={lang} nameOf={namesOf(host)} offline={offline} />)}
     {(sliders.length > 0 || otherToggles.length > 0) && <div className="ah-rows">{sliders.map(a => <SliderRow device={device} action={a} runner={runner} t={t} lang={lang} offline={offline} />)}{otherToggles.map(a => <SettingRow device={device} action={a} runner={runner} t={t} lang={lang} icon="power" color={a.current === true ? '#30d158' : '#8e8e93'} offline={offline} />)}</div>}
     <Facts device={device} t={t} lang={lang} />
+    {plugSet && <PlugSettings device={device} name={heading} runner={runner} t={t} lang={lang} host={host} offline={offline} />}
     <Automations rows={automations} t={t} lang={lang} />
-    <Settings device={device} runner={runner} t={t} lang={lang} host={host} offline={offline} />
+    <Settings device={device} runner={runner} t={t} lang={lang} host={host} offline={offline} skip={plugSkip} />
   </div>;
 }
