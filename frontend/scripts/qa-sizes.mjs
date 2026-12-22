@@ -55,15 +55,15 @@ const audit = `slot => {
   for (const el of slot.querySelectorAll('*')) {
     if (!visible(el) || el.closest('[hidden],.at-slot-size,.at-slot-grip,.at-slot-veil')) continue;
     const b = el.getBoundingClientRect(); if (!b.width || !b.height) continue;
-    const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && !el.closest('.at-vh') && getComputedStyle(el).fontSize !== '0px'; // words for a screen reader are not on screen
     if (own) {
       const fit = el.classList.contains('ah-fit'), own_ = [...el.childNodes].filter(n => n.nodeType === 3);
       // FitText keeps a hidden full copy inside itself to measure by: its own words are what is on screen
       const label = (fit ? own_.map(n => n.textContent).join('') : el.textContent || '').trim().slice(0, 30), cs = getComputedStyle(el);
       const over = () => { if (!fit) return el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 4; const g = document.createRange(); g.selectNodeContents(own_[0]); return g.getBoundingClientRect().width > el.getBoundingClientRect().width + 2; };
-      if (b.right > r.right + 1 || b.bottom > r.bottom + 1 || b.left < r.left - 1 || b.top < r.top - 1) bad.push(['cut', label]);
-      if (parseFloat(cs.fontSize) < 11 && !el.closest('svg')) bad.push(['tiny', label, cs.fontSize]);
-      if (!el.closest('svg') && over() && /hidden|clip/.test(cs.overflow + cs.textOverflow)) bad.push(['clipped', label]); // a dial's numerals are drawing: SVG text has no box of its own to measure
+      if (b.right > r.right + 1 || b.bottom > r.bottom + 1 || b.left < r.left - 1 || b.top < r.top - 1) bad.push(['cut', label, { el: el.className?.baseVal ?? el.className, box: [Math.round(b.width), Math.round(b.height)], clip: cs.clipPath, w: [el.clientWidth, el.scrollWidth], h: [el.clientHeight, el.scrollHeight] }]);
+      if (parseFloat(cs.fontSize) < 11 && !el.closest('svg')) bad.push(['tiny', label, { font: cs.fontSize, el: el.className, parent: el.parentElement?.className, clip: cs.clipPath, box: [Math.round(b.width), Math.round(b.height)] }]);
+      if (!el.closest('svg') && over() && /hidden|clip/.test(cs.overflow)) /* not textOverflow: its default value is «clip», which flagged text that nothing cuts */ bad.push(['clipped', label, { el: el.className, clip: cs.clipPath, w: [el.clientWidth, el.scrollWidth], h: [el.clientHeight, el.scrollHeight], lh: cs.lineHeight, font: cs.fontSize }]); // a dial's numerals are drawing: SVG text has no box of its own to measure
     }
     if (el.matches('button,[role=button],a[href],input,select') && !el.closest('.at-slot-tools') && el.getAttribute('tabindex') !== '-1') {
       const big = el.classList.contains('ah-tile-hit') || (b.width >= r.width - 2 && b.height >= r.height - 2);
@@ -121,5 +121,9 @@ try {
   const bad = findings.filter(f => f.bad.length);
   const kinds = {}; for (const f of bad) for (const b of f.bad) kinds[b[0]] = (kinds[b[0]] ?? 0) + 1;
   console.log(`${findings.length} checks, ${bad.length} with findings ${JSON.stringify(kinds)}, ${errors.length} page errors`);
+  // text cut, clipped or too small, and a page error, fail the run; «empty» (spare room in a large size) and «natural» are for the eye
+  const hard = bad.filter(f => f.bad.some(b => ['cut', 'clipped', 'tiny'].includes(b[0])));
+  for (const f of hard) console.log('FAIL', f.shot, JSON.stringify(f.bad.filter(b => ['cut', 'clipped', 'tiny'].includes(b[0])).map(b => b.slice(0, 2))));
+  if (hard.length || errors.length) process.exitCode = 1;
   await browser.close(); server.close();
 }
