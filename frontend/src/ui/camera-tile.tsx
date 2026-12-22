@@ -14,6 +14,6 @@ export function CameraTile({ device, player, state, onOpen, t, lang, large }: { 
     <button type="button" className="at-cams-hit" aria-label={`${t('ui.open')}: ${device.name}`} onClick={onOpen} />
     <div className="hm-camera-frame">{closed ? <div className="hm-camera-wait"><Icon name="camera" size={32} /><span>{t('module.camera.closed')}</span></div> : player ? player : pic ? <img className="at-camera-img" src={pic} alt="" /> : <div className="hm-camera-wait"><Icon name="camera" size={32} /><span>{stateText(device.primary, t, lang)}</span></div>}{(!player || closed) && <span className="hm-live"><i />{closed ? t('state.off') : device.primary.available ? t('state.idle') : t('state.unavailable')}</span>}
       {state?.icon && !closed && <span className={`at-cam-badge ${state.tone === 'danger' ? 'is-ring' : ''}`} title={state.line ?? ''}><Icon name={state.icon} size={16} />{state.tone === 'danger' && <span>{state.line}</span>}</span>}
-      <div className="hm-camera-caption"><strong>{device.name}</strong><small>{state?.line ?? modelText(device.model) ?? ''}</small><Icon name="next" size={18} /></div></div>
+      <div className="hm-camera-caption"><strong>{device.name}</strong><small>{closed ? '' /* the frame says «Объектив закрыт» already */ : state?.line ?? modelText(device.model) ?? ''}</small><Icon name="next" size={18} /></div></div>
   </div>;
 }

@@ -1449,3 +1449,10 @@
 /* U02 (audit 22.12.2026): the «…» of a tile answers in a whole 44×44 square — round, its corners fell to the tile and switched the light */
 .hm-shell .ah-tile .ah-tile-more,.hm-shell .ah-tile.kind-light .ah-tile-more{top:8px;right:8px} /* the second: narrow tiles set 6px, which put 1 px of the square outside the tile */
 .hm-shell .ah-tile .ah-tile-more::before{inset:-7px;border-radius:0}
+/* audit 22.12.2026, UX sweep: what tells two names apart stands at their end («… Мойка швабры», «… Самоочистка») — wrap, never cut; and at a
+ * 200 % system font a heading or the security title breaks by syllables instead of losing its end. The live list's two lines of P-02 lost the
+ * cascade to room.css, hence the extra class. */
+.hm-shell .at-setup-devices .hm-row-text strong{display:block;-webkit-line-clamp:unset;overflow:visible;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
+.hm-shell .rm-live-list .rm-live-name strong{white-space:normal;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.hm-shell .at-sec-tile .at-sec-tile-head strong{hyphens:auto;-webkit-hyphens:auto}
+.hm-shell .hm-head h1{white-space:normal;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}

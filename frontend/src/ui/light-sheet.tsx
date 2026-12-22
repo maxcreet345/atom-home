@@ -41,27 +41,29 @@ function useThrottled(run: (v: number) => void) {
 /** The tall brightness slider (Apple Home): drag or tap, fill coloured by the light's temperature. */
 function VSlider({ pct, on, kelvin, disabled, offline, label, offText, onChange, onCommit }: { pct: number; on: boolean; kelvin: number | null; disabled: boolean; offline?: boolean; label: string; /** what the slider says when the lamp is not lit: «Выключено», «Нет связи», «Нет данных» */ offText: string; onChange: (v: number) => void; onCommit: (v: number) => void }) {
   const ref = useRef<HTMLDivElement>(null); const [drag, setDrag] = useState(false);
+  const held = useRef(false); // set at once: a quick tap lifts the finger before the panel has redrawn, and a state would still say «not held» (audit 22.12.2026)
   const at = (e: PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return Math.max(1, Math.min(100, Math.round(100 * (1 - (e.clientY - r.top) / r.height)))); };
-  const down = (e: PointerEvent) => { if (disabled) return; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); setDrag(true); onChange(at(e)); };
-  const move = (e: PointerEvent) => { if (drag) onChange(at(e)); };
-  const up = (e: PointerEvent) => { if (!drag) return; setDrag(false); onCommit(at(e)); };
+  const down = (e: PointerEvent) => { if (disabled) return; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); held.current = true; setDrag(true); onChange(at(e)); };
+  const move = (e: PointerEvent) => { if (held.current) onChange(at(e)); };
+  const up = (e: PointerEvent) => { if (!held.current) return; held.current = false; setDrag(false); onCommit(at(e)); };
   // a held arrow goes through the throttle like a drag (the last value always arrives): not one command per repeat of the key
   // U-02 (audit 12.12.2026): on a TV the remote's ← → move between controls; this vertical slider keeps ↑ ↓ only
   const key = (e: KeyboardEvent) => { if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (e.currentTarget as Element | null)?.closest?.('.is-tv')) return; const base = on ? pct : 0, v = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? base + 5 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? base - 5 : e.key === 'PageUp' ? base + 20 : e.key === 'PageDown' ? base - 20 : e.key === 'Home' ? 1 : e.key === 'End' ? 100 : null; if (v !== null) { e.preventDefault(); onChange(Math.max(1, Math.min(100, v))); } };
-  return <div ref={ref} className={`at-vs ${on ? 'is-on' : ''} ${drag ? 'is-drag' : ''} ${disabled ? 'is-disabled' : ''}`} role="slider" aria-orientation="vertical" aria-valuemin={1} aria-valuemax={100} aria-valuenow={Math.max(1, pct)} aria-valuetext={on && !disabled ? `${pct} %` : offText} aria-disabled={disabled || offline || undefined} aria-label={label} tabIndex={disabled ? -1 : 0} style={`--p:${on ? pct : 0}%;--k:${kelvinColor(kelvin ?? 4000)}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(false)} onKeyDown={key}>
+  return <div ref={ref} className={`at-vs ${on ? 'is-on' : ''} ${drag ? 'is-drag' : ''} ${disabled ? 'is-disabled' : ''}`} role="slider" aria-orientation="vertical" aria-valuemin={1} aria-valuemax={100} aria-valuenow={Math.max(1, pct)} aria-valuetext={on && !disabled ? `${pct} %` : offText} aria-disabled={disabled || offline || undefined} aria-label={label} tabIndex={disabled ? -1 : 0} style={`--p:${on ? pct : 0}%;--k:${kelvinColor(kelvin ?? 4000)}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { held.current = false; setDrag(false); }} onKeyDown={key}>
     <div className="at-vs-fill" /><b className="at-vs-pct">{on ? <>{pct}<i> %</i></> : '—'}</b>{on && <b className="at-vs-pct is-lit" aria-hidden="true">{pct}<i> %</i></b>}<span className="at-vs-bulb"><Icon name="light" size={26} /></span>
   </div>;
 }
 /** Colour temperature strip: warm → cold, drag or tap, commits on release. */
 function TempStrip({ value, min, max, disabled, offline, label, onCommit }: { value: number; min: number; max: number; disabled: boolean; offline?: boolean; label: string; onCommit: (k: number) => void }) {
   const ref = useRef<HTMLDivElement>(null); const [draft, setDraft] = useState<number | null>(null);
+  const held = useRef(false); // as in VSlider: without it a quick tap on a busy device sent nothing
   // arrow keys move the strip at once and send one command when they rest (each press was its own command, and the knob stayed put: audit RL-10)
   const [keyed, setKeyed] = useState<number | null>(null), keyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => { setKeyed(null); }, [value]);
   const at = (e: PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return clampKelvin(min + (max - min) * Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), min, max); };
   const k = draft ?? keyed ?? value, x = max > min ? (100 * (k - min) / (max - min)) : 50;
   return <div ref={ref} className={`at-temp-strip ${disabled ? 'is-disabled' : ''}`} role="slider" aria-orientation="horizontal" aria-valuemin={min} aria-valuemax={max} aria-valuenow={k} aria-valuetext={`${k} K`} aria-disabled={disabled || offline || undefined} aria-label={label} tabIndex={disabled ? -1 : 0} style={`--x:${x.toFixed(1)}%`}
-    onPointerDown={e => { if (disabled) return; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); setDraft(at(e)); }} onPointerMove={e => { if (draft !== null) setDraft(at(e)); }} onPointerUp={e => { if (draft === null) return; const v = at(e); setDraft(null); onCommit(v); }} onPointerCancel={() => setDraft(null)}
+    onPointerDown={e => { if (disabled) return; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); held.current = true; setDraft(at(e)); }} onPointerMove={e => { if (held.current) setDraft(at(e)); }} onPointerUp={e => { if (!held.current) return; held.current = false; const v = at(e); setDraft(null); onCommit(v); }} onPointerCancel={() => { held.current = false; setDraft(null); }}
     onKeyDown={e => { if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && (e.currentTarget as Element).closest('.is-tv')) return; /* U-02: on a TV ↑ ↓ move between controls, this horizontal strip keeps ← → */ const v = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? k + 100 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? k - 100 : e.key === 'PageUp' ? k + 500 : e.key === 'PageDown' ? k - 500 : e.key === 'Home' ? min : e.key === 'End' ? max : null; if (v !== null && !disabled) { e.preventDefault(); const c = clampKelvin(v, min, max); setKeyed(c); if (keyTimer.current) clearTimeout(keyTimer.current); keyTimer.current = setTimeout(() => { keyTimer.current = null; onCommit(c); }, 600); } }}><i /></div>;
 }
 /** The dimmable lamp: slider, quick levels, temperature with presets, effects, the ambient light. A relay lamp gets the big bulb and the power row instead. */

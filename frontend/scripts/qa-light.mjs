@@ -95,8 +95,13 @@ try {
     await page.click('.at-light-level.is-off'); await page.waitForTimeout(150); const off = await lastCall();
     check(`${label}: «Выключить» turns the lamp off`, off?.service === 'turn_off' && off?.data.entity_id === 'light.kids_chandelier', JSON.stringify(off));
     // the temperature strip: tap at the warm end
-    const strip = await page.$('.at-temp-strip'); await strip.scrollIntoViewIfNeeded(); await page.waitForTimeout(150); const sb = await strip.boundingBox(); await page.mouse.click(sb.x + 1, sb.y + sb.height / 2); await page.waitForTimeout(150); const warm = await lastCall();
+    const strip = await page.$('.at-temp-strip'); await strip.scrollIntoViewIfNeeded(); await page.waitForTimeout(150); const sb = await strip.boundingBox(); await page.mouse.click(sb.x + 1, sb.y + sb.height / 2); await page.waitForFunction(() => window.atomPreview.host.log.at(-1)?.data.color_temp_kelvin !== undefined, null, { timeout: 3000 }).catch(async () => { const now = await strip.boundingBox(); console.log('note: no kelvin command after the tap; strip before/after', JSON.stringify([sb.y, now?.y])); }); const warm = await lastCall();
     check(`${label}: temperature strip tap at the warm end → 2700 K`, warm?.data.color_temp_kelvin <= 2750 && warm?.data.entity_id === 'light.kids_chandelier', JSON.stringify(warm?.data));
+    // finger down and up before the panel has redrawn (a busy TV or tablet): the value still goes (audit 22.12.2026)
+    { const before = (await page.evaluate(() => window.atomPreview.host.log.length));
+      await page.evaluate(() => { const set = Element.prototype.setPointerCapture; Element.prototype.setPointerCapture = () => {}; const el = document.querySelector('.at-temp-strip'), r = el.getBoundingClientRect(), at = { bubbles: true, pointerId: 7, clientX: r.right - 1, clientY: r.top + r.height / 2 }; el.dispatchEvent(new PointerEvent('pointerdown', at)); el.dispatchEvent(new PointerEvent('pointerup', at)); Element.prototype.setPointerCapture = set; });
+      await page.waitForFunction(n => window.atomPreview.host.log.length > n, before, { timeout: 3000 }).catch(() => {});
+      const quick = await lastCall(); check(`${label}: a tap quicker than a redraw on the strip sends the cold end`, quick?.data.color_temp_kelvin >= 5000, JSON.stringify(quick?.data)); }
     // the relay sheet
     await go(`#lights?device=e%3A${relay}`); await page.waitForSelector('.at-relay-hero'); await shot('relay');
     const rel = await page.evaluate(() => { const b = document.querySelector('.at-light-sheet'); return { hero: b.querySelector('.ah-hero-main b')?.textContent, sub: b.querySelector('.ah-hero-main small')?.textContent, glyphOn: b.querySelector('.at-relay-glyph')?.classList.contains('is-on'), power: b.querySelector('.ah-power strong')?.textContent, slider: !!b.querySelector('.at-vs') }; });
