@@ -10,7 +10,7 @@ import { waterShutText, sk, hm } from './security-words.ts';
 import type { Heating } from './heating.ts';
 import { heatTrouble } from './heating.ts';
 import type { Vacuum } from './vacuum.ts';
-import { vacuumAlerts, partCare } from './vacuum.ts';
+import { dockWord, errWord, partCare, vacuumAlerts } from './vacuum.ts';
 import type { View } from '../runtime/route.ts';
 
 export type StatusTone = 'danger' | 'warn';
@@ -136,9 +136,10 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
   // ---- the robot vacuum: an error, then a tank or a part due (one item: the worst first, «и ещё N»)
   const v = x.vacuum, clean: Partial<View> = has('cleaning') ? { section: 'cleaning' } : attention;
   if (v && v.available && v.phase !== 'offline') {
-    if (v.phase === 'error') add('vacuum', 'error', w(t, 'vacError'), clean);
+    // what happened, in the card's own words («застряла боковая щётка»), not only that something did
+    if (v.phase === 'error') add('vacuum', 'error', v.error ? w(t, 'vacCare', { what: lower(errWord(t, v.error)) }) : w(t, 'vacError'), clean);
     const care = vacuumAlerts(v).filter(a => a.key !== 'error' || v.phase !== 'error');
-    if (care.length) { const first = care[0], word = first.key === 'due' && first.consumable ? t(`module.vac.${partCare(first.consumable).due}` as Key, { p: lower(t(`module.vac.c.${first.consumable}` as Key)) }) : t(`module.vac.a.${first.key}` as Key, first.key === 'dockError' ? { e: '' } : undefined);
+    if (care.length) { const first = care[0], word = first.key === 'due' && first.consumable ? t(`module.vac.${partCare(first.consumable).due}` as Key, { p: lower(t(`module.vac.c.${first.consumable}` as Key)) }) : first.key === 'error' ? errWord(t, v.error!) : first.key === 'dockError' ? t('module.vac.a.dockIs' as Key, { e: lower(dockWord(t, v.dockError!)) }) : t(`module.vac.a.${first.key}` as Key);
       add('consumable', care.map(a => a.consumable ?? a.key).join(','), care.length === 1 ? w(t, 'vacCare', { what: lower(word) }) : w(t, 'vacCareN', { what: lower(word), n: care.length - 1 }), clean, care.length); }
   }
   items.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));

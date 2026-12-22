@@ -9,6 +9,7 @@ import { rememberDiscover, roomClimate, NO_ROOM, type Home, type HomeDevice, typ
 import { SECTIONS, type Section, type Kind } from '../model/kinds.ts';
 import type { Host, AutomationRow } from '../runtime/host.ts';
 import { fountainNotes } from '../model/fountain-alert.ts';
+import { purifierNotes } from '../model/device-notices.ts';
 import { actionsFor, serviceCall, customAction, buttonDoes, mayControl, noteRefused, setServiceRole, type Action } from '../runtime/actions.ts';
 import { translator, hasDictionary, type Key } from '../i18n/index.ts';
 import { RoomTile, AccessoryTile, ThermostatTile, ClockTile as PlainClockTile, SceneTile, ValueTile, Section as Block, artOf } from './cards.tsx';
@@ -488,6 +489,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   // AP-21 (audit 06.12.2026): the modules' appliances (the feeder, the kettle) and the cat's fountain say their trouble on the strip too, a tap opens their sheet
   const fountains = fountainNotes(registry, t), fountainKey = (devId: string | null) => !devId ? null : (home.devices.find(d => d.key === `app:${devId}`) /* the fountain as an appliance */ ?? home.devices.find(d => d.haDeviceId === devId && /_pump$/.test(d.primary.id)))?.key ?? null;
   if (host.online) { for (const m of modules) { const text = m.def.alert?.(registry, m.entities, t); if (text) applianceAlerts.push({ id: `mod:${m.def.id}`, text, place: m.def.sheetKey ? { section: 'systems' as const, device: m.def.sheetKey } : { section: 'systems', filter: 'attention' } }); }
+    for (const p of purifierNotes(registry, t)) { const key = home.devices.find(d => d.primary.id === p.entityId)?.key; applianceAlerts.push({ id: p.id, text: p.text, place: key ? { section: 'systems' as const, device: key } : { section: 'systems', filter: 'attention' } }); }
     for (const f of fountains) { const key = fountainKey(f.deviceId); applianceAlerts.push({ id: f.id, text: t('fx.alert' as Key, { name: t('fx.fountain' as Key), what: f.what.join(', ') }), place: key ? { section: 'systems' as const, device: key } : { section: 'systems', filter: 'attention' } }); } }
   const status: HouseStatus = houseStatus({ carAlarms, carTires, applianceAlerts, resting, online: host.online, security, hazards, heating, vacuum, boiler: boilerMod ? { pressure: Number.isFinite(boilerP) ? boilerP : null } : null, devices: enabled, boilerError: heating?.boiler.error ?? null, roomName, nameOf: d => inRoomName(d, roomName(d.roomId)), pages: new Set(pages) }, t);
   // SC-29 (audit 06.12.2026): the rooms' overview marks gas, water and an open entrance door, as the room's own page does

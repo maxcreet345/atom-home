@@ -111,4 +111,6 @@ export function statusText(h: HuState, t: T, lang: Lang): string {
 export const family: ApplianceFamily = {
   id: 'humidifier', profiles: [HUMIDIFIER_2],
   tileLine: (reg: Registry, inst: ProfileInstance, t: T, lang: Lang) => humidifierLine(readHumidifier(reg, inst.bindings), t, lang),
+  // switched on and unable to work; switched off, nobody waits for it
+  alert: (reg, inst, t) => { const h = readHumidifier(reg, inst.bindings), what = h.phase !== 'on' ? null : h.tankOut ? 'hu.tile.tankOut' : h.noWater ? 'hu.tile.noWater' : h.fault ? 'hu.tile.fault' : null; if (!what) return null; const text = t(what as Key); return t('fx.alert' as Key, { name: t('fx.humidifier' as Key), what: text.charAt(0).toLowerCase() + text.slice(1) }); },
 };

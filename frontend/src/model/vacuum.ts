@@ -1,5 +1,6 @@
 import type { DeviceRow, EntityRow, Registry, StateRow } from './registry.ts';
 import { unavailable } from './registry.ts';
+import type { Key, T } from '../i18n/index.ts';
 /** The robot vacuum as HA's Roborock integration shows it (Saros Z70 in Criuleni, 09.11.2026; docs/VACUUM.md).
  * Every part is found on the robot's and the dock's devices by the integration's own key (translation_key), so renaming an entity changes nothing.
  * The rooms are HA's own link of the robot's map rooms to areas (entity settings → «Комнаты», service vacuum.clean_area). */
@@ -132,13 +133,19 @@ export function vacuumAlerts(v: Vacuum): Array<{ key: string; tone: 'warn' | 'in
   if (v.dock.cleanEmpty && v.dockError !== 'water_empty') out.push({ key: 'cleanEmpty', tone: 'warn' });
   if (v.robot.waterShortage) out.push({ key: 'waterShortage', tone: 'warn' });
   if (v.dock.fluidEmpty) out.push({ key: 'fluidEmpty', tone: 'info' });
-  for (const c of v.consumables) if (c.left !== null && (c.left <= 5 || (c.total && c.left / c.total <= 0.1))) out.push({ key: 'due', tone: 'info', consumable: c.key });
+  for (const c of v.consumables) if (partDue(c)) out.push({ key: 'due', tone: 'info', consumable: c.key });
   return out;
 }
 /** A setting of the robot or of its dock (the dock's empty mode, the volume) is sent only to an entity that answers (studio ST-13, release classic):
  * missing or `unavailable` takes no command; `unknown` still does (a robot that says nothing yet is not a lost one). The house off the line is not
  * this — that goes through the command and is said there («Нет связи с домом»). */
 export const settingAnswers = (states: Readonly<Record<string, { state: string } | undefined>>, id: string): boolean => { const s = states[id]; return !!s && s.state !== 'unavailable'; };
+/** A part's time has come: 5 hours or less, or a tenth of its life. The warning and the part's own card say it at the same moment. */
+export const partDue = (c: Consumable): boolean => c.left !== null && (c.left <= 5 || (!!c.total && c.left / c.total <= 0.1));
+/** An error code in the panel's language; a code the dictionary does not know is «код …», not the integration's English. */
+export const errWord = (t: T, code: string): string => { const k = `module.vac.err.${code}`, v = t(k as Key); return v === k ? t('module.vac.err.code' as Key, { e: code }) : v; };
+/** The dock's error in the panel's language, or its own word made readable */
+export const dockWord = (t: T, code: string): string => { const k = `module.vac.dock.${code}`, v = t(k as Key); return v === k ? code.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : v; };
 /** What a part asks for: the robot's sensors and the dock's strainer are cleaned, the filter and the brushes are replaced. Picks the words. */
 export const partCare = (key: Consumable['key']): { due: 'a.due' | 'a.dueClean'; ask: 'resetAsk' | 'resetAskClean' } => key === 'sensor' || key === 'strainer' ? { due: 'a.dueClean', ask: 'resetAskClean' } : { due: 'a.due', ask: 'resetAsk' };
 export const percentLeft = (c: Consumable) => c.left === null || !c.total ? null : Math.max(0, Math.min(100, Math.round(c.left / c.total * 100)));

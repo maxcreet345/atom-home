@@ -7,7 +7,7 @@ import { Icon } from './primitives.tsx';
 import { Err } from './heating.tsx';
 import { Ask, type Question } from './setup.tsx';
 import { CommandError } from '../runtime/commands.ts';
-import { DOCK_TRIPS, mapAddress, mapShown, partCare, percentLeft, readChoice, settingAnswers, vacuumAlerts, type Consumable, type VacSelect, type VacSwitch, type Vacuum } from '../model/vacuum.ts';
+import { DOCK_TRIPS, dockWord, errWord, partDue, mapAddress, mapShown, partCare, percentLeft, readChoice, settingAnswers, vacuumAlerts, type Consumable, type VacSelect, type VacSwitch, type Vacuum } from '../model/vacuum.ts';
 /** One command at a time per key, and the refusal in words next to its button: the house's own reason (`errorText`), never a generic «не дошла» for everything. */
 /** How long a command's button waits for the robot to show the new state. */
 export const HOLD_MS = 15000;
@@ -39,8 +39,6 @@ function useAct(t: T, /** HOME-15 (audit 06.12.2026): the house is reachable aga
 const tk = (t: T, k: string, p?: Record<string, string | number>) => t(`module.vac.${k}` as Key, p);
 /** A word from the dictionary, or the integration's own word made readable when the dictionary has none. */
 const word = (t: T, k: string, raw: string) => { const v = tk(t, k); return v === `module.vac.${k}` ? raw.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : v; };
-/** An error code in the panel's language; a code the dictionary does not know is «код …», not the integration's English. */
-const errWord = (t: T, code: string) => { const v = tk(t, `err.${code}`); return v === `module.vac.err.${code}` ? tk(t, 'err.code', { e: code }) : v; };
 /** What the robot is doing by its own status word; a word the dictionary lacks falls back to the plain phase («Убирает»), never to English. */
 const statusWord = (t: T, status: string | null, fallback: string) => { if (!status) return fallback; const v = tk(t, `st.${status}`); return v === `module.vac.st.${status}` ? fallback : v; };
 const LOC: Record<Lang, string> = { ru: 'ru-RU', ro: 'ro-RO', en: 'en-GB' };
@@ -183,7 +181,7 @@ export function VacuumTile({ v, host, t, lang, onOpen, pics }: { v: Vacuum; host
     </div>
   </div>;
 }
-function alertText(a: ReturnType<typeof vacuumAlerts>[number], t: T, v?: Vacuum) { return a.key === 'error' && v?.error ? tk(t, 's.error', { e: errWord(t, v.error) }) : a.key === 'due' ? tk(t, partCare(a.consumable!).due, { p: tk(t, `c.${a.consumable}`) }) : a.key === 'dockError' && v?.dockError ? tk(t, 'a.dockIs', { e: word(t, `dock.${v.dockError}`, v.dockError) }) : tk(t, `a.${a.key}`); }
+function alertText(a: ReturnType<typeof vacuumAlerts>[number], t: T, v?: Vacuum) { return a.key === 'error' && v?.error ? tk(t, 's.error', { e: errWord(t, v.error) }) : a.key === 'due' ? tk(t, partCare(a.consumable!).due, { p: tk(t, `c.${a.consumable}`) }) : a.key === 'dockError' && v?.dockError ? tk(t, 'a.dockIs', { e: dockWord(t, v.dockError) }) : tk(t, `a.${a.key}`); }
 /** HA draws the robot's map on a wide empty canvas: cut the empty margins away (once per map picture) so the flat fills its card.
  * Falls back to the picture as it is when the canvas cannot read it. */
 function useTrimmedMap(url: string | null): string | null {
@@ -273,7 +271,7 @@ function Dock({ v, act, t, lang, ui, stale }: { v: Vacuum; act: Act; t: T; lang:
   const tank = (label: string, bad: boolean | null, badWord: string, icon: string) => <li className={bad ? 'is-bad' : ''}><Icon name={icon} size={16} /><span><small>{label}</small><b>{bad === null ? '—' : bad ? badWord : tk(t, 'ok')}</b></span></li>;
   const atDock = v.available && (v.phase === 'docked' || (v.phase === 'idle' && v.charging)); // the dock's own jobs need the robot on it
   const btn = (key: string, s: VacSwitch | null, label: string, icon: string) => { sw.current[key] = s?.on; return s && <button type="button" className={`at-vac-dockbtn ${s.on ? 'is-on' : ''}`} aria-pressed={!!s.on} aria-busy={ui.pending(key) || undefined} aria-disabled={!atDock || stale || ui.pending(key) || undefined} onClick={() => { if (atDock) ui.run(key, () => act.sw(s, !s.on), undefined, () => sw.current[key]); }}><Icon name={icon} size={18} /><span>{label}</span>{s.on && <em>{tk(t, 'running')}</em>}</button>; };
-  return <section className="at-vac-sec"><div className="hm-section-head"><h2>{tk(t, 'dockTitle')}</h2>{v.dockError && <small className="at-vac-hint is-warn">{word(t, `dock.${v.dockError}`, v.dockError)}</small>}</div>
+  return <section className="at-vac-sec"><div className="hm-section-head"><h2>{tk(t, 'dockTitle')}</h2>{v.dockError && <small className="at-vac-hint is-warn">{dockWord(t, v.dockError)}</small>}</div>
     <div className="at-vac-card">
       <ul className="at-vac-tanks">
         {tank(tk(t, 'cleanTank'), v.dock.cleanEmpty, tk(t, 'empty'), 'water')}
@@ -360,7 +358,7 @@ function Times({ from, to, act, ui, k, t, disabled, of, lang }: { lang: Lang; fr
   return <div className={`at-vac-times ${disabled ? 'is-off' : ''}`}><TimeField x={from} of={of} lang={lang} label={tk(t, 'from')} act={act} ui={ui} k={k} disabled={disabled} /><span aria-hidden="true">—</span><TimeField x={to} of={of} lang={lang} label={tk(t, 'to')} act={act} ui={ui} k={k} disabled={disabled} /></div>;
 }
 function Part({ c, v, act, t, lang, ui }: { c: Consumable; v: Vacuum; act: Act; t: T; lang: Lang; ui: UI }) {
-  const [ask, setAsk] = useState(false), cancel = useRef<HTMLButtonElement>(null), resetBtn = useRef<HTMLButtonElement>(null), opened = useRef(false), p = percentLeft(c), low = p !== null ? p <= 10 : c.left !== null && c.left <= 5;
+  const [ask, setAsk] = useState(false), cancel = useRef<HTMLButtonElement>(null), resetBtn = useRef<HTMLButtonElement>(null), opened = useRef(false), p = percentLeft(c), low = partDue(c);
   // focus goes to the safe choice when the question opens, and back to «Сброс» when it closes (WCAG 2.4.3)
   useEffect(() => { if (ask) { opened.current = true; cancel.current?.focus(); } else if (opened.current) { opened.current = false; resetBtn.current?.focus(); } }, [ask]);
   return <article className={`at-vac-part ${low ? 'is-low' : ''}`}>
