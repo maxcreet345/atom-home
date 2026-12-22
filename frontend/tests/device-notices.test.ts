@@ -68,3 +68,21 @@ test('a vacuum part turns amber on its card exactly when the warning asks for it
   const c = (key: Consumable['key'], left: number | null, total: number | null) => partDue({ key, left, total, reset: null });
   assert.equal(c('sensor', 4.24, 30), true); assert.equal(c('sensor', 5.5, 30), false); assert.equal(c('filter', 15, 150), true); assert.equal(c('filter', 16, 150), false); assert.equal(c('strainer', 4, null), true); assert.equal(c('strainer', 54, null), false); assert.equal(c('main', null, 300), false);
 });
+// ---- second reading of the same notices (22.12.2026, independent review) ----
+test('the feeder on the room page: a dispenser fault is told; a schedule nobody knows is neither «on» nor «off»', () => {
+  const F = (over: Record<string, string>) => inRoom(reg('Кухня · Кормушка кошки (Xiaomi)', 'xiaomi.feeder.iv2001', { ...FEEDER, ...over }), 'feeder');
+  const bad = F({ 'sensor.kitchen_cat_feeder_dispense_status': 'abnormal' }); assert.equal(bad.tone, 'warn'); assert.doesNotMatch(texts(bad), /Кормит по расписанию/);
+  for (const v of ['unknown', 'unavailable']) { const d = texts(F({ 'switch.kitchen_cat_feeder_schedule': v })); assert.doesNotMatch(d, /Расписание выключено|Кормит по расписанию/, v); assert.match(d, /Нет данных/); }
+  assert.match(texts(F({ 'switch.kitchen_cat_feeder_schedule': 'off' })), /Расписание выключено/);
+});
+test('the humidifier on the room page: a fault is not «Увлажняет», an unknown state is not «Выключен»', () => {
+  const H = (s: string, fault: string) => inRoom(reg('Кухня · Увлажнитель (Xiaomi)', 'x', { 'humidifier.living_humidifier': [s, {}], 'binary_sensor.living_humidifier_water_shortage': 'off', 'binary_sensor.living_humidifier_tank_installed': 'off', 'sensor.living_humidifier_fault': fault }), 'humidifier');
+  const f = H('on', 'fan error'); assert.equal(f.tone, 'warn'); assert.match(texts(f), /^Неисправность/); assert.match(texts(H('unknown', 'No Faults')), /^Нет данных/); assert.match(texts(H('off', 'No Faults')), /^Выключен/);
+});
+test('a vacuum error is said as something that happened, never as a bare part («Пылесос: компас»)', () => {
+  const e = (error: string, t = ru) => strip(vac({ phase: 'error', error }), t)[0];
+  assert.equal(e('compass_error'), 'Пылесос: сбой компаса'); assert.equal(e('dock'), 'Пылесос: ошибка базы'); assert.equal(e('fan_error', ro), 'Aspirator: defecțiune la ventilator'); assert.equal(e('audio_error', en), 'Vacuum: speaker fault');
+});
+test('the fountain asks for water as its sensor does: «мало», not «нет»', () => {
+  assert.match(ru('fx.fountain.dry' as never), /^мало воды/); assert.match(ru('room.d.noWater' as never), /^Мало воды/); assert.match(ro('fx.fountain.dry' as never), /^puțină apă/); assert.match(en('fx.fountain.dry' as never), /^low water/);
+});
