@@ -43,7 +43,8 @@ test('runner: a slider streams (no drop), a refusal is a toast or the caller\'s 
   const r = rig({ answer: async () => { throw { code: 'service_validation_error', message: 'Brightness is out of range' }; } });
   const a = r.commands.run('lamp', () => r.host.call('light', 'turn_on', { brightness_pct: 10 }), { stream: true }), b = r.commands.run('lamp', () => r.host.call('light', 'turn_on', { brightness_pct: 20 }), { stream: true });
   assert.deepEqual(await Promise.all([a, b]), [false, false]); assert.equal(r.sent.length, 2);
-  assert.deepEqual(r.said, ['Устройство не ответило. Попробуйте через минуту', 'Устройство не ответило. Попробуйте через минуту']);
+  // T12 (audit 22.12.2026): «out of range» is the home rejecting the value, not a silent device
+  assert.deepEqual(r.said, ['Дом не принял эту команду. Проверьте, что выбрано, и повторите', 'Дом не принял эту команду. Проверьте, что выбрано, и повторите']);
   const own: string[] = []; await r.commands.run('x', async () => { throw new Error('boom'); }, { onError: t => own.push(t) });
   assert.deepEqual(own, ['Команда не выполнена. Проверьте связь и повторите']); assert.equal(r.said.length, 2, 'no toast when the card shows it itself');
 });
@@ -72,7 +73,8 @@ test('guarded host: an identical call on its way is not sent twice, a different 
 test('errorText: every shape of a refusal is a sentence in the panel\'s language, never «[object Object]»', () => {
   const haObject = { code: 'service_validation_error', message: 'Entity light.x does not support this service.' };
   // U-05 (audit 12.12.2026): HA's English reason is not shown on a Russian or Romanian panel — plain words instead; English keeps it
-  assert.equal(errorText(haObject, ru), 'Устройство не ответило. Попробуйте через минуту');
+  // T12 (audit 22.12.2026): a validation refusal is the home rejecting what was asked, not a device that is silent
+  assert.equal(errorText(haObject, ru), 'Дом не принял эту команду. Проверьте, что выбрано, и повторите');
   assert.equal(errorText({ code: 'home_assistant_error', message: 'Кран не ответил' }, ru), 'Дом отклонил команду: Кран не ответил');
   assert.equal(errorText({ code: 'home_assistant_error', message: 'Device is asleep' }, en), 'The home refused the command: Device is asleep');
   assert.equal(errorText({ code: 'invalid_format', message: "expected float for dictionary value @ data['temperature']" }, ru), 'Команда не выполнена. Проверьте связь и повторите', 'a parser\'s English is not shown');

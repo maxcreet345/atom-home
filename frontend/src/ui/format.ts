@@ -24,7 +24,7 @@ export function errorText(e: unknown, t: T): string {
   if (code === 'not_found' || code === 'unknown_command' || code === 'not_supported') return t('error.notFound');
   const said = typeof o.message === 'string' ? o.message.trim() : '';
   // U-05 (audit 12.12.2026): HA's own reason is English («Valve battery low…»); on a Russian or Romanian panel the person gets plain words instead
-  if ((code === 'service_validation_error' || code === 'home_assistant_error') && said) return t('error.plainOnly' as Key) === '1' && /^[\x00-\x7F]*$/.test(said) ? t('error.deviceNoAnswer' as Key) : t('error.refused', { reason: said });
+  if ((code === 'service_validation_error' || code === 'home_assistant_error') && said) return t('error.plainOnly' as Key) === '1' && /^[\x00-\x7F]*$/.test(said) ? t((code === 'service_validation_error' ? 'error.notAccepted' /* T12 (audit 22.12.2026): HA rejected what was asked — no device failed to answer */ : 'error.deviceNoAnswer') as Key) : t('error.refused', { reason: said });
   return t('error.command');
 }
 /** Always this many decimals, «4,0 kW»: a figure that changes keeps its width and does not jump. Not a number is «—», never «0».
