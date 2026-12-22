@@ -90,7 +90,11 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
   // G03 (audit 22.12.2026): a gas, smoke or water sensor, or a valve, that does not answer protects nothing — said by name, not as one of
   // «3 устройства без связи». One whose alarm stands from before (stale) is already told above as that alarm.
   const unheard: Array<Hazard | Valve> = security ? [...(security.hazards ?? []).filter(h => h.silent && !h.alarm), ...lostValves({ ...security, valves: security.valves ?? [] })] : [];
-  const protection = new Set(unheard.map(p => p.id)), protectionDevices = new Set(unheard.map(p => p.deviceId).filter(Boolean));
+  // no security panel (no Alarmo, or it has not loaded): the house's own leak, gas and smoke sensors that do not answer are the same news.
+  // A leak sensor with no reading yet (`unknown`) is not lost (W01).
+  const lone = security ? [] : x.devices.filter(d => !d.primary.available && PROTECT_KINDS.has(d.kind) && !(d.primary.state === 'unknown' && d.primary.deviceClass === 'moisture') && !x.resting?.(d));
+  if (lone.length) add('protectLost', lone.map(d => d.key).join(','), lone.length === 1 ? w(t, 'protectLost1', { place: x.roomName(lone[0].roomId), what: lone[0].kind === 'valve' ? lower(w(t, 'valve')) : sk(t, `sensor.${sensorWhat(lone[0])}`) }) : w(t, 'protectLostN', { n: lone.length }), has('security') ? { section: 'security' } : attention, lone.length);
+  const protection = new Set([...unheard.map(p => p.id), ...lone.map(d => d.primary.id)]), protectionDevices = new Set(unheard.map(p => p.deviceId).filter(Boolean));
   if (unheard.length) add('protectLost', [...protection].join(','), unheard.length === 1 ? lostText(unheard[0], t) : w(t, 'protectLostN', { n: unheard.length }), has('security') ? { section: 'security', filter: 'sensors' } : attention, unheard.length);
   // W-01 / answer 3 (owner, 12.12.2026): the water kept shut — after a leak or by hand — is a line on Home until it is open again (not in «Отпуск»)
   if (security && !(security.hazards ?? []).some(h => h.alarm && h.kind === 'leak')) { const shut = waterShutText(security, t); if (shut) add('waterShut', (security.valves ?? []).filter(v => v.state === 'closed').map(v => v.id).join(','), shut, has('security') ? { section: 'security', filter: 'sensors' } : attention); }
@@ -140,6 +144,7 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
   const tone = items.some(i => i.tone === 'danger') ? 'danger' : items.length ? 'warn' : 'ok';
   return { tone, title: items.length ? w(t, 'attention', { n: items.length }) : w(t, 'ok'), items };
 }
+const sensorWhat = (d: HomeDevice): Hazard['what'] => d.kind === 'leak' ? 'leak' : d.primary.deviceClass === 'carbon_monoxide' ? 'co' : d.primary.deviceClass === 'smoke' ? 'smoke' : 'gas';
 /** «Кухня · датчик газа не отвечает», «Ванная · кран воды не отвечает» */
 function lostText(p: Hazard | Valve, t: T): string {
   const hazard = 'what' in p, what = hazard ? sk(t, `sensor.${p.what}`) : lower(p.name ?? w(t, 'valve'));

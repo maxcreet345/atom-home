@@ -21,8 +21,8 @@ test('A-01: a valve at 0 % is a danger of its own, «батарея села —
   assert.equal(batteryDead(0), true); assert.equal(batteryDead(BATTERY_DEAD), true); assert.equal(batteryDead(BATTERY_DEAD + 1), false); assert.equal(batteryDead(null), false);
   assert.deepEqual(houseStatus(input({ devices: [valveDev('6')] }), ru).items.map(i => i.kind), ['battery']);
   assert.deepEqual(houseStatus(input({ devices: [valveDev('16')] }), ru).items, []);
-  // a valve that does not answer is «без связи», not a dead battery from before
-  assert.deepEqual(houseStatus(input({ devices: [valveDev('0', 'unavailable')] }), ru).items.map(i => i.kind), ['nolink']);
+  // a valve that does not answer is said as protection that does not answer (G03, audit 22.12.2026), not as a dead battery from before
+  assert.deepEqual(houseStatus(input({ devices: [valveDev('0', 'unavailable')] }), ru).items.map(i => i.kind), ['protectLost']);
   // a thermometer's dead battery is a plain battery: only protection is a danger
   const env = dev('e:sensor.t', 'environment', '20', { diagnostics: [ref('sensor.t_battery', '1', { deviceClass: 'battery' })] });
   assert.deepEqual(houseStatus(input({ devices: [env] }), ru).items.map(i => i.kind), ['battery']);

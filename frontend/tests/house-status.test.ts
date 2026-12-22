@@ -78,8 +78,10 @@ test('open while guarded, the boiler pressure, the heating\'s own links', () => 
 test('devices without link: only those a person relies on, grouped; one opens its sheet, several the «Внимание» filter', () => {
   const one = houseStatus(input({ devices: [dev('e:camera.door', 'camera', 'unavailable', { name: 'Камера у входа' }), dev('e:sensor.t', 'environment', 'unavailable'), dev('e:media_player.tv', 'media', 'unavailable')] }), ru); // a thermometer and a TV switched off at the wall are not on the strip
   assert.deepEqual(kinds(one), ['nolink']); assert.equal(one.items[0].text, 'Камера у входа: нет связи'); assert.deepEqual(one.items[0].place, { device: 'e:camera.door' });
-  const three = houseStatus(input({ devices: ['light', 'socket', 'leak'].map((k, i) => dev(`e:x.${i}`, k as HomeDevice['kind'], 'unavailable')) }), ru);
+  const three = houseStatus(input({ devices: ['light', 'socket', 'fan'].map((k, i) => dev(`e:x.${i}`, k as HomeDevice['kind'], 'unavailable')) }), ru);
   assert.equal(three.items[0].text, '3 устройства без связи'); assert.equal(three.items[0].count, 3); assert.deepEqual(three.items[0].place, { section: 'systems', filter: 'attention' });
+  // G03 (audit 22.12.2026): a leak sensor is protection — it is named on its own as a danger, not counted as one more device without connection
+  assert.deepEqual(kinds(houseStatus(input({ devices: ['light', 'socket', 'leak'].map((k, i) => dev(`e:x.${i}`, k as HomeDevice['kind'], 'unavailable')) }), ru)), ['protectLost', 'nolink']);
   assert.equal(houseStatus(input({ devices: Array.from({ length: 5 }, (_, i) => dev(`e:x.${i}`, 'light', 'unavailable')) }), ru).items[0].text, '5 устройств без связи');
   assert.equal(houseStatus(input({ devices: Array.from({ length: 21 }, (_, i) => dev(`e:x.${i}`, 'light', 'unavailable')) }), ru).items[0].text, '21 устройство без связи');
   assert.equal(houseStatus(input({ devices: ['light', 'socket'].map((k, i) => dev(`e:x.${i}`, k as HomeDevice['kind'], 'unavailable')) }), en).items[0].text, '2 devices without connection');

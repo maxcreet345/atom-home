@@ -198,3 +198,16 @@ test('a plug or a relay named after what it feeds takes no photo (the owner\'s r
   // an appliance's own power switch is still the appliance
   assert.equal(takesPhoto({ kind: 'switch', name: 'Кухня · Аэрогриль', model: 'xiaomi.fryer.maf07d', primary: { id: 'switch.kitchen_airfryer' } }), true);
 });
+
+// without a security panel (no Alarmo, or it has not loaded) the protection that does not answer must still be said, not hidden under «всё спокойно»
+test('G03: a silent leak or gas sensor is named in a house without a security panel too', () => {
+  const sensor = (key: string, kind: HomeDevice['kind'], state: string, deviceClass: string): HomeDevice => ({ ...dev(key, kind, state, null), available: state !== 'unavailable' && state !== 'unknown', primary: { ...ref(key.replace(/^e:/, ''), state), deviceClass, available: state !== 'unavailable' && state !== 'unknown' } });
+  const s = houseStatus(input({ devices: [sensor('e:binary_sensor.kitchen_leak', 'leak', 'unavailable', 'moisture')] }), ru);
+  assert.deepEqual(s.items.map(i => i.kind), ['protectLost']); assert.equal(s.items[0].tone, 'danger'); assert.match(s.items[0].text, /^Кухня · .*не отвечает$/);
+  const two = houseStatus(input({ devices: [sensor('e:binary_sensor.kitchen_leak', 'leak', 'unavailable', 'moisture'), sensor('e:binary_sensor.kitchen_gas', 'alarm', 'unavailable', 'gas')] }), ru);
+  assert.equal(two.items[0].text, 'Защита не отвечает: 2'); assert.equal(two.items.length, 1);
+  const tap = houseStatus(input({ devices: [sensor('e:valve.kitchen', 'valve', 'unavailable', '')] }), ru);
+  assert.deepEqual(tap.items.map(i => i.kind), ['protectLost']); assert.equal(tap.items[0].text, 'Кухня · кран воды не отвечает');
+  // a leak sensor that answers but has no reading yet (`unknown`) is not lost (W01)
+  assert.deepEqual(houseStatus(input({ devices: [sensor('e:binary_sensor.kitchen_leak', 'leak', 'unknown', 'moisture')] }), ru).items.filter(i => i.kind === 'protectLost'), []);
+});
