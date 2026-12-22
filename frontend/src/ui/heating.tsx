@@ -9,7 +9,7 @@ import { errorText, unitWord, type Lang } from './format.ts';
 import { houseDate } from '../runtime/zone.ts';
 import { Icon } from './primitives.tsx';
 import { DeviceArt } from './device-art.tsx';
-import { partsOf, boilerMark, dayOf, heatTone, heatingRooms, houseSet, hystMax, outdoorText, pressureWord, problemRoom, returnDate, roomLocked, scenarioNow, vacationArming, type HeatRoom, type Heating, type HeatTone, type Scenario } from '../model/heating.ts';
+import { partsOf, boilerMark, dayOf, heatTone, heatingRooms, houseSet, hystMax, limitNote, outdoorText, pressureWord, problemRoom, returnDate, roomLocked, scenarioNow, vacationArming, type HeatRoom, type Heating, type HeatTone, type Scenario } from '../model/heating.ts';
 import { heatingActions, vacationDisarms } from '../model/heating-act.ts';
 import { stepCore, stepValue, type StepCore } from '../model/heating-step.ts';
 import { CommandError } from '../runtime/commands.ts';
@@ -132,6 +132,11 @@ function caption(h: Heating, t: T, lang: Lang): string {
   if (h.scenario === 'home') return tk(t, 'capHome');
   if (h.scenario === 'sleep') return h.scenarioOverride ? tk(t, 'capOwnTill', { s: sc, at: h.sleep.to }) : tk(t, 'capTill', { s: sc, at: h.sleep.to });
   return h.scenarioOverride ? tk(t, 'capOwn', { s: sc }) : sc;
+}
+/** U03 (audit 22.12.2026): the threshold under the target, or why «−» / «+» is off (model `limitNote`). */
+function limitText(h: Heating, st: { shown: number | null; atMin: boolean; atMax: boolean }, t: T, lang: Lang): string {
+  const n = limitNote(h, st);
+  return !n ? '' : n.key === 'band' ? tk(t, 'band', { lo: setT(n.lo, lang), hi: setT(n.hi, lang) }) : tk(t, n.key, { v: setT(n.v, lang) });
 }
 /** The number the house is held at (model `houseSet`): in «Ручной» the rooms' common value when they agree, else their range. */
 function houseValue(h: Heating, lang: Lang): { text: string; value: number | null; lo?: number } {
@@ -315,7 +320,7 @@ export function HeatingPanel({ h, host, t, lang, now, sensors }: { h: Heating; h
       <div className="at-heat-hero-text"><h2>{tk(t, 'title')}</h2>{out && <small>{out}</small>}<p className="at-heat-hero-say">{sentence(h, t, lang)}</p>{offline && <p className="at-heat-stale">{tk(t, 'stale')}</p>}<Err text={ui.err('house', 'mode', 'power')} /></div>
       <span className="at-heat-hero-buddy"><Radiator tone={tone} /></span>
       <div className="at-heat-hero-ctl">
-        {h.system || !h.systemKnown ? <div className="at-heat-hero-temp"><Stepper value={st.shown} text={text} onStep={st.step} t={t} label={tk(t, 'houseTemp')} wait={offline} onWait={() => ui.refuse('house')} atMin={st.atMin} atMax={st.atMax} pending={st.pending} /><small className="at-heat-cap">{caption(h, t, lang)}</small></div> : <div className="at-heat-hero-temp"><b className="at-heat-offword">{tk(t, 'offWord')}</b><small className="at-heat-cap">{tk(t, 'offHint', { where: thermoWhere(h, t, lang) })}</small></div>}
+        {h.system || !h.systemKnown ? <div className="at-heat-hero-temp"><Stepper value={st.shown} text={text} onStep={st.step} t={t} label={tk(t, 'houseTemp')} wait={offline} onWait={() => ui.refuse('house')} atMin={st.atMin} atMax={st.atMax} pending={st.pending} /><small className="at-heat-cap">{caption(h, t, lang)}</small>{limitText(h, st, t, lang) && <small className="at-heat-cap at-heat-limit" role="status">{limitText(h, st, t, lang)}</small>}</div> : <div className="at-heat-hero-temp"><b className="at-heat-offword">{tk(t, 'offWord')}</b><small className="at-heat-cap">{tk(t, 'offHint', { where: thermoWhere(h, t, lang) })}</small></div>}
         <ul className="at-heat-hero-facts">
         {partsOf(h).boiler && <li className={h.boiler.error ? 'is-warn' : h.boiler.online && h.boiler.relay === true && h.boiler.flame === false ? '' /* CL-10 (audit 06.12.2026): a pause between firings is not a fault */ : (m => m ? `is-${m}` : '')(boilerMark(h.boiler))}><Icon name={!h.boiler.online || h.boiler.relay === null || h.boiler.error ? 'warning' : 'flame'} size={15} />{h.boiler.error ? boilerErrorWords(h.boiler.error, t, 'fx.boiler.error') : !h.boiler.online ? tk(t, 'f.boilerOff') : h.boiler.relay === null ? tk(t, 'b.relayLost') : h.boiler.flame ? tk(t, 'f.burning', { v: setT(h.boiler.flow === null ? null : Math.round(h.boiler.flow), lang) }) : h.boiler.flame === null ? tk(t, 'b.flameUnknown') : h.boiler.relay === true ? t((h.boiler.flow === null ? 'fx.boiler.pause' : 'fx.boiler.pauseFlow') as Key, { v: setT(h.boiler.flow === null ? null : Math.round(h.boiler.flow), lang) }) : tk(t, 'f.rest')}</li>}
         <li><Icon name="thermo" size={15} />{!h.thermostatOnline ? tk(t, 'f.screenOff', { where: thermoWhere(h, t, lang) }) : h.thermostatModeKnown ? tk(t, 'f.screen', { where: thermoWhere(h, t, lang) }) : tk(t, 'f.screenModeUnknown', { where: thermoWhere(h, t, lang) })}</li>

@@ -1034,7 +1034,8 @@
 
 /* 20.11.2026: beyond the widest content column (a 5K screen) the column stays against the rail, the spare room goes to the right */
 /* U-08 / answer 22м (owner, 12.12.2026): on a very wide monitor the page stands in the middle, not pressed to the left with an empty band on the right */
-.hm-shell.is-wide:where(.pw-2400) .hm-main{padding-right:max(var(--ah-pad),var(--ah-safe-r),calc((100% - var(--ah-page-max)) / 2));padding-left:max(var(--ah-pad),calc((100% - var(--ah-page-max)) / 2))}
+/* U05 (audit 22.12.2026): beyond the column's 3360 px the spare room is on the right — centred, the column stood 830 px off the rail at 5120 */
+.hm-shell.is-wide:where(.pw-2400) .hm-main{padding-right:max(var(--ah-pad),var(--ah-safe-r),calc(100% - var(--ah-page-max) - var(--ah-pad)));padding-left:var(--ah-pad)}
 /* ---- the card catalog (20.11.2026): «＋ Добавить карточку», the fields, the preview; on the panel's own tokens ---- */
 .hm-shell .at-add-card-row,.hm-shell .ah-grid>.at-add-card-row{display:flex;justify-content:center;align-items:center;grid-column:1/-1;aspect-ratio:auto;padding:8px 0 4px}
 .hm-shell .at-add-card-row>.at-add-card{flex:0 0 auto}
@@ -1408,6 +1409,8 @@
 @container at-ep (max-width:819px){.hm-shell .at-mt-strip{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:min(86%,340px);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:0;scrollbar-width:none;margin-inline:calc(-1 * var(--at-mt-bleed,0px));padding-bottom:2px}
   .hm-shell .at-mt-strip::-webkit-scrollbar{display:none}.hm-shell .at-mt-strip>.at-mt{scroll-snap-align:start}
   .hm-shell .at-mt-strip.is-1{grid-auto-columns:100%}}
+.hm-shell .at-mt-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:-6px;font-size:.8125rem;font-weight:600;color:var(--ah-muted);font-variant-numeric:tabular-nums}
+.hm-shell .at-mt-arrow{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:var(--ah-tile);color:var(--ah-ink);cursor:pointer}.hm-shell .at-mt-arrow:disabled{opacity:.35;cursor:default}
 .hm-shell .at-mt-strip:focus-visible{outline:2px solid var(--ah-accent,#5e5ce6);outline-offset:4px;border-radius:24px}
 /* U-01 / answer 10 (owner, 12.12.2026): on a tablet, a computer and the TV the alarm and the ring cover the whole screen — big words, the
    camera's frame large, the two actions big enough to hit from the doorway; «Свернуть» (top right) makes it the strip again */
@@ -1440,3 +1443,11 @@
 .hm-shell .at-attn-dev-head strong{white-space:normal}
 .hm-shell .at-attn-dev-parts{display:flex;flex-wrap:wrap;gap:8px}
 .hm-shell .at-attn-dev-parts .hm-pill{min-height:44px}
+
+/* U09 (audit 22.12.2026): the devices without a room — a service card, not a room */
+.hm-shell.ah-shell .hm-room.at-room.is-unassigned{background:transparent;color:var(--ah-ink);border:2px dashed color-mix(in srgb,var(--ah-muted) 55%,transparent);box-shadow:none}
+.hm-shell .hm-room.is-unassigned::after{display:none}.hm-shell .hm-room.is-unassigned .hm-room-top strong{text-shadow:none}.hm-shell .hm-room.is-unassigned .hm-room-bottom small{color:var(--ah-muted);font-size:.875rem;font-weight:600;text-shadow:none}
+
+/* U02 (audit 22.12.2026): the «…» of a tile answers in a whole 44×44 square — round, its corners fell to the tile and switched the light */
+.hm-shell .ah-tile .ah-tile-more{top:8px;right:8px}
+.hm-shell .ah-tile .ah-tile-more::before{inset:-7px;border-radius:0}

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Registry } from '../model/registry.ts';
 import type { Host } from '../runtime/host.ts';
 import type { Tariff } from '../model/config.ts';
@@ -44,5 +45,22 @@ export function MetersStrip({ registry, host, t, lang, now, tariffs }: { registr
   const list = utilityMeters(registry);
   if (!list.length) return null;
   const price = priceNow(tariffs.length ? tariffs : ANRE_TARIFFS, now);
-  return <div className={`at-mt-strip is-${Math.min(list.length, 4)}`} role="group" tabIndex={0} aria-label={w(t, 'title')}>{list.map(m => <Meter key={m.id} m={m} host={host} t={t} lang={lang} now={now} price={price} />)}</div>;
+  return <Strip count={list.length} t={t}>{list.map(m => <Meter key={m.id} m={m} host={host} t={t} lang={lang} now={now} price={price} />)}</Strip>;
+}
+
+/** U05 (audit 22.12.2026): where the cards swipe sideways, the next one only peeked at the edge — now it is said how many there are, with
+ *  arrows for a mouse and a keyboard. Nothing is drawn while all the cards are in view. */
+function Strip({ count, t, children }: { count: number; t: T; children: preact.ComponentChildren }) {
+  const box = useRef<HTMLDivElement>(null), [pos, setPos] = useState({ scroll: false, first: 1, atStart: true, atEnd: false });
+  const step = () => { const el = box.current, card = el?.firstElementChild as HTMLElement | null; return el && card ? card.offsetWidth + (parseFloat(getComputedStyle(el).columnGap) || 0) : 0; };
+  const measure = () => { const el = box.current; if (!el) return; const max = el.scrollWidth - el.clientWidth, atEnd = el.scrollLeft >= max - 2, one = step();
+    const next = { scroll: max > 2, first: atEnd && max > 2 ? count : Math.min(count, one ? Math.round(el.scrollLeft / one) + 1 : 1), atStart: el.scrollLeft <= 2, atEnd };
+    setPos(p => p.scroll === next.scroll && p.first === next.first && p.atStart === next.atStart && p.atEnd === next.atEnd ? p : next); };
+  useEffect(() => { measure(); const el = box.current; if (!el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(measure); ro.observe(el); return () => ro.disconnect(); }, [count]);
+  const move = (dir: 1 | -1) => box.current?.scrollBy({ left: dir * step(), behavior: 'smooth' });
+  const arrow = (dir: 1 | -1) => <button type="button" className="at-mt-arrow" data-keep aria-label={w(t, dir < 0 ? 'prev' : 'next')} disabled={dir < 0 ? pos.atStart : pos.atEnd} onClick={() => move(dir)}><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={dir < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></button>;
+  return <>
+    <div ref={box} className={`at-mt-strip is-${Math.min(count, 4)}`} role="group" tabIndex={0} aria-label={w(t, 'title')} onScroll={measure} onKeyDown={e => { /* the snap pulls a browser's own 40 px arrow step back: a key moves one card */ if (e.target === e.currentTarget && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && pos.scroll) { e.preventDefault(); e.stopPropagation(); move(e.key === 'ArrowLeft' ? -1 : 1); } }}>{children}</div>
+    {pos.scroll && <div className="at-mt-pager">{arrow(-1)}<span aria-live="polite">{w(t, 'of', { i: pos.first, n: count })}</span>{arrow(1)}</div>}
+  </>;
 }

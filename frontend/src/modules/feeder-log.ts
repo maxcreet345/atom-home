@@ -7,6 +7,8 @@ export const clock = (at: number) => { const d = new Date(at * 1000); return `${
 export const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const eventsOf = (log: FeederLog | null, day: string) => (log?.events ?? []).filter(e => dayKey(new Date(e.at * 1000)) === day).sort((a, b) => a.at - b.at);
 export const eatenOn = (log: FeederLog | null, day: string) => eventsOf(log, day).filter(e => e.kind === 'ate').reduce((s, e) => s + e.grams, 0);
+/** U01 (audit 22.12.2026): «0 г» beside «не отвечает» is not a measured zero — what a silent feeder gave may never have reached its journal. */
+export const eatenShown = (grams: number | null, available: boolean): number | null => !available && grams === 0 ? null : grams;
 /** How many minutes the feeder's clock runs ahead of this device's. A plan written as 08:00 fires at 07:00 here when the feeder sits in UTC+3 and the house in UTC+2. */
 export const clockShift = (log: FeederLog | null, now = new Date()) => parseZone(log?.tz) === null ? 0 : Math.round(log!.tz! / 60) + now.getTimezoneOffset();
 /** The feeder's zone as stored or as the server sent it: seconds, or nothing. «undefined», an empty string and NaN (an answer without the field, kept by an older build) are nothing, never a number. */

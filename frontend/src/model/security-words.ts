@@ -139,11 +139,12 @@ export function weakAdvice(info: Pick<DevInfo, 'model'> & Partial<Pick<DevInfo, 
 }
 /** A group's summary: «Всё закрыто · 10»; with something open, alarmed or silent «Внимание: 2 из 10»; when everything is closed (or calm) and only
  *  a battery, a radio or a case needs a look, it says so beside «всё закрыто» instead of an «Внимание» that contradicts it (SC-17). */
-export function groupSummary(t: T, doors: boolean, x: { n: number; bad: number; faults: number; /** W01: the water group's sensors and valves by what they said */ water?: { dry: number; pending: number; open: number } }): string {
+export function groupSummary(t: T, doors: boolean, x: { n: number; bad: number; faults: number; /** U08: with one fault, which device and what: «Левое окно кухни: слабый сигнал» */ one?: string | null; /** W01: the water group's sensors and valves by what they said */ water?: { dry: number; pending: number; open: number } }): string {
   // W01 (audit 22.12.2026): with a sensor that has given no reading «Всё в порядке» would vouch for it — the group says what each part answered
   const pending = x.water?.pending ? sk(t, 'sum.pending', { n: x.water.pending }) : '';
   if (x.bad) return [sk(t, 'sum.bad', { k: x.bad, n: x.n }), pending].filter(Boolean).join(' · ');
-  if (pending) return [x.water!.dry ? sk(t, 'sum.dry', { n: x.water!.dry }) : '', pending, x.water!.open ? sk(t, 'sum.valvesOpen', { n: x.water!.open }) : '', x.faults ? sk(t, 'sum.faults', { k: x.faults }) : ''].filter(Boolean).join(' · ');
+  if (pending) return [x.water!.dry ? sk(t, 'sum.dry', { n: x.water!.dry }) : '', pending, x.water!.open ? sk(t, 'sum.valvesOpen', { n: x.water!.open }) : '', x.faults ? x.one || sk(t, 'sum.faults', { k: x.faults }) : ''].filter(Boolean).join(' · ');
+  if (x.faults === 1 && x.one) return sk(t, doors ? 'sum.closedOne' : 'sum.okOne', { n: x.n, one: x.one });
   if (x.faults) return sk(t, doors ? 'sum.closedFaults' : 'sum.okFaults', { n: x.n, k: x.faults });
   return doors ? sk(t, 'sum.closed', { n: x.n }) : sk(t, 'sum.ok', { n: x.n });
 }

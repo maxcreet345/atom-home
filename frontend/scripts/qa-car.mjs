@@ -142,7 +142,7 @@ try {
       check(`${tag}/${state}: one colour at a time`, tile.cls.includes(` tone-${{ charging: 'on', driving: 'on', door: 'warn', open: 'warn', allopen: 'warn', real: 'warn' }[state] ?? 'none'} `), { cls: tile.cls });
       check(`${tag}/${state}: three buttons, off only without a link`, tile.acts.length === 3 && tile.acts.every(a => / \(off\)$/.test(a) === (state === 'offline')), { acts: tile.acts });
       if (state === 'charging') check(`${tag}: charging — «Стоп», the speed by the relay and when it is full`, tile.acts[2] === 'Стоп' && /^7,4 кВт\s+· до 90 % (завтра )?в \d\d:\d\d · через 4 ч (10|9) мин$/.test(await one('.at-car-tile .at-car-cap')), { cap: await one('.at-car-tile .at-car-cap'), acts: tile.acts });
-      if (state === 'real') check(`${tag}: the relay loaded, the car away — nothing says «charging»`, !/кВт|Заряжается/.test(await one('.at-car-tile')) && tile.acts[2] === 'Лючок', { text: (await one('.at-car-tile')).slice(0, 200) });
+      if (state === 'real') check(`${tag}: the relay loaded, the car away — nothing says «charging»`, !/кВт|Заряжается/.test(await one('.at-car-tile')) && tile.acts[2] === 'Открыть лючок' /* U04 (audit 22.12.2026): the button names the action, not the flap alone */, { text: (await one('.at-car-tile')).slice(0, 200) });
       const l = await layout(page, '.at-car-tile'); check(`${tag}/${state}: tile layout`, !l.length, { l });
       check(`${tag}/${state}: no sideways scroll`, !(await sideways()));
       const s = await small('.at-car-tile button:not(.at-car-open)'); check(`${tag}/${state}: 44 px targets on the tile`, !s.length, { s });
@@ -217,6 +217,11 @@ try {
       await page.locator('.at-setup-ask [data-answer="no"]').click(); await page.waitForTimeout(200); check(`${tag}: «Отмена» sends nothing`, (await sent()).length === 0 && (await q('.at-setup-ask:not(.is-leaving)')).length === 0);
       await press('.at-car-tile [data-car-act="lock"]'); await page.locator('.at-setup-ask [data-answer="yes"]').click(); await page.waitForTimeout(400);
       let log = await sent(); check(`${tag}: «Открыть» sends one unlock to the car's lock`, log.length === 1 && log[0] === `lock.unlock ${B.lock}`, { n: log.length }); check(`${tag}: the refusal is said on the tile`, (await q('.at-car-tile .at-car-cap.is-err')).length === 1);
+      // U04 (audit 22.12.2026): a tap on «Открыть лючок» on Home asks before it moves anything on the car; «Отмена» sends nothing, «Открыть» one command
+      await open('#home', 'parked'); const before = (await sent()).length; await press('.at-car-tile [data-car-act="port"]');
+      const portAsk = await one('.at-setup-ask p'); check(`${tag}: opening the charge port from the tile asks first`, /^Открыть лючок зарядки\?/.test(portAsk) && (await sent()).length === before, { ask: portAsk });
+      await page.locator('.at-setup-ask [data-answer="no"]').click(); await page.waitForTimeout(200); check(`${tag}: the port's «Отмена» sends nothing`, (await sent()).length === before);
+      await press('.at-car-tile [data-car-act="port"]'); await page.locator('.at-setup-ask [data-answer="yes"]').click(); await page.waitForTimeout(400); const portSent = await sent(); check(`${tag}: «Открыть» sends one open_cover to the bound port`, portSent.length === 1 && portSent[0] === `cover.open_cover ${B.port}`, { portSent });
       await open('#home', 'parked'); await press('.at-car-tile [data-car-act="climate"]'); log = await sent(); check(`${tag}: the climate turns on at once`, log.length === 1 && log[0] === `climate.turn_on ${B.climate}`, { n: log.length });
       await open('#home', 'parked'); await page.evaluate(`${R}.querySelector('.at-car-open').click()`); await page.waitForTimeout(500); check(`${tag}: a tap beside the buttons opens the page`, (await q('.at-car-page')).length === 1 && (await page.evaluate(() => location.hash)) === '#car' && (await sent()).length === 0);
       await open('#car', 'door'); await press('[data-car-act="lock"]'); log = await sent(); check(`${tag}: locking does not ask`, log.length === 1 && log[0] === `lock.lock ${B.lock}` && (await q('.at-setup-ask')).length === 0, { n: log.length });

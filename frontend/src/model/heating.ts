@@ -169,6 +169,16 @@ export function houseSet(h: Heating): { value: number | null; shown: number | nu
   // a range: − starts from its low end, + from its high end, so neither raises or lowers every room by surprise
   return !vals.length ? { shown: null, value: null } : min === max ? { shown: min, value: min } : { shown: max, value: max, lo: min, hi: max };
 }
+/** U03 (audit 22.12.2026): why «−» or «+» is off at an end, else — in «Авто» — the band the automation holds: a room at the target is still
+ *  warmed up to target + «вверх» (book/04-automations/HEATING.md, the hysteresis of 09.11). */
+export type LimitNote = { key: 'atMin' | 'atMax'; v: number } | { key: 'band'; lo: number; hi: number };
+export function limitNote(h: Heating, st: { shown: number | null; atMin: boolean; atMax: boolean }): LimitNote | null {
+  if (st.shown === null) return null;
+  if (st.atMin) return { key: 'atMin', v: st.shown };
+  if (st.atMax) return { key: 'atMax', v: st.shown };
+  if (!h.hyst || h.mode !== 'auto' || houseSet(h).lo !== undefined) return null;
+  return { key: 'band', lo: Math.round((st.shown - h.hyst.down) * 10) / 10, hi: Math.round((st.shown + h.hyst.up) * 10) / 10 };
+}
 /** Which scenario card carries «Сейчас»: none while the scenario is unknown or the heating is switched off (nothing is held «now»);
  * in «Ручной» only «Отпуск» applies, the others do not act. */
 export const scenarioNow = (h: Heating, id: string): boolean => (h.system || !h.systemKnown) && h.scenarioKnown && id === h.scenario && (h.mode !== 'manual' || id === 'vacation');

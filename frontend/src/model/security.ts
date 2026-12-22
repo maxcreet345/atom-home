@@ -95,6 +95,8 @@ export function pickValve(ids: string[], chosen: string | undefined, words: (id:
 }
 /** A valve's name in the panel: its device's words, else «Кран воды». */
 export const valveLabel = (v: Valve, fallback: string): string => v.name ?? fallback;
+/** U07 (audit 22.12.2026): an integration's own id («bath_water_valve», «0x00158d…») is no name for a person; the owner's name is never touched. */
+export const technicalId = (s: string): boolean => /^(0x[0-9a-f]{8,}|[a-z0-9]+(_[a-z0-9]+)+)$/.test(s);
 export function readSecurity(reg: Registry, config?: HouseConfig, now: number = Date.now()): Security | null {
   const S = reg.states, ents = reg.entities, devs = reg.devices, areas = reg.areas;
   const areaOf = (id: string) => { const e = ents.find(x => x.entity_id === id), d = e?.device_id ? devs.find(x => x.id === e.device_id) : null; return e?.area_id ?? d?.area_id ?? null; };
@@ -144,7 +146,7 @@ export function readSecurity(reg: Registry, config?: HouseConfig, now: number = 
   const valveIds = Object.keys(S).filter(id => id.startsWith('valve.') && live(id));
   const valveId = pickValve(valveIds, config?.modules.security?.entities?.valve, id => `${id} ${String(S[id].attributes.friendly_name ?? '')} ${String(S[id].attributes.device_class ?? '')}`);
   // the valve's name is its device's, after the room: «Кухня · Кран горячей воды» → «Кран горячей воды» (the entity itself is only «Кран»)
-  const valveName = (id: string) => { const d = devOf(id) as { name?: string | null; name_by_user?: string | null } | null, n = String(d?.name_by_user ?? d?.name ?? '').split(' · ').at(-1)!.replace(/\s*\([^)]*\)/g, '').trim(); return n || null; };
+  const valveName = (id: string) => { const d = devOf(id) as { name?: string | null; name_by_user?: string | null } | null, n = String(d?.name_by_user ?? d?.name ?? '').split(' · ').at(-1)!.replace(/\s*\([^)]*\)/g, '').trim(); return n && (d?.name_by_user || !technicalId(n)) ? n : null; };
   const valveState = (v: string): Valve['state'] => v === 'open' ? 'open' : v === 'closed' ? 'closed' : v === 'opening' || v === 'closing' ? 'moving' : v === 'unavailable' ? 'offline' : 'unknown';
   // W-07: right after a restart the valve's wrapper says «closed» until the valve answers (about a minute); its own switch is still «unknown» then
   const settling = (id: string) => { const sw = `switch.${id.slice(6)}`, fresh = boot !== null ? now - boot < 120000 : now - (ts(S[id].last_changed) ?? 0) < 180000;

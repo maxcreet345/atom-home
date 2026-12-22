@@ -40,6 +40,8 @@
 .hm-shell .at-car-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex:none}
 .hm-shell .at-car-act{min-height:46px;border-radius:999px;background:var(--car-fill);display:flex;align-items:center;justify-content:center;gap:6px;font-size:.8125rem;font-weight:600;padding:0 8px;min-width:0;color:var(--ah-ink)}
 .hm-shell .at-car-act span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm-shell .at-car-act svg{flex:none}
+/* U04 (audit 22.12.2026): «Открыть лючок» names the action and the object — two lines rather than a cut word */
+.hm-shell .at-car-act[data-car-act="port"] span{white-space:normal;line-height:1.15;text-align:left}
 .hm-shell .at-car-act.is-on{background:var(--ah-tint);color:var(--ah-tint-ink)}.hm-shell .at-car-act.is-none{visibility:hidden}
 .hm-shell button.at-car-act{transition:transform .2s var(--ah-spring,ease)}.hm-shell button.at-car-act:active:not(:disabled){transform:scale(.94)}
 @container (max-width:350px){.hm-shell .at-car-act{gap:4px;padding:0 4px;font-size:.78125rem;letter-spacing:-.1px}.hm-shell .at-car-act svg{width:16px;height:16px}}

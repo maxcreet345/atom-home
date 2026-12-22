@@ -5,7 +5,9 @@ import { houseStatus, type StatusInput } from '../src/model/house-status.ts';
 import { byHaDevice, partName } from '../src/model/device-list.ts';
 import { translator } from '../src/i18n/index.ts';
 import type { HomeDevice, EntityRef } from '../src/model/discover.ts';
-import { pendingLeak, readSecurity, forgetWet, seedAlarms, type Security, type Hazard, type Valve } from '../src/model/security.ts';
+import { limitNote } from '../src/model/heating.ts';
+import { eatenShown } from '../src/modules/feeder-log.ts';
+import { technicalId, pendingLeak, readSecurity, forgetWet, seedAlarms, type Security, type Hazard, type Valve } from '../src/model/security.ts';
 import type { Registry } from '../src/model/registry.ts';
 import { groupSummary, hazardWord, sentence, leakValves } from '../src/model/security-words.ts';
 
@@ -148,4 +150,40 @@ test('W03: whether the leak automation works is read from its own state — on, 
     if (state) r.states['automation.bezopasnost_protechka'] = { entity_id: 'automation.bezopasnost_protechka', state, attributes: { id: 'security_leak' }, last_changed: new Date(NOW - 36e5).toISOString() } as never;
     return readSecurity(r, undefined, NOW)!.shutoff; };
   assert.equal(read('on'), true); assert.equal(read('off'), false); assert.equal(read('unavailable'), false); assert.equal(read(), null); forgetWet();
+});
+
+// U01 — a zero from a feeder that does not answer is unknown, not measured
+test('U01: «0 г» of a silent feeder is a dash; a measured zero and any real amount stay', () => {
+  assert.equal(eatenShown(0, false), null, 'not answering: the zero may be only what never reached the journal');
+  assert.equal(eatenShown(0, true), 0, 'answering: nothing eaten is a fact');
+  assert.equal(eatenShown(14, false), 14, 'what was told before it went silent is kept');
+  assert.equal(eatenShown(null, true), null);
+});
+
+// U07 — an integration's own id is not a name
+test('U07: a technical id is recognised, a name a person gave is not', () => {
+  for (const id of ['bath_water_valve', 'kitchen_hot_water_valve', '0x00158d0001a2b3c4']) assert.ok(technicalId(id), id);
+  for (const name of ['Кран воды', 'Water valve', 'Ванная · Кран воды', 'eWeLink', 'MINI-ZB2GS', 'TS0601']) assert.ok(!technicalId(name), name);
+});
+test('U07: a valve named only by its id is called «Кран воды»; the owner’s name is never replaced', () => {
+  const reg = (name: string, byUser: string | null): Registry => ({ areas: [{ area_id: 'bath', name: 'Ванная' }], floors: [], devices: [{ id: 'v1', name, name_by_user: byUser, area_id: 'bath' }] as never, entities: [{ entity_id: 'valve.bath_water_valve', device_id: 'v1' }, { entity_id: 'binary_sensor.bath_leak' }, { entity_id: 'alarm_control_panel.alarmo', platform: 'alarmo' }] as never, states: { 'alarm_control_panel.alarmo': { entity_id: 'alarm_control_panel.alarmo', state: 'disarmed', attributes: {}, last_changed: new Date().toISOString() }, 'binary_sensor.bath_leak': { entity_id: 'binary_sensor.bath_leak', state: 'off', attributes: { device_class: 'moisture' }, last_changed: new Date().toISOString() }, 'valve.bath_water_valve': { entity_id: 'valve.bath_water_valve', state: 'open', attributes: {}, last_changed: new Date().toISOString() } } as never });
+  assert.equal(readSecurity(reg('bath_water_valve', null))!.valves[0].name, null);
+  assert.equal(readSecurity(reg('bath_water_valve', 'bath_water_valve'))!.valves[0].name, 'bath_water_valve');
+  assert.equal(readSecurity(reg('bath_water_valve', 'Ванная · Кран воды'))!.valves[0].name, 'Кран воды');
+});
+
+// U08 — one fault is told by name, not as a bare count beside «всё закрыто»
+test('U08: with one fault the summary names the device and the fault; with two it counts them', () => {
+  const one = groupSummary(ru, true, { n: 10, bad: 0, faults: 1, one: 'Левое окно кухни: слабый сигнал' });
+  assert.equal(one, 'Всё закрыто · 10 · Левое окно кухни: слабый сигнал');
+  assert.equal(groupSummary(ru, true, { n: 10, bad: 0, faults: 2, one: null }), 'Всё закрыто · 10 · неполадки: 2');
+});
+
+// U03 — the threshold and the ends are said
+test('U03: under the target the threshold of the automation; at an end, the end instead', () => {
+  const h = { mode: 'auto', hyst: { down: 0.6, up: 0.2 }, scenario: 'home', scenarioKnown: true, target: 20, temps: { home: 20 }, rooms: [], ids: { legacy: true } } as never;
+  assert.deepEqual(limitNote(h, { shown: 20, atMin: false, atMax: false }), { key: 'band', lo: 19.4, hi: 20.2 });
+  assert.deepEqual(limitNote(h, { shown: 8, atMin: true, atMax: false }), { key: 'atMin', v: 8 });
+  assert.deepEqual(limitNote(h, { shown: 24, atMin: false, atMax: true }), { key: 'atMax', v: 24 });
+  assert.equal(limitNote(h, { shown: null, atMin: false, atMax: false }), null);
 });
