@@ -51,7 +51,7 @@ try {
     await page.evaluate(() => { location.hash = '#home'; }); await page.waitForTimeout(400);
     // what is NOT a ring (audit 10.11.2026): the bell's entity coming back from «unavailable» or «unknown» with its old ring (the G4 lost Wi-Fi, HA restarted), and the panel catching up with a ring that is twenty minutes old
     const setRing = (state, extra) => page.evaluate(([st, ex]) => { const S = window.fx.states, id = 'event.entrance_doorbell_ring'; S[id] = { ...S[id], state: st, ...(ex ?? {}) }; const other = Object.keys(S).find(k => k.startsWith('sensor.')); S[other] = { ...S[other], last_updated: new Date().toISOString() }; /* the house's own clock is «now» */ window.atomPreview.redraw(); }, [state, extra]);
-    const oldRing = await page.evaluate(() => window.fx.states['event.entrance_doorbell_ring'].state), opened = () => page.evaluate(() => !!document.querySelector('.at-door') || !!document.querySelector('.at-door-ring') || location.hash.includes('entrance_doorbell'));
+    const oldRing = await page.evaluate(() => window.fx.states['event.entrance_doorbell_ring'].state), opened = () => page.evaluate(() => !!document.querySelector('.at-door') || !!document.querySelector('.at-door-ring:not(.at-house-banner)') /* a house notice («не хватает помощников») shares the class, it is not a ring */ || location.hash.includes('entrance_doorbell'));
     for (const gone of ['unavailable', 'unknown']) { await setRing(gone); await page.waitForTimeout(250); await setRing(oldRing); await page.waitForTimeout(600); check(`${label}: the bell back from «${gone}» with its old ring opens nothing`, !(await opened()), oldRing); }
     await setRing(new Date(Date.now() - 20 * 60_000).toISOString()); await page.waitForTimeout(600); check(`${label}: a ring twenty minutes old (the panel was away) opens nothing`, !(await opened()));
     await setRing('unavailable'); await page.waitForTimeout(250);
@@ -75,7 +75,7 @@ try {
     await page.waitForTimeout(500); await shot('ring-banner');
     const banner = await page.evaluate(() => ({ banner: document.querySelector('.at-door-ring')?.textContent ?? null, stillCamera: !!document.querySelector('.at-cam:not(.at-door)') }));
     check(`${label}: banner over another sheet`, !!banner.banner && banner.banner.includes('Звонок в дверь') && banner.stillCamera, JSON.stringify(banner));
-    await page.click('.at-door-ring .hm-pill'); await page.waitForTimeout(500);
+    await page.click('.at-door-ring .is-main'); /* «Открыть видео»: a full-screen ring carries «Свернуть» first (U-01, 12.12.2026) */ await page.waitForTimeout(500);
     const switched = await page.evaluate(() => ({ door: !!document.querySelector('.at-door'), cnt: document.querySelector('.at-door-cnt')?.textContent ?? null }));
     check(`${label}: «open» switches to the doorbell with countdown`, switched.door && !!switched.cnt, JSON.stringify(switched));
     await page.close();

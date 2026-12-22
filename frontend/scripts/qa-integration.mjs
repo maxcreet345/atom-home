@@ -31,6 +31,7 @@ const open = async ({ w = 1070, h = 764, url, tz = 'Europe/Chisinau', touch = w 
   const go = async u => { await page.goto(u); await page.waitForSelector('.at-shell', { timeout: 20000 }); await page.waitForFunction(() => !!window.atomPreview, null, { timeout: 20000 }); await page.waitForTimeout(450); };
   await go(url); return { ctx, page, go };
 };
+const aside = async page => { const c = page.locator('.ah-take.is-full .ah-take-collapse'); if (await c.count()) { await c.click(); await page.waitForTimeout(400); } }; // U-01 (12.12.2026): the full-screen takeover is put away before the page under it is touched
 const H = (hash, q = '') => `${house.origin}/${q}${hash}`, C = (card, scenario, hash, extra = '') => `${cards.origin}/?card=${card}&scenario=${scenario}&theme=light&lang=ru${extra}${hash}`;
 const sent = page => page.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws').length);
 try {
@@ -298,7 +299,9 @@ try {
       if (ok) { const a0 = await active(page), n0 = await sent(page), vertical = await page.evaluate(() => document.activeElement?.getAttribute('aria-orientation') === 'vertical');
         await page.keyboard.press(vertical ? 'ArrowUp' : 'ArrowRight'); await page.waitForTimeout(500);
         check(`${tag}: a slider in a light's sheet keeps its own arrows (focus stays, the value is sent)`, (await active(page)) === a0 && (await sent(page)) > n0, { a0, now: await active(page), sent: (await sent(page)) - n0, vertical });
-        if (vertical) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150); check(`${tag}: …and → leaves a vertical slider for the next control of the sheet`, (await active(page)) !== a0 && await page.evaluate(() => !!document.activeElement?.closest('.hm-sheet')), await active(page)); } }
+        if (vertical) { const n1 = await sent(page); await page.keyboard.press(tv ? 'ArrowRight' : 'ArrowLeft'); await page.waitForTimeout(500);
+          if (tv) check(`${tag}: …and → leaves a vertical slider for the next control of the sheet (U-02: the remote)`, (await active(page)) !== a0 && await page.evaluate(() => !!document.activeElement?.closest('.hm-sheet')), await active(page));
+          else check(`${tag}: …and ← still moves the value: ← → walk on only on a television (U-02)`, (await active(page)) === a0 && (await sent(page)) > n1, { now: await active(page), sent: (await sent(page)) - n1 }); } }
       else check(`${tag}: the light's sheet has a slider`, false, dimm);
       await page.keyboard.press('Tab'); await page.waitForTimeout(100); let inside = true; for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown']) { await page.keyboard.press(k); await page.waitForTimeout(70); const a = await where(page); if (a && !a.sheet) inside = false; }
       check(`${tag}: in a sheet the arrows never leave it for the page underneath`, inside, await where(page)); }
@@ -370,20 +373,24 @@ try {
   // ---- f45: the valve question during a leak, from the room page and from the valve's sheet
   { const { ctx, page, go } = await open({ url: C('security', 'leak', '#systems?device=' + encodeURIComponent('e:valve.bath_water')) });
     await page.evaluate(() => window.atomPreview.setAccept(true));
+    // U-01 (12.12.2026): at this size the leak covers the whole screen; «Свернуть» gives the sheet back
+    check('f45: the full-screen leak offers «Свернуть»', await page.locator('.ah-take.is-full .ah-take-collapse').count() === 1);
+    await page.locator('.ah-take.is-full .ah-take-collapse').click(); await page.waitForTimeout(400);
     const openBtn = page.locator('.hm-sheet button', { hasText: /^Открыть$/ }).first(); const has = await openBtn.count();
     if (has) { await openBtn.click(); await page.waitForTimeout(300);
       const q = await page.evaluate(() => { const c = document.querySelector('.hm-confirm:not(.is-leaving *)'); return c ? { text: c.querySelector('p').textContent, buttons: [...c.querySelectorAll('button')].map(b => b.textContent.trim()), focus: document.activeElement?.textContent?.trim() } : null; });
       check('f45: from the valve\'s sheet, during a leak the question names the leak, first button «Оставить закрытым»', q && /Сейчас протечка/.test(q.text) && /Ванная/.test(q.text) && q.buttons[0] === 'Оставить закрытым' && q.buttons.length === 2, q);
       const n0 = await sent(page); await page.locator('.hm-confirm:not(.is-leaving *) button').first().click(); await page.waitForTimeout(300); check('f45: «Оставить закрытым» sends nothing and closes the question', (await sent(page)) === n0 && await page.evaluate(() => !document.querySelector('.hm-confirm:not(.is-leaving *)'))); }
     else check('f45: the valve\'s sheet has «Открыть»', false, await page.evaluate(() => [...document.querySelectorAll('.hm-sheet button')].map(b => b.textContent.trim()).slice(0, 12)));
-    // the room page
-    await go(C('security', 'leak', '#rooms')); const rooms = await page.locator('.hm-room-grid.is-page button').count(); let found = false;
-    for (let i = 0; i < rooms && !found; i++) { await go(C('security', 'leak', '#rooms')); await page.locator('.hm-room-grid.is-page button').nth(i).click(); await page.waitForTimeout(400); found = (await page.locator('.rm-tile-act', { hasText: /Открыть воду/ }).count()) > 0; }
-    if (found) { await page.evaluate(() => window.atomPreview.setAccept(true)); await page.locator('.rm-tile-act', { hasText: /Открыть воду/ }).first().click(); await page.waitForTimeout(300);
+    // the room page: one button on the valve, «Открыть» (W-18); the full-screen leak is put away first (U-01)
+    const water = page.locator('.rm-tile', { hasText: /Кран/ }).locator('.rm-tile-act', { hasText: /^Открыть$/ });
+    await go(C('security', 'leak', '#rooms')); await aside(page); const rooms = await page.locator('.hm-room-grid.is-page button').count(); let found = false;
+    for (let i = 0; i < rooms && !found; i++) { await go(C('security', 'leak', '#rooms')); await aside(page); await page.locator('.hm-room-grid.is-page button').nth(i).click(); await page.waitForTimeout(400); await aside(page); found = (await water.count()) > 0; }
+    if (found) { await page.evaluate(() => window.atomPreview.setAccept(true)); await water.first().click(); await page.waitForTimeout(300);
       const q = await page.evaluate(() => { const c = document.querySelector('.hm-confirm:not(.is-leaving *)'); return c ? { text: c.querySelector('p').textContent, buttons: [...c.querySelectorAll('button')].map(b => b.textContent.trim()) } : null; });
       check('f45: from the room page too', q && /Сейчас протечка/.test(q.text) && q.buttons[0] === 'Оставить закрытым', q);
       const n0 = await sent(page); await page.locator('.hm-confirm:not(.is-leaving *) button').nth(1).click(); await page.waitForTimeout(400); check('f45: the second button opens the valve', (await cmds(page)).slice(n0).includes('valve.open_valve'), (await cmds(page)).slice(n0)); }
-    else check('f45: a room with «Открыть воду»', false);
+    else check('f45: a room with the water valve\'s «Открыть»', false, await page.evaluate(() => [...document.querySelectorAll('.rm-tile-act')].map(b => b.getAttribute('aria-label') ?? b.textContent)));
     await ctx.close(); }
   // ---- 14. questions, «Back», cold links, saves
   const valveUrl = C('security', 'disarmed', '#systems?device=' + encodeURIComponent('e:valve.bath_water'));
@@ -401,6 +408,7 @@ try {
   // ---- l33: «Выполнить» while another command of the same device is on its way
   { const { ctx, page } = await open({ url: C('security', 'leak', '#systems?device=' + encodeURIComponent('e:valve.bath_water')) });
     await page.evaluate(() => { window.atomPreview.setAccept(true); window.atomPreview.setDelay(1500); });
+    await aside(page);
     const btn = page.locator('.hm-sheet button', { hasText: /^Открыть$/ }).first();
     await btn.click(); await page.waitForTimeout(250); await page.locator('.hm-confirm:not(.is-leaving *) .at-confirm-yes').click(); await page.waitForTimeout(200); // the first command: on its way for 1.5 s
     await btn.click({ force: true }); await page.waitForTimeout(250); const asked = (await state(page)).confirm;
@@ -488,6 +496,9 @@ try {
     await ctx.close(); }
   // ---- several banners at once: the house's alarm first, each reachable
   { const { ctx, page } = await open({ url: C('security', 'leak', '#lights'), init: ALARM });
+    // U-01 (12.12.2026): at this size the alarm covers the screen and what is under it is out of reach, until «Свернуть»
+    check('alarm + module banner together: under the full-screen alarm the module banner is inert', await page.evaluate(() => document.querySelector('.ah-banners > .ah-take.at-house-banner')?.hasAttribute('inert') === true));
+    await aside(page);
     const list = await page.evaluate(() => [...document.querySelectorAll('.hm-shell > .ah-banners > .ah-take')].map(b => { const r = b.getBoundingClientRect(), btn = b.querySelector('button'), br = btn.getBoundingClientRect(), hit = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2); return { alarm: b.classList.contains('is-alarm'), top: Math.round(r.top), bottom: Math.round(r.bottom), reachable: hit === btn || btn.contains(hit), text: b.textContent.slice(0, 30) }; }));
     check('alarm + module banner together: the alarm comes first, they do not cover each other, each button can be pressed', list.length === 2 && list[0].alarm && !list[1].alarm && list[1].top >= list[0].bottom - 2 && list.every(b => b.reachable), list);
     await page.screenshot({ path: resolve(out, 'banners-two-1070.png') });

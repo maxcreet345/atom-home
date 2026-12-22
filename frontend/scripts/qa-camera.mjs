@@ -45,7 +45,7 @@ try {
     const settings = await page.evaluate(() => { const s = document.querySelector('.at-cam'); return { page: s.dataset.page, rows: [...s.querySelectorAll('.ah-row strong')].map(x => x.textContent), kv: [...s.querySelectorAll('.at-cam-kv')].map(x => x.textContent), title: s.querySelector('h2, .at-cam-h3')?.textContent }; });
     check(`${label}: settings page`, settings.page === 'settings' && settings.rows.includes('Время на картинке') && settings.rows.includes('Перевернуть изображение') && settings.kv.some(x => x.includes('Нет карты')) && settings.kv.some(x => x.includes('H.265')), `${settings.title}: ${settings.rows.join(' | ')} // ${settings.kv.join(' | ')}`);
     await page.click('[aria-label="Назад"]'); await page.waitForTimeout(300);
-    await page.click('.at-cam-night'); await page.waitForTimeout(400); const night = await page.evaluate(() => window.atomPreview?.host?.log?.slice(-1)[0] ?? null);
+    await page.click('.at-cam-night'); await page.waitForTimeout(400); const night = await page.evaluate(() => window.atomPreview?.host?.log?.filter(c => c.domain !== 'ws').slice(-1)[0] ?? null); // the command, not a ws read that lands after it
     check(`${label}: night button cycles Auto → On`, !!night && night.service === 'select_option' && night.data.option === 'On', JSON.stringify(night));
     const back = await page.evaluate(() => document.querySelector('.at-cam')?.dataset.page); check(`${label}: back to main`, back === 'main', String(back));
     // closing the lens asks for confirmation; the preview host rejects the command

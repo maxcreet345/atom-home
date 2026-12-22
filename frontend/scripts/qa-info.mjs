@@ -71,7 +71,7 @@ const STATES = {
 };
 // the tile's expected second line per state (the generic tile: «Недоступно» when the card's main field is gone)
 const TILE = {
-  scale: { live: /^Взвешивание · 1 нояб/, nobody: /^Взвешиваний ещё не было/, unavailable: /^Взвешивание · 1 нояб/ /* the last weighing stays true while the scale is out of reach */ },
+  scale: { live: /^(Взвешивание · )?1 нояб\.$/ /* the short form where the full one does not fit (HOME-21) */, nobody: /^Взвешиваний ещё не было/, unavailable: /^(Взвешивание · )?1 нояб\.$/ /* the last weighing stays true while the scale is out of reach */ },
   dashcam: { live: /^Кто-то у машины · (\d\d:\d\d|вчера)/, home: /^Дома · 12,6 В/, collision: /^Удар по машине · /, unavailable: /^Нет связи/ },
   gasmeter: { live: /^Не читается · 970,684 м³/, healthy: /^970,684 м³ · \d\d:\d\d/, unavailable: /^Нет связи/ },
 };
@@ -121,7 +121,7 @@ try {
       // the tile on Home
       if (TILE[fam][state] || state === 'live') {
         await open('#home', { fam, state, stats: fam === 'gasmeter' });
-        const tile = await page.evaluate(([id, R2]) => { const r = eval(R2), el = r.querySelector(`[data-device-key="p:${id}"]`); return el ? { line: el.querySelector('.ah-tile-text small')?.textContent ?? '', name: el.querySelector('.ah-tile-text strong')?.textContent ?? '' } : null; }, [f.id, R]);
+        const tile = await page.evaluate(([id, R2]) => { const r = eval(R2), el = r.querySelector(`[data-device-key="p:${id}"]`); return el ? { line: (n => { n?.querySelector('.ah-fit-probe')?.remove(); return n?.textContent ?? ''; })(el.querySelector('.ah-tile-text small')?.cloneNode(true)) /* FitText keeps a hidden full copy to measure by */, name: el.querySelector('.ah-tile-text strong')?.textContent ?? '' } : null; }, [f.id, R]);
         check(`${tag(fam, state)}:tile`, tile && (!TILE[fam][state] || TILE[fam][state].test(tile.line)), tile ?? {});
         if (fam === 'scale') for (const page2 of ['#home', '#systems', '#rooms?room=none']) { if (page2 !== '#home') await open(page2, { fam, state }); const txt = await page.evaluate(R2 => eval(R2).querySelector('.hm-shell').innerText, R); check(`${tag(fam, state)}:no-weight-on-${page2}`, !WEIGHT.test(txt) && !KG.test(txt), { at: (txt.match(KG) ?? [])[0] }); }
         if (fam === 'scale') await open('#home', { fam, state });
@@ -152,5 +152,6 @@ try {
   check('no-page-errors', errors.length === 0, { errors: errors.slice(0, 10) });
   await writeFile(resolve(base, 'info-catalog', 'qa-report.json'), JSON.stringify({ at: new Date().toISOString(), passed: checks.filter(c => c.p).length, total: checks.length, checks, errors }, null, 1));
   console.log(`${checks.filter(c => c.p).length}/${checks.length}`);
+  if (checks.some(c => !c.p)) process.exitCode = 1; // a failed check must fail the run (it exited 0 until 22.12.2026)
   await browser.close(); server.close();
 }

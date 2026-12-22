@@ -129,5 +129,6 @@ try {
   check('no-page-errors', errors.length === 0, { errors });
   await writeFile(resolve(out, 'qa-report.json'), JSON.stringify({ at: new Date().toISOString(), passed: checks.filter(c => c.p).length, total: checks.length, checks: checks.filter(c => !c.p).concat(checks.filter(c => c.p).map(c => ({ n: c.n, p: true }))), errors }, null, 1));
   console.log(`${checks.filter(c => c.p).length}/${checks.length}`);
+  if (checks.some(c => !c.p)) process.exitCode = 1; // a failed check must fail the run (it exited 0 until 22.12.2026)
   await browser.close(); server.close();
 }

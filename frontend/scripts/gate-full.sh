@@ -20,7 +20,7 @@ sum="$out/SUMMARY.txt"; [ -z "$partial" ] && : > "$sum"; failed=""
 say() { echo "$1"; echo "$1" >> "$sum"; }
 note() { # name, exit code, failed count
   say "[$1] exit $2, failed $3"; if [ "$2" -ne 0 ] || [ "$3" -ne 0 ]; then failed="$failed $1"; fi; }
-count() { n=$(grep -cE '^✘|^✖|"p": false' "$1" 2>/dev/null); echo "${n:-0}"; }
+count() { n=$(grep -cE '^✘|^✖|^FAIL |"p": false' "$1" 2>/dev/null); echo "${n:-0}"; }
 
 if has tsc; then npx tsc --noEmit > "$out/tsc.log" 2>&1; rc=$?; note tsc $rc "$(grep -c 'error TS' "$out/tsc.log")"; fi
 if has test; then npm test > "$out/test.log" 2>&1; rc=$?; n=$(sed -nE 's/^ℹ fail ([0-9]+).*/\1/p' "$out/test.log" | tail -1); note test $rc "${n:-0}"
