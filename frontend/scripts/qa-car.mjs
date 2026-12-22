@@ -163,7 +163,9 @@ try {
       if (tab === 'overview') { await page.evaluate(`${R}.querySelector('.at-car-link').click()`); await page.waitForTimeout(150); check(`${tag}: «Показать все» lists the eleven parts`, (await q('.at-car-parts .at-car-row')).length === 11); }
       for (const r of await roles()) seen.add(r);
       if (tab === 'history') { check(`${tag}: history — a chart of today's charge and the journal`, (await q('.at-car-chart svg .at-car-line')).length === 1 && (await q('.at-car-log li')).length >= 6, { log: await q('.at-car-log li') });
-        await page.evaluate(`${R}.querySelector('.at-car-table').open = true`); await page.waitForTimeout(100); check(`${tag}: history — the table says the same readings`, (await q('.at-car-table tbody tr')).length >= 4); }
+        await page.evaluate(`${R}.querySelector('.at-car-table').open = true`); await page.waitForTimeout(100); // as many rows as the line has points (over eight, every n-th and the last): «at least four» failed in the first minutes after midnight, when «today» has fewer readings
+        const points = ((await q('.at-car-chart .at-car-line', 'getAttribute("d")'))[0] ?? '').match(/[ML]/g)?.length ?? 0, rows = (await q('.at-car-table tbody tr')).length, step = Math.ceil(points / 8), want = points <= 8 ? points : Math.ceil(points / step) + ((points - 1) % step ? 1 : 0);
+        check(`${tag}: history — the table says the same readings`, points >= 1 && rows === want, { points, rows, want }); }
       const l = await layout(page, '.at-car-page'); check(`${tag}/${tab}: layout`, !l.length, { l });
       check(`${tag}/${tab}: no sideways scroll`, !(await sideways()));
       const s = await small('.at-car-page button, .at-car-page summary'); check(`${tag}/${tab}: 44 px targets`, !s.length, { s });

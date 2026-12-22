@@ -123,6 +123,10 @@ for (const theme of ['light', 'dark']) for (const [scenario, sel] of [['disarmed
   const { page, ctx } = await open({ scenario, theme, w, h }); await page.locator(sel).first().click(); await page.waitForTimeout(250);
   const v = await runAxe(page, '.at-sec-ask'); check(`axe question ${scenario}/${theme}/${w}`, !v.length, v); const l = await layout(page, '.at-sec-panel'); check(`layout with the question ${scenario}/${theme}/${w}`, !l.length, l);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); check(`no sideways scroll with the question ${scenario}/${theme}/${w}`, over <= 0, over); await ctx.close(); }
+// 2z. «Протечка · котёл» is a sensor's name: in the water summary it stands in quotes as a sensor, never as a leak of its own (22.12.2026)
+{ const { page, ctx } = await open({}); const set = await page.evaluate(() => { const s = window.atomPreview.host.states(), id = Object.keys(s).find(i => /leak.*(linkquality|lqi)$/.test(i)) ?? null; if (id) window.atomPreview.setStates({ [id]: '40' }); return id; }); await page.waitForTimeout(500);
+  const rows = (await page.locator('.at-osec-devs, .at-sec-page').first().innerText()).replace(/\s+/g, ' '), said = rows.match(/[^·]{0,30}·[^·]{0,40}: слабый сигнал/)?.[0] ?? '';
+  check('one weak water sensor: the summary names it as a sensor', !!set && /датчик «[^»]+»: слабый сигнал/.test(rows), { set, said, rows: rows.slice(0, 500) }); await ctx.close(); }
 // 3a. a sensor that does not answer is never «закрыто» / «сухо»: the tile and the panel say it, the card is not calm, arming warns
 { const home = await open({ scenario: 'silent', hash: '#home' }), tile = home.page.locator('.at-sec-tile');
   check('silent: the tile is not calm', /\bis-warn\b/.test(await tile.getAttribute('class')), await tile.getAttribute('class'));
