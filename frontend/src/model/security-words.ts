@@ -207,6 +207,9 @@ export function valveOpenAsk(s: Security, t: T, v: Valve | null = s.valve): { te
   const wet = s.hazards.filter(h => h.kind === 'leak' && h.alarm), many = s.valves.length > 1 && !!v;
   const name = many && v ? valveLabel(v, sk(t, 'valveName')) : '', what = name && v ? `${name.charAt(0).toLowerCase()}${name.slice(1)}${v.room ? ` (${v.room})` : ''}` : '';
   // W-02 / answer 1А (owner, 12.12.2026): dry again after a leak in the last day — the question names when and where, and asks to look first
+  // a leak sensor that fell silent after «утечка»: nobody has said the floor is dry, and nobody says it is wet now
+  const unsure = wet.length ? [] : s.hazards.filter(h => h.kind === 'leak' && h.unconfirmed);
+  if (unsure.length) return { text: sk(t, many ? 'ask.valveOpenUnsureN' : 'ask.valveOpenUnsure', { t: hm(unsure[0].unconfirmed!), room: unsure.map(h => `${h.room || h.name}${h.spot ? `, ${h.spot}` : ''}`).join('; '), name: what }), leak: true };
   if (!wet.length && s.leak) return { text: sk(t, many ? 'ask.valveOpenAfterN' : 'ask.valveOpenAfter', { t: hm(s.leak.at), place: s.leak.place ? ` (${s.leak.place})` : '', name: what }), leak: true };
   return wet.length ? { text: sk(t, many ? 'ask.valveOpenLeakN' : 'ask.valveOpenLeak', { room: wet.map(h => `${h.room || h.name}${h.spot ? `, ${h.spot}` : ''}`).join('; '), name: what }), leak: true } : { text: sk(t, many ? 'ask.valveOpenN' : 'ask.valveOpen', { name: what }), leak: false };
 }

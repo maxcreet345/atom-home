@@ -9,7 +9,7 @@ import type { Key, T } from '../i18n/index.ts';
 import type { Registry } from '../model/registry.ts';
 import type { HouseConfig } from '../model/config.ts';
 import { errorText, locales, type Lang } from './format.ts';
-import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, hazardDead, pendingLeak, valveLabel, valveTrouble, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
+import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, hazardTone, pendingLeak, valveLabel, valveTrouble, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
 import { houseToday, houseDay, zoneOption } from '../runtime/zone.ts';
 import { hm as clock, announcement, armWarning, devicesWord, failLine, faultWords, groupSummary, joined, guardedNow, guardedSince, signalRow, weakAdvice, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, valveWords, where } from '../model/security-words.ts';
 import { people } from '../model/people.ts';
@@ -55,7 +55,7 @@ export function SecurityTile({ s, registry, config, t, lang, onOpen, offline = f
   const slot = useSlotSize(), listed = !!slot && (slot.size === 'l' || slot.size === 'xl');
   const rows = !listed ? [] : [
     ...s.guarded.map(g => ({ id: g.id, name: where(g, t), now: guardedNow(g, t, hm(g.since, lang)), first: g.open !== false })),
-    ...s.hazards.map(h => ({ id: h.id, name: `${hazardName(h, t)}${h.room ? ` · ${h.room}` : ''}`, now: hazardWord(h, t), first: h.alarm === true || h.silent })),
+    ...s.hazards.map(h => ({ id: h.id, name: `${hazardName(h, t)}${h.room ? ` · ${h.room}` : ''}`, now: hazardWord(h, t), first: h.alarm === true || h.silent || !!h.unconfirmed })),
   ].sort((a, b) => Number(b.first) - Number(a.first));
   // HOME-05 (audit 02.12.2026): without the house the tile said «Снято · Дверь и окна закрыты» as if it knew — a false «all calm» about the alarm.
   // Now it says it does not know and what it last heard; an alarm, gas or water last heard stays as it was (it is never quietened by a lost link).
@@ -160,7 +160,7 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
   // every device of the house's security as a card, by room: the door and windows, gas, the leaks, the valve
   const devs: Dev[] = [
     ...s.guarded.map(g => ({ id: g.id, room: g.room, name: g.name, art: g.kind, info: g, tamper: g.tamper, now: guardedSince(g, t) /* U-12: since when, with the date when not today */, since: g.since, tone: (g.open === null || g.open ? 'is-warn' : '') as Dev['tone'] })),
-    ...s.hazards.map(h => ({ id: h.id, room: h.room, name: hazardName(h, t), art: h.kind, info: h, tamper: null, now: hazardWord(h, t), tone: (h.alarm ? 'is-alarm' : h.silent || hazardDead(h) /* A-01: a dead battery may not raise the alarm */ ? 'is-warn' : '') as Dev['tone'] })),
+    ...s.hazards.map(h => ({ id: h.id, room: h.room, name: hazardName(h, t), art: h.kind, info: h, tamper: null, now: hazardWord(h, t), tone: hazardTone(h) as Dev['tone'] })),
     // motion only tells; a sensor that says nothing is «нет данных», never «тихо»
     ...motion.map(m => ({ id: m.id, room: m.room, name: m.name, art: 'motion' as const, info: null, tamper: null, now: m.on === null ? sk(t, 'noData') : m.on ? sk(t, 'motionNow') : sk(t, 'motionQuiet'), tone: (m.on === null ? 'is-warn' : m.on ? 'is-live' : '') as Dev['tone'] })),
   ];

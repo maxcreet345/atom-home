@@ -65,6 +65,8 @@ function cells(m: RoomModel, t: T, lang: Lang, now: number): Cell[] {
   // W01 (audit 22.12.2026): «сухо» is only about the sensors that said so — one of the room without a reading is counted beside it
   b('leak', 'water', r.leak, x => x.on.length ? [rk(t, 'v.wet'), 'bad'] : x.waiting.length && x.waiting.length + x.silent.length === x.ids.length ? [cap(t('sec.waitFirst')), 'ok'] : x.waiting.length ? [`${rk(t, 'v.dry')} · ${t('sec.sum.pending' as Key, { n: x.waiting.length })}`, 'warn'] : [rk(t, 'v.dry'), 'ok']);
   b('gas', 'flame', r.gas, x => x.on.length ? [rk(t, 'v.gasAlarm'), 'bad'] : [rk(t, 'v.gasOk'), 'ok']);
+  b('smoke', 'flame', r.smoke, x => x.on.length ? [t('sec.st.smoke' as Key), 'bad'] : [rk(t, 'v.gasOk'), 'ok']);
+  b('co', 'flame', r.co, x => x.on.length ? [t('sec.st.co' as Key), 'bad'] : [rk(t, 'v.gasOk'), 'ok']);
   if (r.lux) out.push({ key: 'lux', icon: 'sun', label: rk(t, 'm.lux'), value: r.lux.value === null ? '—' : fmt(r.lux.value, lang), unit: rk(t, 'u.lx'), tone: 'ok' });
   return out;
 }
@@ -72,9 +74,11 @@ function verdict(m: RoomModel, t: T, lang: Lang): { text: string; tone: 'ok' | '
   const r = m.readings, quiet = silence(r), part = quiet === 'part' ? ` · ${rk(t, 'say.part')}` : '';
   // gas, smoke or carbon monoxide before water, as the security card says it (SC-12: a kitchen with both said «Протечка!» only)
   if (r.gas?.on.length) return { text: rk(t, 'say.gas'), tone: 'bad' };
+  if (r.smoke?.on.length) return { text: t('sec.st.smoke' as Key), tone: 'bad' };
+  if (r.co?.on.length) return { text: t('sec.st.co' as Key), tone: 'bad' };
   if (r.leak?.on.length) return { text: rk(t, 'say.leak'), tone: 'bad' };
   // an alarm whose end was never confirmed is not «Всё в порядке»
-  const lost = r.gas?.unconfirmed ?? r.leak?.unconfirmed; if (lost !== undefined) { const word = t('sec.unconfirmed' as Key, { t: hm(lost) }); return { text: word.charAt(0).toUpperCase() + word.slice(1), tone: 'warn' }; }
+  const lost = r.gas?.unconfirmed ?? r.smoke?.unconfirmed ?? r.co?.unconfirmed ?? r.leak?.unconfirmed; if (lost !== undefined) { const word = t('sec.unconfirmed' as Key, { t: hm(lost) }); return { text: word.charAt(0).toUpperCase() + word.slice(1), tone: 'warn' }; }
   const w = worst(r); if (w) return { text: (w.metric === 'humidity' && w.value < 40 ? (m.air.some(x => x.kind === 'humidifier') || m.things.some(x => x.kind === 'humidifier') ? rk(t, 'say.dry') : rk(t, 'say.dryNo', { v: fmt(w.value, lang, 0) }) /* no humidifier in the room: no advice to switch one on */) : w.metric === 'temperature' ? rk(t, `say.temperature.${w.value < 22 ? 'cold' : 'hot'}.${w.tone}`, { v: fmt(w.value, lang, 0) }) /* RL-28: «Холодно — 12°», not «холодно или жарко» */ : rk(t, `say.${w.metric}.${w.tone}`)) + part, tone: w.tone as 'warn' | 'bad' };
   if (r.windows?.on.length) return { text: rk(t, 'say.window') + part, tone: 'warn' };
   // «Всё в порядке» needs readings: with every sensor silent the room says so, with some silent it adds it (as the Air card does)

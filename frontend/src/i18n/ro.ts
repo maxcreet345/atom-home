@@ -803,6 +803,8 @@ export const ro: Dictionary = {
   'room.m.windowsOpen': "Ferestre deschise",
   'room.m.door': "Ușă",
   'room.m.leak': "Inundație",
+  'room.m.smoke': "Fum",
+  'room.m.co': "Monoxid de carbon",
   'room.m.gas': "Gaz",
   'room.m.lux': "Lumină",
   'room.u.ug': "µg",

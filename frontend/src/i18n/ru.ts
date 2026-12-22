@@ -803,6 +803,8 @@ export const ru = {
   'room.m.windowsOpen': "Окна открыты",
   'room.m.door': "Дверь",
   'room.m.leak': "Протечка",
+  'room.m.smoke': "Дым",
+  'room.m.co': "Угарный газ",
   'room.m.gas': "Газ",
   'room.m.lux': "Освещённость",
   'room.u.ug': "мкг",

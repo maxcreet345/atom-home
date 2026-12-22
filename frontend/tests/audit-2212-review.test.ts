@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { discover } from '../src/model/discover.ts';
 import { defaultConfig } from '../src/model/config.ts';
 import { houseStatus } from '../src/model/house-status.ts';
-import { readRoom } from '../src/model/room.ts';
-import { readSecurity, readHazards, leakTile, seedAlarms, keptAlarmIds, askKept, SAFETY_RETRY_MS, forgetWet, secTone, silentOnes, pendingLeak } from '../src/model/security.ts';
-import { leakValves } from '../src/model/security-words.ts';
+import { readRoom, roomHazardOf } from '../src/model/room.ts';
+import { readSecurity, readHazards, leakTile, seedAlarms, keptAlarmIds, askKept, SAFETY_RETRY_MS, hazardTone, leakStands, forgetWet, secTone, silentOnes, pendingLeak } from '../src/model/security.ts';
+import { leakValves, valveOpenAsk } from '../src/model/security-words.ts';
 import { translator } from '../src/i18n/index.ts';
 import type { Registry } from '../src/model/registry.ts';
 
@@ -57,12 +57,16 @@ test('every sensor class × state × history: the reading, the strip, the card, 
     check(w !== 'alarm' || s.items.some(i => i.kind === (cls === 'moisture' ? 'leak' : cls === 'carbon_monoxide' ? 'co' : cls)), `strip has no ${cls}: ${s.items.map(i => i.kind)}`);
     const sec = readSecurity(r, undefined, NOW);
     if (sec) { check((secTone(sec) === 'calm') === calm, `tone=${secTone(sec)}`); check(w !== 'silent' && w !== 'unconfirmed' || silentOnes(sec).length === 1, 'not counted as a fault'); }
-    if (cls === 'moisture' || cls === 'gas') {
-      const cell = readRoom(r, 'kitchen', 'Кухня', null, null, NOW).readings[cls === 'gas' ? 'gas' : 'leak']!;
+    {
+      const cell = readRoom(r, 'kitchen', 'Кухня', null, null, NOW).readings[cls === 'moisture' ? 'leak' : cls === 'carbon_monoxide' ? 'co' : cls as 'gas' | 'smoke']!;
       check((cell.on.length === 1) === (w === 'alarm'), `room on=${cell.on.length}`);
       check(w !== 'silent' && w !== 'unconfirmed' || cell.silent.length === 1 && cell.waiting.length === 0, `room silent=${cell.silent.length} waiting=${cell.waiting.length}`);
       check(!!cell.unconfirmed === (w === 'unconfirmed'), `room unconfirmed=${cell.unconfirmed}`);
     }
+    // the «Охрана» card's row: red for an alarm, amber for a sensor that is lost or whose alarm was never ended, plain otherwise
+    check(hazardTone(z) === (w === 'alarm' ? 'is-alarm' : calm ? '' : 'is-warn'), `row tone=${hazardTone(z)}`);
+    check(leakStands(readHazards(r, undefined, NOW)) === (cls === 'moisture' && (w === 'alarm' || w === 'unconfirmed')), 'leak stands');
+    check(roomHazardOf([], 'kitchen', 'Кухня', readHazards(r, undefined, NOW)) === (w === 'alarm' ? (cls === 'moisture' ? 'leak' : 'gas') : null), 'room tile');
     if (cls === 'moisture') { const tile = leakTile(readHazards(r, undefined, NOW)); check(tile.state === (w === 'alarm' ? 'wet' : w === 'dry' ? 'dry' : 'unsure'), `tile=${tile.state}`); }
   }
   assert.deepEqual(bad, []);
@@ -111,7 +115,7 @@ test('a tablet ten minutes slow still says in time that the water did not stop: 
   assert.match(leakValves(s, ru, NOW - 10 * MIN + s.skew!)[0], /не закрылся|перекройте/i);
 });
 
-test('a failed question for the kept alarms is asked again, an integration without the record is not pestered', async () => {
+test('a failed question for the kept alarms is asked again, a limited number of times', async () => {
   forgetWet();
   const run = async (answers: Array<() => Promise<{ alarms?: Record<string, unknown> }>>) => {
     const waits: number[] = []; let asked = 0, got = 0;
@@ -121,6 +125,14 @@ test('a failed question for the kept alarms is asked again, an integration witho
   };
   const fail = () => Promise.reject({ code: 'unknown_error' }), ok = () => Promise.resolve({ alarms: {} });
   assert.deepEqual(await run([fail, fail, ok]), { asked: 3, got: 1, waits: SAFETY_RETRY_MS.slice(0, 2) });
-  assert.deepEqual(await run([() => Promise.reject({ code: 'unknown_command' })]), { asked: 1, got: 0, waits: [] });
+  // while Atom Home is still starting the command is not there yet: that too is asked again
+  assert.deepEqual(await run([() => Promise.reject({ code: 'unknown_command' }), ok]), { asked: 2, got: 1, waits: SAFETY_RETRY_MS.slice(0, 1) });
   assert.deepEqual(await run([fail]), { asked: 1 + SAFETY_RETRY_MS.length, got: 0, waits: SAFETY_RETRY_MS });
+});
+
+test('opening the valve after a leak sensor fell silent: the question does not say the leak is over, nor that it is wet now', () => {
+  forgetWet(); seedAlarms({ [ID]: iso(NOW - 20 * H) });
+  const sec = readSecurity(reg({ [ID]: { state: 'unavailable', cls: 'moisture', changed: NOW - 13 * H } }, { valve: 'closed' }), undefined, NOW)!;
+  const ask = valveOpenAsk(sec, ru);
+  assert.equal(ask.leak, true); assert.match(ask.text, /не отвечает/); assert.match(ask.text, /Проверьте, что там сухо/); assert.doesNotMatch(ask.text, /Сейчас протечка/);
 });

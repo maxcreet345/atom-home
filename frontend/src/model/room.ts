@@ -6,7 +6,8 @@ import { airRooms, toneOf, type Tone, type HumidityScale, optionsFor, type AirRo
 import type { Heating, HeatRoom } from './heating.ts';
 import type { Vacuum } from './vacuum.ts';
 import { applianceOf } from './plug.ts';
-import { readHazards, pendingLeak } from './security.ts';
+import { readHazards, pendingLeak, type Hazard } from './security.ts';
+import type { HomeDevice } from './discover.ts';
 
 export type Metric = 'temperature' | 'humidity' | 'co2' | 'pm25';
 export interface Num { id: string; value: number | null; tone: Tone }
@@ -14,7 +15,7 @@ export interface Num { id: string; value: number | null; tone: Tone }
  * no state until their first alarm (the owner's rule, book SECURITY.md п. 7: «ждёт первого срабатывания», calm, never «не на связи»);
  * `unknown` — not one sensor of the kind says anything. */
 export interface Binary { ids: string[]; on: string[]; silent: string[]; waiting: string[]; unknown: boolean; since: number | null; /** a leak or gas alarm whose end was never confirmed: when it began */ unconfirmed?: number }
-export interface Readings { temperature: Num | null; humidity: Num | null; co2: Num | null; pm25: Num | null; lux: Num | null; motion: Binary | null; windows: Binary | null; door: Binary | null; leak: Binary | null; gas: Binary | null; scale: HumidityScale }
+export interface Readings { temperature: Num | null; humidity: Num | null; co2: Num | null; pm25: Num | null; lux: Num | null; motion: Binary | null; windows: Binary | null; door: Binary | null; leak: Binary | null; gas: Binary | null; smoke: Binary | null; co: Binary | null; scale: HumidityScale }
 export type ThingKind = 'light' | 'kettle' | 'feeder' | 'fountain' | 'fridge' | 'tv' | 'speaker' | 'player' | 'vacuum' | 'washer' | 'dryer' | 'camera' | 'purifier' | 'humidifier' | 'vent' | 'airfryer' | 'boiler' | 'valve' | 'socket' | 'other';
 export interface Thing {
   key: string; kind: ThingKind; name: string; model: string | null; available: boolean;
@@ -83,7 +84,7 @@ export function readRoom(reg: Registry, roomId: string, roomName: string, heatin
     motion: bin((e, dc) => ['motion', 'occupancy', 'presence'].includes(dc ?? '') && !/_zone_\d/.test(e.entity_id)),
     windows: bin((e, dc) => (dc === 'window' || (dc === 'opening' && /window|okn/.test(e.entity_id)))),
     door: bin((e, dc) => ['door', 'opening'].includes(dc ?? '') && /door|dver/.test(e.entity_id)),
-    leak: bin((_, dc) => dc === 'moisture'), gas: bin((_, dc) => dc === 'gas'), scale: air?.scale ?? 'room',
+    leak: bin((_, dc) => dc === 'moisture'), gas: bin((_, dc) => dc === 'gas'), smoke: bin((_, dc) => dc === 'smoke'), co: bin((_, dc) => dc === 'carbon_monoxide'), scale: air?.scale ?? 'room',
   };
   // B-07 (audit 12.12.2026): a plug whose power reading HA files as «diagnostic» (the UPS's and the boiler's ttec plugs) still draws power —
   // its diagnostic power / today's energy stand in for the reading it lacks among its own entities; nothing else of its diagnostics is taken
@@ -144,7 +145,7 @@ export function readRoom(reg: Registry, roomId: string, roomName: string, heatin
 }
 /** Do the room's own readings answer: 'all' — the room has sensors and none of them says anything, 'part' — some do not, null — every one answers (or there are none). */
 export function silence(r: Readings): 'all' | 'part' | null {
-  const nums = [r.temperature, r.humidity, r.co2, r.pm25, r.lux].filter((x): x is Num => !!x), bins = [r.motion, r.windows, r.door, r.leak, r.gas].filter((x): x is Binary => !!x);
+  const nums = [r.temperature, r.humidity, r.co2, r.pm25, r.lux].filter((x): x is Num => !!x), bins = [r.motion, r.windows, r.door, r.leak, r.gas, r.smoke, r.co].filter((x): x is Binary => !!x);
   // one silent window of three is «part» too: the kind still reads «Закрыты», but not every sensor stands behind that word
   const total = nums.length + bins.length, quiet = nums.filter(n => n.value === null).length + bins.filter(b => b.unknown).length, some = bins.some(b => b.silent.length > 0 && !b.unknown);
   return !total || (!quiet && !some) ? null : quiet === total ? 'all' : 'part';
@@ -154,4 +155,10 @@ export function worst(r: Readings): { metric: Metric; tone: Tone; value: number 
   const list = (['co2', 'pm25', 'humidity', 'temperature'] as Metric[]).map(m => ({ m, n: r[m] })).filter(x => x.n && x.n.value !== null && x.n.tone !== 'ok');
   // red first; among the red, a room at 12° or 30° speaks of its temperature before a dry air (RL-28: −12,5° and 0 % said «Сухо — 0 %»)
   const pick = list.find(x => x.n!.tone === 'bad' && x.m !== 'humidity') ?? list.find(x => x.n!.tone === 'bad') ?? list[0]; return pick ? { metric: pick.m, tone: pick.n!.tone, value: pick.n!.value! } : null;
+}
+/** SC-29 (audit 06.12.2026): a room's worst trouble for its tile in the rooms' overview — gas, smoke, water, an open entrance door — as its own
+ *  page says it. The protection sensors are the house's own reading: one that went silent while it said «мокро» is still marked. */
+export function roomHazardOf(devices: HomeDevice[], roomId: string, roomName?: string, hazards: Hazard[] = []): 'gas' | 'leak' | 'door' | null {
+  const on = devices.filter(d => d.enabled && d.roomId === roomId && d.primary.available && d.primary.state === 'on'), wet = (what: 'gas' | 'leak') => !!roomName && hazards.some(h => h.alarm && h.room === roomName && h.kind === what); // a sensor a module card holds is not among the devices
+  return on.some(d => d.kind === 'alarm') || wet('gas') ? 'gas' : on.some(d => d.kind === 'leak') || wet('leak') ? 'leak' : on.some(d => d.kind === 'opening' && (d.primary.deviceClass === 'door' || /door/.test(d.primary.id))) ? 'door' : null;
 }

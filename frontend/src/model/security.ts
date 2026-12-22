@@ -85,11 +85,11 @@ export function seedAlarms(alarms: Record<string, unknown> | undefined, askedWit
 }
 /** how long to wait before the house is asked again for its kept alarms, when the question failed */
 export const SAFETY_RETRY_MS = [5000, 15000, 60000, 300000];
-/** Asks the house for its kept alarms and takes the answer (see `seedAlarms`); a question that failed (Atom Home still loading) is asked again,
- *  a house whose integration has no such record is not pestered. Returns the stop. */
+/** Asks the house for its kept alarms and takes the answer (see `seedAlarms`); a question that failed is asked again a few times — while Atom
+ *  Home is still starting the command itself is not there yet. Returns the stop. */
 export function askKept(ask: () => Promise<{ alarms?: Record<string, unknown> }> | undefined, done: () => void, later: (fn: () => void, ms: number) => unknown = setTimeout, cancel: (timer: never) => void = clearTimeout): () => void {
   let alive = true, timer: unknown;
-  const once = (n: number) => { const asked = keptAlarmIds(); void ask()?.then(r => { if (alive && r?.alarms) { seedAlarms(r.alarms, asked); done(); } }, (e: { code?: string } | undefined) => { if (alive && e?.code !== 'unknown_command' && n < SAFETY_RETRY_MS.length) timer = later(() => once(n + 1), SAFETY_RETRY_MS[n]); }); };
+  const once = (n: number) => { const asked = keptAlarmIds(); void ask()?.then(r => { if (alive && r?.alarms) { seedAlarms(r.alarms, asked); done(); } }, () => { if (alive && n < SAFETY_RETRY_MS.length) timer = later(() => once(n + 1), SAFETY_RETRY_MS[n]); }); };
   once(0);
   return () => { alive = false; cancel(timer as never); };
 }
@@ -245,6 +245,10 @@ export const silentOnes = (s: Security): Array<Guarded | Hazard> => [...s.guarde
 /** W01 (audit 22.12.2026): a leak sensor that answers but has given no reading yet (`unknown` — a new one, or after Zigbee2MQTT restarted):
  *  not dry and not out of reach; it is counted apart until its first «сухо» or «мокро». */
 export const pendingLeak = (h: Pick<Hazard, 'kind' | 'alarm' | 'silent' | 'unconfirmed'>): boolean => h.kind === 'leak' && h.alarm === null && !h.silent && !h.unconfirmed;
+/** a sensor's row on «Охрана»: red for an alarm; amber when it does not answer, when its alarm was never ended, or on a dead battery (A-01) */
+export const hazardTone = (h: Hazard): 'is-alarm' | 'is-warn' | '' => h.alarm ? 'is-alarm' : h.silent || h.unconfirmed || hazardDead(h) ? 'is-warn' : '';
+/** water may still be on the floor: a leak now, or one whose end was never confirmed — «Протечка устранена» is not to be said */
+export const leakStands = (hazards: Hazard[]): boolean => hazards.some(h => h.kind === 'leak' && (h.alarm || h.unconfirmed));
 /** The «Протечки» tile (a home without a Security tile): «сухо» only when every sensor said so. */
 export function leakTile(hazards: Hazard[]): { state: 'wet' | 'unsure' | 'dry'; all: Hazard[]; wet: Hazard[]; lost: Hazard[]; pending: number } {
   const all = hazards.filter(h => h.kind === 'leak'), wet = all.filter(h => h.alarm), lost = all.filter(h => !h.alarm && (h.silent || h.unconfirmed)), pending = all.filter(pendingLeak).length;
