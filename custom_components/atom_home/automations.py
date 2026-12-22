@@ -76,9 +76,11 @@ def automation_rows(hass: HomeAssistant) -> list[dict[str, Any]]:
             "description": description,
             "enabled": state.state == "on",
             "lastTriggered": last.isoformat() if hasattr(last, "isoformat") else (last if isinstance(last, str) else None),
-            "entities": sorted(entities),
-            "devices": sorted(devices),
-            "areas": sorted(areas),
+            # a templated target arrives as a Template object: it names nothing and cannot be ordered — one such automation
+            # took the whole list down (the house's log, 22.12.2026)
+            "entities": sorted(_strings(entities)),
+            "devices": sorted(_strings(devices)),
+            "areas": sorted(_strings(areas)),
         })
     rows.sort(key=lambda r: (not r["enabled"], r["name"].lower()))
     return rows
