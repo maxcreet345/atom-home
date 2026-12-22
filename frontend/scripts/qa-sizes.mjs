@@ -57,10 +57,13 @@ const audit = `slot => {
     const b = el.getBoundingClientRect(); if (!b.width || !b.height) continue;
     const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
     if (own) {
-      const label = (el.textContent || '').trim().slice(0, 30), cs = getComputedStyle(el);
+      const fit = el.classList.contains('ah-fit'), own_ = [...el.childNodes].filter(n => n.nodeType === 3);
+      // FitText keeps a hidden full copy inside itself to measure by: its own words are what is on screen
+      const label = (fit ? own_.map(n => n.textContent).join('') : el.textContent || '').trim().slice(0, 30), cs = getComputedStyle(el);
+      const over = () => { if (!fit) return el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 4; const g = document.createRange(); g.selectNodeContents(own_[0]); return g.getBoundingClientRect().width > el.getBoundingClientRect().width + 2; };
       if (b.right > r.right + 1 || b.bottom > r.bottom + 1 || b.left < r.left - 1 || b.top < r.top - 1) bad.push(['cut', label]);
       if (parseFloat(cs.fontSize) < 11 && !el.closest('svg')) bad.push(['tiny', label, cs.fontSize]);
-      if (!el.closest('svg') && (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 4) && /hidden|clip/.test(cs.overflow + cs.textOverflow)) bad.push(['clipped', label]); // a dial's numerals are drawing: SVG text has no box of its own to measure
+      if (!el.closest('svg') && over() && /hidden|clip/.test(cs.overflow + cs.textOverflow)) bad.push(['clipped', label]); // a dial's numerals are drawing: SVG text has no box of its own to measure
     }
     if (el.matches('button,[role=button],a[href],input,select') && !el.closest('.at-slot-tools') && el.getAttribute('tabindex') !== '-1') {
       const big = el.classList.contains('ah-tile-hit') || (b.width >= r.width - 2 && b.height >= r.height - 2);

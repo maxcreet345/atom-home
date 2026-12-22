@@ -60,7 +60,8 @@
  *      tall: the face, the time and the date under it; 2×2: the face and the whole date; 3×2 and wider: as across ---- */
 .hm-shell .at-slot .ah-clock>.at-vh{width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:inset(50%);top:0;left:0} /* still unseen and read: a box as big as its words, not a 1 px window they overflow */
 .hm-shell .at-slot .ah-clock-nums text{line-height:1}
-.hm-shell .at-slot:not([data-size="s"]) .ah-clock .ah-clock-date{position:static;white-space:normal;overflow:visible;text-overflow:clip;padding:0;line-height:1.25}
+/* the date takes the tile's width, not its own words': sized by itself it never asked for the short form and ran off the tile at 2×1, 1×2 and 3×2 (audit 22.12.2026) */
+.hm-shell .at-slot:not([data-size="s"]) .ah-clock .ah-clock-date{width:100%;min-width:0;box-sizing:border-box;justify-self:stretch;position:static;white-space:normal;overflow:visible;text-overflow:clip;padding:0;line-height:1.25}
 .hm-shell .at-slot .ah-clock-time{display:none;font-weight:600;letter-spacing:-.5px;line-height:1.14;font-variant-numeric:tabular-nums}
 .hm-shell .at-slot[data-size="w"] .ah-clock{grid-template-columns:auto minmax(0,1fr);grid-template-rows:1fr auto auto 1fr;place-items:center start;column-gap:clamp(12px,5cqw,28px);row-gap:2px;padding:8px clamp(12px,5cqw,24px);text-align:left}
 .hm-shell .at-slot[data-size="w"] .ah-clock>:is(svg,.ah-clock-digital){grid-column:1;grid-row:1/5;height:calc(100cqh - 16px);width:auto;aspect-ratio:1}
