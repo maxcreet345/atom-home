@@ -64,7 +64,7 @@ try {
       check(`${vp}:${theme}:${v}:tile-line`, !!tile && want.test(tile.line), tile ?? {});
       // Home's strip: a humidifier that runs without water is said; one that is off, unplugged or fine is not (owner, 22.12.2026)
       const strip = await page.evaluate(`[...${R}.querySelectorAll('.ah-status-chip')].map(c => c.textContent.trim()).filter(x => /Увлажнитель/.test(x) && !/Звук/.test(x))`);
-      check(`${vp}:${theme}:${v}:strip`, v === 'noWater' ? strip.length === 1 && /^Увлажнитель.*: нет воды$/.test(strip[0]) : v === 'offline' || strip.length === 0, { strip });
+      check(`${vp}:${theme}:${v}:strip`, v === 'noWater' ? strip.length === 1 && /^Увлажнитель.*: нет воды$/.test(strip[0]) : v === 'offline' ? strip.every(x => /нет связи|не в сети|не отвечает/i.test(x)) && !strip.some(x => /нет воды|неисправн/i.test(x)) : strip.length === 0, { strip });
       await page.waitForTimeout(250); await shot(`tile-${v}-${theme}`);
       check(`${vp}:${theme}:${v}:no-commands`, (await log()).length === 0, { log: await log() });
     }

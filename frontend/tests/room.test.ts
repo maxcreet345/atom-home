@@ -149,3 +149,13 @@ test('audit 02.12.2026: the cat fountain — «waterless» is the pump\'s pause,
   // the pump says nothing while «Мало воды» still answers: the warning stands, nothing to press
   reg.states['binary_sensor.kitchen_cat_fountain_water_low'].state = 'on'; d = detail(th(), P(reg)); assert.equal(d.status, 'Мало воды — долейте'); assert.equal(d.action, null); assert.equal(quickState(th(), d, t).word, 'Нет данных');
 });
+
+// A humidifier with its factory names: `binary_sensor.*_water_shortage_fault` = «off» means «water is fine», it is not a fault code (review, 23.12.2026)
+test('humidifier: «no water shortage» is never read as a fault; a real fault code is', () => {
+  const add = (reg: Registry, rows: Array<[string, string]>) => { reg.devices.push({ id: 'hum', name: 'Гостиная · Увлажнитель', model: null, manufacturer: null, area_id: 'gostinaia' } as never);
+    for (const [entity_id, state] of rows) { reg.entities.push({ entity_id, device_id: 'hum', area_id: null, name: null, original_name: null, platform: 'x', entity_category: null, disabled_by: null, hidden_by: null } as never); reg.states[entity_id] = { state, attributes: entity_id.startsWith('humidifier.') ? { current_humidity: 40, humidity: 50 } : {}, last_changed: '2026-11-09T12:00:00Z', last_updated: '' } as never; } return reg; };
+  const say = (rows: Array<[string, string]>) => { const reg = add(house(), [['humidifier.living_humidifier', 'on'], ...rows]), room = readRoom(reg, 'gostinaia', 'Гостиная', null, null), th = [...room.air, ...room.things].find(x => x.kind === 'humidifier')!; assert.ok(th, 'the room shows the humidifier'); return detail(th, P(reg)); };
+  assert.equal(say([['binary_sensor.living_humidifier_water_shortage_fault', 'off']]).tone, 'on');
+  assert.equal(say([['binary_sensor.living_humidifier_water_shortage_fault', 'on']]).tone, 'warn');
+  assert.equal(say([['binary_sensor.living_humidifier_water_shortage_fault', 'off'], ['sensor.living_humidifier_fault', 'Pump Failure']]).tone, 'warn');
+});
