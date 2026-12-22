@@ -7,8 +7,10 @@ import { translator } from '../src/i18n/index.ts';
 import type { HomeDevice, EntityRef } from '../src/model/discover.ts';
 import { limitNote } from '../src/model/heating.ts';
 import { eatenShown } from '../src/modules/feeder-log.ts';
-import { technicalId, pendingLeak, readSecurity, forgetWet, seedAlarms, type Security, type Hazard, type Valve } from '../src/model/security.ts';
+import { technicalId, pendingLeak, readSecurity, readHazards, forgetWet, seedAlarms, type Security, type Hazard, type Valve } from '../src/model/security.ts';
 import type { Registry } from '../src/model/registry.ts';
+import { discover } from '../src/model/discover.ts';
+import { defaultConfig } from '../src/model/config.ts';
 import { groupSummary, hazardWord, sentence, leakValves } from '../src/model/security-words.ts';
 
 const ru = translator('ru'), en = translator('en'), ro = translator('ro');
@@ -69,12 +71,12 @@ test('W01: «no reading yet» is a leak sensor in `unknown` — not one out of r
 });
 
 // W02 — an alarm whose end was never confirmed is not forgotten with the page or after 12 hours
-const reg = (leak: string): Registry => ({ areas: [{ area_id: 'bath', name: 'Ванная' }], devices: [], floors: [],
+const reg = (leak: string, since = NOW - 6e4): Registry => ({ areas: [{ area_id: 'bath', name: 'Ванная' }], devices: [], floors: [],
   entities: [['alarm_control_panel.alarmo', 'alarmo'], ['binary_sensor.bath_leak_water_leak', 'mqtt']].map(([entity_id, platform]) => ({ entity_id, device_id: null, area_id: 'bath', name: null, original_name: null, platform, entity_category: null, disabled_by: null, hidden_by: null })),
   states: { 'alarm_control_panel.alarmo': { state: 'disarmed', attributes: {}, last_changed: new Date(NOW - 36e5).toISOString(), last_updated: '' },
-    'binary_sensor.bath_leak_water_leak': { state: leak, attributes: { device_class: 'moisture', friendly_name: 'Ванная · Датчик протечки' }, last_changed: new Date(NOW - 6e4).toISOString(), last_updated: '' } } }) as unknown as Registry;
+    'binary_sensor.bath_leak_water_leak': { state: leak, attributes: { device_class: 'moisture', friendly_name: 'Ванная · Датчик протечки' }, last_changed: new Date(since).toISOString(), last_updated: '' } } }) as unknown as Registry;
 const NOW = Date.parse('2026-12-22T12:00:00+02:00');
-const leakOf = (state: string, now = NOW) => readSecurity(reg(state), undefined, now)!.hazards[0];
+const leakOf = (state: string, now = NOW, since?: number) => readSecurity(reg(state, since), undefined, now)!.hazards[0];
 
 test('W02: after the page restarts, what the house kept brings the leak back as the last reading', () => {
   forgetWet(); assert.equal(leakOf('unavailable').alarm, null, 'a page that saw nothing knows nothing');
@@ -85,8 +87,8 @@ test('W02: after the page restarts, what the house kept brings the leak back as 
 
 test('W02: more than 12 hours later the alarm is no longer full-screen, and it is said that its end was not confirmed', () => {
   forgetWet(); seedAlarms({ 'binary_sensor.bath_leak_water_leak': '2026-12-21T21:00:00+02:00' });
-  for (let i = 0; i < 2; i++) { const h = leakOf('unavailable'); assert.equal(h.alarm, null); assert.equal(h.unconfirmed, NOW - 15 * 36e5); }
-  const s = readSecurity(reg('unavailable'), undefined, NOW)!;
+  for (let i = 0; i < 2; i++) { const h = leakOf('unavailable', NOW, NOW - 13 * 36e5); assert.equal(h.alarm, null); assert.equal(h.unconfirmed, NOW - 15 * 36e5); }
+  const s = readSecurity(reg('unavailable', NOW - 13 * 36e5), undefined, NOW)!;
   const item = houseStatus(input({ security: s }), ru).items[0];
   assert.equal(item.kind, 'protectLost'); assert.match(item.text, /^Ванная · датчик протечки: после тревоги .*21:00 нет связи$/);
   assert.match(hazardWord(s.hazards[0], ru), /^отбой после тревоги .*21:00 не подтверждён$/);
@@ -109,7 +111,7 @@ test('W03: before any valve answers it is «проверяем краны», nev
   assert.equal(sentence(two('open', 'open', true, Date.now() - 1000), en, 1, false), 'Ванная. Checking the valves');
   assert.equal(sentence(two('open', 'open', true, Date.now() - 1000), ro, 1, false), 'Ванная. Verificăm robinetele');
   assert.deepEqual(leakValves(two('closed', 'open'), ru, NOW), ['Кран горячей воды (Кухня): закрыт', 'Кран воды (Ванная): ещё открыт']);
-  assert.deepEqual(leakValves(two('moving', 'unknown'), ru, NOW), ['Кран горячей воды (Кухня): закрывается', 'Кран воды (Ванная): положение неизвестно']);
+  assert.deepEqual(leakValves(two('moving', 'unknown'), ru, NOW), ['Кран горячей воды (Кухня): поворачивается', 'Кран воды (Ванная): положение неизвестно']);
   assert.deepEqual(leakValves(two('closed', 'closed'), ru, NOW), [], 'all shut: the sentence already says it');
 });
 
@@ -201,13 +203,18 @@ test('a plug or a relay named after what it feeds takes no photo (the owner\'s r
 
 // without a security panel (no Alarmo, or it has not loaded) the protection that does not answer must still be said, not hidden under «всё спокойно»
 test('G03: a silent leak or gas sensor is named in a house without a security panel too', () => {
-  const sensor = (key: string, kind: HomeDevice['kind'], state: string, deviceClass: string): HomeDevice => ({ ...dev(key, kind, state, null), available: state !== 'unavailable' && state !== 'unknown', primary: { ...ref(key.replace(/^e:/, ''), state), deviceClass, available: state !== 'unavailable' && state !== 'unknown' } });
-  const s = houseStatus(input({ devices: [sensor('e:binary_sensor.kitchen_leak', 'leak', 'unavailable', 'moisture')] }), ru);
-  assert.deepEqual(s.items.map(i => i.kind), ['protectLost']); assert.equal(s.items[0].tone, 'danger'); assert.match(s.items[0].text, /^Кухня · .*не отвечает$/);
-  const two = houseStatus(input({ devices: [sensor('e:binary_sensor.kitchen_leak', 'leak', 'unavailable', 'moisture'), sensor('e:binary_sensor.kitchen_gas', 'alarm', 'unavailable', 'gas')] }), ru);
-  assert.equal(two.items[0].text, 'Защита не отвечает: 2'); assert.equal(two.items.length, 1);
-  const tap = houseStatus(input({ devices: [sensor('e:valve.kitchen', 'valve', 'unavailable', '')] }), ru);
-  assert.deepEqual(tap.items.map(i => i.kind), ['protectLost']); assert.equal(tap.items[0].text, 'Кухня · кран воды не отвечает');
-  // a leak sensor that answers but has no reading yet (`unknown`) is not lost (W01)
-  assert.deepEqual(houseStatus(input({ devices: [sensor('e:binary_sensor.kitchen_leak', 'leak', 'unknown', 'moisture')] }), ru).items.filter(i => i.kind === 'protectLost'), []);
+  const home = (rows: Array<[string, string, string]>): Registry => ({ areas: [{ area_id: 'kitchen', name: 'Кухня' }], devices: [], floors: [],
+    entities: rows.map(([entity_id]) => ({ entity_id, device_id: null, area_id: 'kitchen', name: null, original_name: null, platform: 'mqtt', entity_category: null, disabled_by: null, hidden_by: null })),
+    states: Object.fromEntries(rows.map(([id, state, cls]) => [id, { state, attributes: { device_class: cls }, last_changed: new Date(NOW - 6e4).toISOString(), last_updated: '' }])) }) as unknown as Registry;
+  const told = (rows: Array<[string, string, string]>) => houseStatus(input({ hazards: readHazards(home(rows), undefined, NOW), devices: discover(home(rows), defaultConfig('Дом')).devices }), ru).items.filter(i => i.kind !== 'nolink');
+  forgetWet();
+  const one = told([['binary_sensor.kitchen_leak', 'unavailable', 'moisture']]);
+  assert.deepEqual(one.map(i => i.kind), ['protectLost']); assert.equal(one[0].tone, 'danger'); assert.match(one[0].text, /^Кухня · .*не отвечает$/);
+  const two = told([['binary_sensor.kitchen_leak', 'unavailable', 'moisture'], ['binary_sensor.kitchen_gas', 'unavailable', 'gas']]);
+  assert.equal(two[0].text, 'Защита не отвечает: 2'); assert.equal(two.length, 1);
+  const tap = told([['valve.kitchen', 'unavailable', 'water']]);
+  assert.deepEqual(tap.map(i => i.kind), ['protectLost']); assert.equal(tap[0].text, 'Кухня · кран воды не отвечает');
+  // a leak sensor that answers but has no reading yet (`unknown`) is not lost (W01); a gas sensor in `unknown` is
+  assert.deepEqual(told([['binary_sensor.kitchen_leak', 'unknown', 'moisture']]), []);
+  assert.deepEqual(told([['binary_sensor.kitchen_gas', 'unknown', 'gas']]).map(i => i.kind), ['protectLost']);
 });

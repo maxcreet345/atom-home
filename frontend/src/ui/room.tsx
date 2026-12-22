@@ -17,6 +17,7 @@ import type { Host } from '../runtime/host.ts';
 import type { Commands } from '../runtime/commands.ts';
 import type { Key, T } from '../i18n/index.ts';
 import { rk, fmt, watts, detail, quickState, GUARDED } from './room-words.ts';
+import { hm } from '../model/security-words.ts';
 import type { Lang } from './format.ts';
 import { NO_ROOM } from '../model/discover.ts';
 import type { Security } from '../model/security.ts';
@@ -55,7 +56,7 @@ function cells(m: RoomModel, t: T, lang: Lang, now: number): Cell[] {
   const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
   // not one sensor of the kind answers: «Не отвечает» (the Security card's word), never a state. Some do not: the known state stays and the
   // count of the silent ones stands beside it, amber — «Закрыты · 1 без связи» (a red «Вода!» stays red)
-  const b = (key: string, icon: string, x: Binary | null, word: (x: Binary) => [string, Cell['tone'], string?]) => { if (!x) return; const [v, tone, label] = x.unknown ? [cap(t('sec.silent')), 'muted' as const] : word(x), part = !x.unknown && x.silent.length ? ` · ${rk(t, 'v.silentN', { n: x.silent.length })}` : '';
+  const b = (key: string, icon: string, x: Binary | null, word: (x: Binary) => [string, Cell['tone'], string?]) => { if (!x) return; const [v, tone, label] = x.unconfirmed !== undefined && !x.on.length ? [cap(t('sec.unconfirmed' as Key, { t: hm(x.unconfirmed) })), 'warn' as const] : x.unknown ? [cap(t('sec.silent')), 'muted' as const] : word(x), part = !x.unknown && x.silent.length ? ` · ${rk(t, 'v.silentN', { n: x.silent.length })}` : '';
     out.push({ key, icon, label: label ?? rk(t, `m.${key}`), value: v + part, tone: part && tone !== 'bad' ? 'warn' : tone }); };
   b('motion', 'motion', r.motion, x => x.on.length ? [rk(t, 'v.motionYes'), 'on'] : [rk(t, 'v.motionNo', { ago: ago(x.since, now, t) }), 'ok']);
   b('windows', 'blinds', r.windows, x => x.on.length ? [x.ids.length > 1 ? rk(t, 'v.winOf', { n: x.on.length, all: x.ids.length }) : rk(t, 'v.winOpen'), 'warn', x.ids.length > 1 ? rk(t, 'm.windowsOpen') : undefined] : [rk(t, 'v.winClosed'), 'ok']);
@@ -72,6 +73,8 @@ function verdict(m: RoomModel, t: T, lang: Lang): { text: string; tone: 'ok' | '
   // gas, smoke or carbon monoxide before water, as the security card says it (SC-12: a kitchen with both said «Протечка!» only)
   if (r.gas?.on.length) return { text: rk(t, 'say.gas'), tone: 'bad' };
   if (r.leak?.on.length) return { text: rk(t, 'say.leak'), tone: 'bad' };
+  // an alarm whose end was never confirmed is not «Всё в порядке»
+  const lost = r.gas?.unconfirmed ?? r.leak?.unconfirmed; if (lost !== undefined) { const word = t('sec.unconfirmed' as Key, { t: hm(lost) }); return { text: word.charAt(0).toUpperCase() + word.slice(1), tone: 'warn' }; }
   const w = worst(r); if (w) return { text: (w.metric === 'humidity' && w.value < 40 ? (m.air.some(x => x.kind === 'humidifier') || m.things.some(x => x.kind === 'humidifier') ? rk(t, 'say.dry') : rk(t, 'say.dryNo', { v: fmt(w.value, lang, 0) }) /* no humidifier in the room: no advice to switch one on */) : w.metric === 'temperature' ? rk(t, `say.temperature.${w.value < 22 ? 'cold' : 'hot'}.${w.tone}`, { v: fmt(w.value, lang, 0) }) /* RL-28: «Холодно — 12°», not «холодно или жарко» */ : rk(t, `say.${w.metric}.${w.tone}`)) + part, tone: w.tone as 'warn' | 'bad' };
   if (r.windows?.on.length) return { text: rk(t, 'say.window') + part, tone: 'warn' };
   // «Всё в порядке» needs readings: with every sensor silent the room says so, with some silent it adds it (as the Air card does)

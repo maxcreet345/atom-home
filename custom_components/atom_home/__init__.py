@@ -291,7 +291,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     def note_safety(event) -> None:
         safety.changed(event.data["entity_id"], event.data.get("new_state"))
 
-    safety_unsubs = (hass.bus.async_listen("state_changed", note_safety), async_at_started(hass, callback(lambda running: safety.reconcile(running.states.async_all("binary_sensor")))))
+    @callback
+    def note_rename(event) -> None:
+        if event.data.get("action") == "update" and event.data.get("old_entity_id"):
+            safety.renamed(event.data["old_entity_id"], event.data["entity_id"])
+
+    safety_unsubs = (hass.bus.async_listen("state_changed", note_safety), hass.bus.async_listen("entity_registry_updated", note_rename), async_at_started(hass, callback(lambda running: safety.reconcile(running.states.async_all("binary_sensor")))))
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"safety": safety, "safety_unsubs": safety_unsubs, "air_tasks": air_tasks, "layouts": layouts, "store": store, "state": state, "alarms": scheduler, "light_sleep": sleep, "timer_done": timer_done, "panel_log": panel_log, "log_store": log_store, "log_budget": Budget(), "check_helpers": check_helpers, "helpers_lease": Lease(time.monotonic), "helpers_unsub": async_at_started(hass, check_helpers)}
     hass.data[DOMAIN]["_version"] = version
 

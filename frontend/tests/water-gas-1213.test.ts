@@ -178,8 +178,10 @@ test('review: a child-lock switch in «unknown» does not make a shut valve «у
 test('review: a wet sensor silent for more than 12 hours lets the alarm go; smoke is not called «утечка»', () => {
   forgetWet();
   const row = { id: 'binary_sensor.kitchen_leak_sink_water_leak', area: 'kitchen', attrs: { device_class: 'moisture', friendly_name: 'Кухня · Датчик протечки (раковина) Влага' } };
-  readSecurity(house([{ ...row, state: 'on', changed: NOW - 13 * 36e5 }]), undefined, NOW);
-  assert.equal(readSecurity(house([{ ...row, state: 'unavailable' }]), undefined, NOW)!.hazards.find(h => h.kind === 'leak')!.alarm, null);
+  readSecurity(house([{ ...row, state: 'on', changed: NOW - 14 * 36e5 }]), undefined, NOW);
+  // wet 14 h ago, silent for one minute only: the 12 hours are counted from the silence, the alarm stands (review of 22.12.2026)
+  assert.equal(readSecurity(house([{ ...row, state: 'unavailable', changed: NOW - 6e4 }]), undefined, NOW)!.hazards.find(h => h.kind === 'leak')!.alarm, true);
+  assert.equal(readSecurity(house([{ ...row, state: 'unavailable', changed: NOW - 13 * 36e5 }]), undefined, NOW)!.hazards.find(h => h.kind === 'leak')!.alarm, null);
   assert.equal(hazardWord({ stale: true, what: 'smoke', kind: 'gas' } as never, t), 'не отвечает · последнее — тревога!');
 });
 

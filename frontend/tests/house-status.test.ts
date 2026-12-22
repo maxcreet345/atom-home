@@ -10,6 +10,7 @@ import type { Heating, HeatRoom } from '../src/model/heating.ts';
 import type { Vacuum } from '../src/model/vacuum.ts';
 
 const ru = translator('ru'), en = translator('en'), ro = translator('ro');
+import { readHazards, forgetWet } from '../src/model/security.ts';
 const ref = (id: string, state: string, extra: Partial<EntityRef> = {}): EntityRef => ({ id, domain: id.split('.')[0], deviceClass: null, name: id, kind: null, state, attributes: {}, unit: null, available: state !== 'unavailable', lastChanged: '', ...extra });
 const dev = (key: string, kind: HomeDevice['kind'], state: string, extra: Partial<HomeDevice> = {}): HomeDevice => ({ key, kind, name: key, roomId: 'kitchen', icon: null, photo: null, art: null, favorite: false, order: 0, enabled: true, available: state !== 'unavailable', primary: ref(key.replace(/^e:/, ''), state), controls: [], metrics: [], parameters: [], diagnostics: [], manufacturer: null, model: null, haDeviceId: null, section: null, ...extra });
 const ROOMS: Record<string, string> = { kitchen: 'Кухня', bath: 'Ванная', kids: 'Детская' };
@@ -44,8 +45,13 @@ test('the alarm, the entry delay, gas, smoke, CO and water are danger and open �
   assert.equal(houseStatus(input({ security: security('disarmed', [], [hazard('l1', 'leak', 'Ванная', true)]) }), ro).items[0].text, 'Inundație · Ванная'); // U-10 (audit 12.12.2026): «scurgere» reads as a drain
 });
 
+/** the protection sensors as the panel reads them without a security model (model/security.ts readHazards), from a real registry */
+const sensors = (rows: Array<[string, string, string, string]>) => { forgetWet(); return readHazards({ areas: [{ area_id: 'bath', name: 'Ванная' }, { area_id: 'kitchen', name: 'Кухня' }], devices: [], floors: [],
+  entities: rows.map(([entity_id, , , area_id]) => ({ entity_id, device_id: null, area_id, name: null, original_name: null, platform: 'mqtt', entity_category: null, disabled_by: null, hidden_by: null })),
+  states: Object.fromEntries(rows.map(([id, state, device_class]) => [id, { state, attributes: { device_class }, last_changed: new Date().toISOString(), last_updated: '' }])) } as never); };
+
 test('without a security model the house\'s own leak and gas sensors still count, and open «Устройства → Внимание»', () => {
-  const s = houseStatus(input({ devices: [dev('e:binary_sensor.leak', 'leak', 'on', { roomId: 'bath' }), dev('e:binary_sensor.gas', 'alarm', 'on', { primary: ref('binary_sensor.gas', 'on', { deviceClass: 'gas' }) })] }), ru);
+  const s = houseStatus(input({ hazards: sensors([['binary_sensor.leak', 'on', 'moisture', 'bath'], ['binary_sensor.gas', 'on', 'gas', 'kitchen']]), devices: [dev('e:binary_sensor.leak', 'leak', 'on', { roomId: 'bath' }), dev('e:binary_sensor.gas', 'alarm', 'on', { primary: ref('binary_sensor.gas', 'on', { deviceClass: 'gas' }) })] }), ru);
   assert.deepEqual(kinds(s), ['gas', 'leak']); assert.equal(s.items[1].text, 'Протечка · Ванная'); assert.deepEqual(s.items[1].place, { section: 'systems', filter: 'attention' });
 });
 
@@ -81,7 +87,7 @@ test('devices without link: only those a person relies on, grouped; one opens it
   const three = houseStatus(input({ devices: ['light', 'socket', 'fan'].map((k, i) => dev(`e:x.${i}`, k as HomeDevice['kind'], 'unavailable')) }), ru);
   assert.equal(three.items[0].text, '3 устройства без связи'); assert.equal(three.items[0].count, 3); assert.deepEqual(three.items[0].place, { section: 'systems', filter: 'attention' });
   // G03 (audit 22.12.2026): a leak sensor is protection — it is named on its own as a danger, not counted as one more device without connection
-  assert.deepEqual(kinds(houseStatus(input({ devices: ['light', 'socket', 'leak'].map((k, i) => dev(`e:x.${i}`, k as HomeDevice['kind'], 'unavailable')) }), ru)), ['protectLost', 'nolink']);
+  assert.deepEqual(kinds(houseStatus(input({ hazards: sensors([['binary_sensor.x', 'unavailable', 'moisture', 'bath']]), devices: ['light', 'socket', 'leak'].map((k, i) => dev(i === 2 ? 'e:binary_sensor.x' : `e:x.${i}`, k as HomeDevice['kind'], 'unavailable')) }), ru)), ['protectLost', 'nolink']);
   assert.equal(houseStatus(input({ devices: Array.from({ length: 5 }, (_, i) => dev(`e:x.${i}`, 'light', 'unavailable')) }), ru).items[0].text, '5 устройств без связи');
   assert.equal(houseStatus(input({ devices: Array.from({ length: 21 }, (_, i) => dev(`e:x.${i}`, 'light', 'unavailable')) }), ru).items[0].text, '21 устройство без связи');
   assert.equal(houseStatus(input({ devices: ['light', 'socket'].map((k, i) => dev(`e:x.${i}`, k as HomeDevice['kind'], 'unavailable')) }), en).items[0].text, '2 devices without connection');

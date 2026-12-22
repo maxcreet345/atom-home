@@ -65,6 +65,32 @@ class Ledger(unittest.TestCase):
         ledger.changed(LEAK, None)
         self.assertEqual(ledger.alarms, {})
 
+    def test_the_start_stays_the_first_one_while_the_sensor_stays_wet(self):
+        ledger, _ = self.make()
+        ledger.changed(LEAK, St("on"))
+        ledger.changed(LEAK, St("unavailable", device_class=None))
+        ledger.changed(LEAK, St("on", at=T.replace(hour=15)))  # back after a restart, still wet
+        self.assertEqual(ledger.alarms, {LEAK: T.isoformat()})
+
+    def test_a_renamed_silent_sensor_keeps_its_alarm_in_either_order_of_events(self):
+        new = "binary_sensor.boiler_room_water_leak"
+        for removed_first in (False, True):
+            here = {LEAK}
+            ledger, saved = self.make(known=lambda e: e in here)
+            ledger.changed(LEAK, St("on"))
+            ledger.changed(LEAK, St("unavailable", device_class=None))
+            here.clear(), here.add(new)
+            steps = [lambda: ledger.renamed(LEAK, new), lambda: ledger.changed(LEAK, None)]
+            for step in reversed(steps) if removed_first else steps:
+                step()
+            self.assertEqual(ledger.alarms, {new: T.isoformat()}, f"removed first: {removed_first}")
+            self.assertEqual(saved[-1], {"alarms": {new: T.isoformat()}})
+
+    def test_renaming_a_sensor_without_an_alarm_notes_nothing(self):
+        ledger, saved = self.make()
+        ledger.renamed(LEAK, "binary_sensor.other")
+        self.assertEqual((ledger.alarms, saved), ({}, []))
+
     def test_what_was_stored_badly_is_ignored(self):
         for stored in (None, {"alarms": []}, {"alarms": {LEAK: 5}}, "x"):
             self.assertEqual(self.make(stored)[0].alarms, {})

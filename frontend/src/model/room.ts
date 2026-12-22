@@ -6,13 +6,14 @@ import { airRooms, toneOf, type Tone, type HumidityScale, optionsFor, type AirRo
 import type { Heating, HeatRoom } from './heating.ts';
 import type { Vacuum } from './vacuum.ts';
 import { applianceOf } from './plug.ts';
+import { readHazards, pendingLeak } from './security.ts';
 
 export type Metric = 'temperature' | 'humidity' | 'co2' | 'pm25';
 export interface Num { id: string; value: number | null; tone: Tone }
 /** `silent` — the sensors that do not answer (`unavailable`; `unknown` too, except a leak sensor); `waiting` — leak sensors in `unknown`: they have
  * no state until their first alarm (the owner's rule, book SECURITY.md п. 7: «ждёт первого срабатывания», calm, never «не на связи»);
  * `unknown` — not one sensor of the kind says anything. */
-export interface Binary { ids: string[]; on: string[]; silent: string[]; waiting: string[]; unknown: boolean; since: number | null }
+export interface Binary { ids: string[]; on: string[]; silent: string[]; waiting: string[]; unknown: boolean; since: number | null; /** a leak or gas alarm whose end was never confirmed: when it began */ unconfirmed?: number }
 export interface Readings { temperature: Num | null; humidity: Num | null; co2: Num | null; pm25: Num | null; lux: Num | null; motion: Binary | null; windows: Binary | null; door: Binary | null; leak: Binary | null; gas: Binary | null; scale: HumidityScale }
 export type ThingKind = 'light' | 'kettle' | 'feeder' | 'fountain' | 'fridge' | 'tv' | 'speaker' | 'player' | 'vacuum' | 'washer' | 'dryer' | 'camera' | 'purifier' | 'humidifier' | 'vent' | 'airfryer' | 'boiler' | 'valve' | 'socket' | 'other';
 export interface Thing {
@@ -67,9 +68,14 @@ export function readRoom(reg: Registry, roomId: string, roomName: string, heatin
   // readings: the Air card's own choice of sensor per room (docs/AIR.md), so the strip and «Воздух» never disagree
   const air = airRooms(reg, [{ id: roomId, name: roomName }], houseRooms ? optionsFor(houseRooms) : undefined)[0];
   const num = (m: Metric, r: { entity: string; value: number | null } | null): Num | null => r ? { id: r.entity, value: r.value, tone: r.value === null ? 'ok' : toneOf(m, r.value, air?.scale ?? 'room') } : null;
-  const bin = (test: (e: EntityRow, dc: string | null) => boolean): Binary | null => { const list = rows.filter(e => e.entity_id.startsWith('binary_sensor.') && test(e, dcOf(reg, e))); if (!list.length) return null; const st = list.map(e => reg.states[e.entity_id]); const on = list.filter(e => reg.states[e.entity_id].state === 'on').map(e => e.entity_id); const since = Math.max(...st.map(s => Date.parse(s.last_changed) || 0));
-    const waiting = list.filter(e => reg.states[e.entity_id].state === 'unknown' && dcOf(reg, e) === 'moisture').map(e => e.entity_id), silent = list.filter(e => !['on', 'off'].includes(reg.states[e.entity_id].state) && !waiting.includes(e.entity_id)).map(e => e.entity_id);
-    return { ids: list.map(e => e.entity_id), on, silent, waiting, unknown: silent.length === list.length, since: since || null }; };
+  // a leak or gas sensor says what the whole house says of it (model/security.ts readHazards): a kept alarm, an end not confirmed
+  const hazards = new Map(readHazards(reg, undefined, now).map(h => [h.id, h]));
+  const bin = (test: (e: EntityRow, dc: string | null) => boolean): Binary | null => { const list = rows.filter(e => e.entity_id.startsWith('binary_sensor.') && test(e, dcOf(reg, e))); if (!list.length) return null; const st = list.map(e => reg.states[e.entity_id]); const hz = (e: EntityRow) => hazards.get(e.entity_id);
+    const on = list.filter(e => hz(e) ? !!hz(e)!.alarm : reg.states[e.entity_id].state === 'on').map(e => e.entity_id); const since = Math.max(...st.map(s => Date.parse(s.last_changed) || 0));
+    const waiting = list.filter(e => hz(e) ? pendingLeak(hz(e)!) : reg.states[e.entity_id].state === 'unknown' && dcOf(reg, e) === 'moisture').map(e => e.entity_id);
+    const silent = list.filter(e => { const h = hz(e); return h ? (h.silent && !h.alarm) || !!h.unconfirmed : !['on', 'off'].includes(reg.states[e.entity_id].state) && !waiting.includes(e.entity_id); }).map(e => e.entity_id);
+    const unconfirmed = list.map(e => hz(e)?.unconfirmed).find(v => v !== undefined);
+    return { ids: list.map(e => e.entity_id), on, silent, waiting, unknown: silent.length === list.length, since: since || null, ...(unconfirmed !== undefined ? { unconfirmed } : {}) }; };
   const luxRow = rows.find(e => e.entity_id.startsWith('sensor.') && dcOf(reg, e) === 'illuminance');
   const readings: Readings = {
     temperature: num('temperature', air?.temperature ?? null), humidity: num('humidity', air?.humidity ?? null), co2: num('co2', air?.co2 ?? null), pm25: num('pm25', air?.pm25 ?? null),

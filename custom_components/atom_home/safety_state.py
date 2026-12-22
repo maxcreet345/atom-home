@@ -2,7 +2,8 @@
 
 A sensor that reports «утечка» and then falls silent kept its alarm only in the memory of an open panel: another tablet, a reload or
 twelve hours lost it. The integration notes when such a sensor turns on and forgets it only when the same sensor says off (or is removed
-from the house); «unavailable» and «unknown» keep the note. The panel reads it, nothing here commands anything.
+from the house); «unavailable» and «unknown» keep the note, and a renamed sensor takes it along. The panel reads it, nothing here commands
+anything.
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ class SafetyState:
     def __init__(self, load: Callable[[], Any], save: Callable[[Callable[[], dict]], None], known: Callable[[str], bool]) -> None:
         self._load, self._save, self._known = load, save, known
         self.alarms: dict[str, str] = {}
+        self._gone: dict[str, str] = {}  # taken out with its entity id: a rename may still claim it
 
     async def async_load(self) -> None:
         data = await self._load()
@@ -31,16 +33,25 @@ class SafetyState:
         if state is None:
             # an integration that reloads takes its entities away for a moment: only one gone from the house is forgotten
             if entity_id in self.alarms and not self._known(entity_id):
+                self._gone[entity_id] = self.alarms[entity_id]
                 self._drop(entity_id)
             return
         if state.state == "off":
+            self._gone.pop(entity_id, None)
             if entity_id in self.alarms:
                 self._drop(entity_id)
         elif state.state == "on" and state.attributes.get("device_class") in CLASSES:
-            since = state.last_changed.isoformat()
-            if self.alarms.get(entity_id) != since:
-                self.alarms[entity_id] = since
+            # the first «on» is the alarm's start: after a restart or a lost link the sensor is «on» anew while the floor is as wet as before
+            if entity_id not in self.alarms:
+                self.alarms[entity_id] = state.last_changed.isoformat()
                 self._save(self._data)
+
+    def renamed(self, old: str, new: str) -> None:
+        """The entity's id was changed in Home Assistant: the note goes with it, whichever of the two events came first."""
+        since = self.alarms.pop(old, None) or self._gone.pop(old, None)
+        if since is not None:
+            self.alarms[new] = since
+            self._save(self._data)
 
     def reconcile(self, states: list[Any]) -> None:
         """Once Home Assistant is up: what already stands on, and what dried while the integration was not running."""

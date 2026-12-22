@@ -29,15 +29,15 @@ export const joined = (...parts: string[]): string => parts.map(p => p.trim()).f
 export const failLine = (prefix: string, reason: string): string => reason.includes(':') ? reason : `${prefix}: ${reason}`;
 /** W03 (audit 22.12.2026): what the card may say about a leak that still has water running — never that it is being shut: nothing here has
  *  confirmed it. With the house's automation off, the person is told at once. */
-const leakKey = (s: Security, now: number = Date.now()): string => allShut(s) ? (s.valves.length > 1 ? 'say.leakShutN' : 'say.leakShut') : !s.valves.length ? 'say.leakNoValve' : s.shutoff === false ? 'say.leakManual'
+const leakKey = (s: Security, now: number = Date.now() + (s.skew ?? 0)): string => allShut(s) ? (s.valves.length > 1 ? 'say.leakShutN' : 'say.leakShut') : !s.valves.length ? 'say.leakNoValve' : s.shutoff === false ? 'say.leakManual'
   : now - leakFrom(s, now) > SHUT_WAIT_MS ? 'say.leakLate' /* the wait is over and water still runs: the header says what to do — on «Охрана» there is no takeover to say it */ : 'say.leak';
 /** When the standing leak began, as the panel knows it. */
-export const leakFrom = (s: Security, now: number = Date.now()): number => Math.min(now, ...s.hazards.filter(h => h.kind === 'leak' && h.alarm).map(h => h.seen ?? h.since ?? now));
+export const leakFrom = (s: Security, now: number = Date.now() + (s.skew ?? 0)): number => Math.min(now, ...s.hazards.filter(h => h.kind === 'leak' && h.alarm).map(h => h.seen ?? h.since ?? now));
 /** How long the house is given to close a valve before the panel says it did not. */
 export const SHUT_WAIT_MS = 90000;
 /** Each valve's own answer while water is detected, until every one is shut: only `closed` is «закрыт»; one that is not after SHUT_WAIT_MS, or
  *  does not answer, is to be shut by hand. */
-export function leakValves(s: Security, t: T, now: number = Date.now()): string[] {
+export function leakValves(s: Security, t: T, now: number = Date.now() + (s.skew ?? 0)): string[] {
   const wet = s.hazards.filter(h => h.kind === 'leak' && h.alarm); if (!wet.length || !s.valves.length || allShut(s)) return [];
   const late = now - leakFrom(s, now) > SHUT_WAIT_MS, many = s.valves.length > 1;
   return s.valves.map(v => { const label = valveLabel(v, sk(t, 'valveName')), name = `${label}${many && v.room ? ` (${v.room})` : ''}`;
