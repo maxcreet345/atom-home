@@ -101,7 +101,7 @@ for (const [w, h, dev] of DEVICES) for (const theme of ['light', 'dark']) for (c
   const text = await page.locator(SHEET).innerText(); check('bare: no «0 °C», no «0 мин»', !/(^|\s)0\s*(°C|мин)/.test(text), text.slice(0, 200)); await ctx.close(); }
 { const { page, ctx } = await open({ scenario: 'fault' });
   check('fault: no program can be started', await page.locator('.at-af-prog:not(:disabled)').count() === 0); check('fault: said in words', (await page.locator('.at-kt-status').textContent()).includes('Неисправность')); await ctx.close(); }
-{ const { page, ctx } = await open({ scenario: 'long' }); check('long: 6:52 ч', (await page.locator('.at-af-time').textContent()).replace(/\s/g, '') === '6:52ч', await page.locator('.at-af-time').textContent()); await ctx.close(); }
+{ const { page, ctx } = await open({ scenario: 'long' }); check('long: 6 ч 52 мин (AP-30, 06.12.2026: hours and minutes in words, not «6:52 ч»)', (await page.locator('.at-af-time').textContent()).replace(/\s/g, '') === '6ч52мин', await page.locator('.at-af-time').textContent()); await ctx.close(); }
 { const { page, ctx } = await open({ scenario: 'idle' }); await page.locator('.at-kt-gear').click(); await page.locator('[data-fryer-switch="autoKeep"] button').click(); await page.waitForTimeout(300);
   check('a setting is one switch call', JSON.stringify(await log(page)) === JSON.stringify(['switch.turn_off:auto_keep_warm']), await log(page)); await ctx.close(); }
 // 3. three languages: no key shown raw, nothing cut

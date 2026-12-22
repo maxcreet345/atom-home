@@ -29,9 +29,11 @@ const toast = page => page.locator('.hm-toast:not(.is-leaving)').innerText().cat
 // 1. the valve on its room's page, by the owner's rule (ROUND-2 «Decided», as in «Безопасность»): shutting the water is ONE tap and never asks,
 // opening always asks («Вода пойдёт сразу»). The check that stood here before round 2 expected a question on closing too — it was written
 // against the wrong rule (it followed the sheet's `confirm` flag); it now tests the rule itself.
-for (const [scenario, label, service, ask] of [['disarmed', 'Перекрыть воду', 'valve.close_valve', null], ['leak', 'Открыть воду', 'valve.open_valve', /Вода пойдёт сразу/]]) for (const [w, h, dev] of [[1070, 764, 'pad'], [360, 792, '13R']]) {
+// W-18 (13.12.2026): the room's valve says the words of «Безопасность» — one button, «Закрыть» or «Открыть» (not «Перекрыть воду» / «Открыть воду»)
+for (const [scenario, label, service, ask] of [['disarmed', 'Закрыть', 'valve.close_valve', null], ['leak', 'Открыть', 'valve.open_valve', /Вода пойдёт сразу/]]) for (const [w, h, dev] of [[1070, 764, 'pad'], [360, 792, '13R']]) {
   const { page, ctx, errors } = await open({ card: 'security', scenario, room: 'vannaia', w, h, accept: true }), tag = `${scenario}/${dev}`;
-  const btn = page.locator('.rm-tile-act', { hasText: label });
+  const small = page.locator('.ah-take.is-full button', { hasText: 'Свернуть' }); if (await small.count()) { await small.click(); await page.waitForTimeout(400); } /* U-01, 12.12.2026: on a tablet the leak covers the whole screen */
+  const btn = page.locator('.rm-tile-act', { hasText: new RegExp(`^${label}$`) });
   check(`valve button «${label}» ${tag}`, await btn.count() === 1, await page.locator('.rm-tile-act').allInnerTexts());
   if (await btn.count()) { await btn.click(); await page.waitForTimeout(300);
     const q = await page.locator('.hm-confirm:not(.is-leaving *)').count() ? await page.locator('.hm-confirm:not(.is-leaving *)').innerText() : '', first = await sent(page);

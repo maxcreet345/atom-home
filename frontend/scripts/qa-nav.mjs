@@ -169,9 +169,12 @@ for (const [w, h] of [[568, 320], [320, 568]]) for (const lang of ['ru', 'ro', '
   await page.evaluate(() => { location.hash = '#systems'; }); await page.waitForTimeout(400);
   await page.fill('.at-search', 'протечк'); await page.waitForTimeout(250);
   check('devices: the search still finds a leak sensor', (await kinds()).includes('leak'), await kinds());
+  // DM2-03: one silent reading of a device that answers is no attention — a whole silent sensor is (a leak sensor, both of its entities)
+  await page.evaluate(() => window.atomPreview.setStates({ 'binary_sensor.kitchen_leak_sink_water_leak': 'unavailable', 'update.kitchen_leak_sink': 'unavailable' }));
   await page.fill('.at-search', ''); await page.click('.at-sys-attn'); await page.waitForTimeout(300);
   const attn = await kinds();
-  check('devices: «Внимание» still lists a sensor that does not answer', attn.some(k => SENSOR.includes(k)), attn);
+  check('devices: «Внимание» lists a sensor that does not answer', attn.includes('leak'), attn);
+  check('devices: …and not a presence sensor whose zones alone are silent', !attn.includes('motion'), attn);
   check('devices: no page error', errors.length === 0, errors);
   await ctx.close();
 }
@@ -180,7 +183,7 @@ for (const scenario of ['disarmed', 'armedOpen', 'triggered']) {
   // the page's four tabs (1.48.0): the device groups stand on «Датчики», the cameras' way on «Обзор» — every tab's part at once, as qa-security sees them
   const { page, ctx, errors } = await open({ card: 'security', scenario, hash: '#security', init: () => { window.__secAllTabs = true; } });
   const g = await page.evaluate(() => ({ groups: [...document.querySelectorAll('.at-osec-group-h')].map(h => (h.querySelector(':scope > span') ?? h).textContent) /* the group's name; its summary («Всё закрыто · 10») stands beside it in <small> */, cams: document.querySelector('.at-sec-cams')?.textContent ?? null, keys: [...document.querySelectorAll('.at-osec-key')].length }));
-  check(`security/${scenario}: the alarm's keys, the devices in groups, the way to the cameras`, g.keys === 2 && g.groups.includes('Двери и окна') && g.groups.includes('Вода') && g.groups.includes('Газ и дым') && /Камеры/.test(g.cams ?? ''), g);
+  check(`security/${scenario}: the alarm's keys, the devices in groups, the way to the cameras`, g.keys === 2 && g.groups.includes('Двери и окна') && g.groups.includes('Вода') && g.groups.includes('Газ') /* G-03, 12.12.2026: «Газ и дым» only where there is smoke or CO; this house has gas alone */ && !g.groups.includes('Газ и дым') && /Камеры/.test(g.cams ?? ''), g);
   if (scenario === 'triggered') check('security/triggered: the group with the alarm comes first', g.groups[0] === 'Двери и окна', g.groups);
   await page.click('.at-sec-cams'); await page.waitForTimeout(400);
   check(`security/${scenario}: the cameras' way leads to «Камеры»`, (await hash(page)) === '#camera', await hash(page));

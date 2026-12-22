@@ -193,8 +193,8 @@ const ALARM = 'alarm_control_panel.alarmo', active = page => page.evaluate(() =>
   check('…and «Закрыть» shuts the water at once', l.length === 2 && l[1].c === 'valve.close_valve', l); check('errors l85', !errors.length, errors); await ctx.close(); }
 // f23: a valve that does not answer says so and gets no command; `unknown` still may be shut
 { const { page, ctx, errors } = await open({ scenario: 'disarmed' }); await page.evaluate(() => { window.atomPreview.host.setAccept(true); window.atomPreview.setStates({ 'valve.bath_water': 'unavailable' }); }); await page.waitForTimeout(250);
-  const card = await page.locator('.at-sec-valve').innerText(), st = await page.evaluate(() => ({ off: document.querySelector('.at-sec-valve-btn').disabled, warn: document.querySelector('.at-sec-valve .at-osec-now').classList.contains('is-warn') }));
-  check('an unavailable valve says «Кран не отвечает», amber, its button is off', /Кран не отвечает/.test(card) && st.off && st.warn, [card, st]);
+  const card = await page.locator('.at-sec-valve').innerText(), st = await page.evaluate(() => ({ off: !document.querySelector('.at-sec-valve .at-sec-valve-btn'), /* W-18, 13.12.2026: a valve that does not answer offers no button */ warn: document.querySelector('.at-sec-valve .at-osec-now').classList.contains('is-warn') }));
+  check('an unavailable valve says «Кран не отвечает», amber, it offers no button, nothing is sent', /Кран не отвечает/.test(card) && st.off && st.warn && (await sent(page)).length === 0, [card, st]);
   await page.locator('.at-sec-valve-btn').click({ force: true }).catch(() => {}); await page.waitForTimeout(250); check('…and nothing is sent to it', (await sent(page)).length === 0, await sent(page));
   await page.screenshot({ path: `${out}/valve-offline.png` });
   await page.evaluate(() => window.atomPreview.setStates({ 'valve.bath_water': 'unknown' })); await page.waitForTimeout(250);
@@ -249,10 +249,10 @@ for (const off of [-300000, 300000]) { const { page, ctx } = await open({ scenar
   await page.locator('.at-osec-dev-hit').first().click(); await page.waitForTimeout(150); const open1 = await page.locator('.at-osec-dev.is-open .at-osec-rows').innerText();
   check('…and its opened card lists no signal or battery either', !/Сигнал|Батарея/.test(open1), open1); await ctx.close(); }
 // l58: the feed is read again when the link to the house returns
-{ const { page, ctx, errors } = await open({ scenario: 'away' }); const reads = () => page.evaluate(() => window.atomPreview.host.log.filter(x => x.domain === 'ws' && x.service === 'logbook/get_events').length);
+{ const { page, ctx, errors } = await open({ scenario: 'away' }); /* two feeds read the logbook now — «Журнал» and «Вода и газ»: counted per list of entities */ const reads = () => page.evaluate(() => { const by = {}; for (const x of window.atomPreview.host.log) if (x.domain === 'ws' && x.service === 'logbook/get_events') { const k = String(x.data?.entity_ids); by[k] = (by[k] ?? 0) + 1; } return Object.values(by); });
   const first = await reads(); await page.evaluate(() => window.atomPreview.setOnline(false)); await page.waitForTimeout(250); const offline = await reads();
   await page.evaluate(() => window.atomPreview.setOnline(true)); await page.waitForTimeout(350); const again = await reads();
-  check('the feed asks the logbook once, not while offline, and again when the link returns', first === 1 && offline === 1 && again === 2, [first, offline, again]);
+  check('each feed asks the logbook once, not while offline, and once more when the link returns', first.length > 0 && first.every(n => n === 1) && offline.every(n => n === 1) && again.length === first.length && again.every(n => n === 2), [first, offline, again]);
   check('…and still shows its events', await page.locator('.at-osec-ev').count() > 0); check('errors l58', !errors.length, errors); await ctx.close(); }
 // l126: a refusal with the house's own reason is one sentence with one colon
 { const { page, ctx } = await open({ scenario: 'disarmed' }); await page.evaluate(() => window.atomPreview.setRefusal({ code: 'service_validation_error', message: 'Охрана занята' })); await page.locator('.at-sec-main').click(); await page.waitForTimeout(400);
@@ -320,8 +320,9 @@ for (const [w, h, theme, lang] of [[320, 568, 'light', 'ru'], [568, 320, 'dark',
   await vacKey(page).click(); await page.waitForTimeout(200); await page.locator('.at-sec-ask-yes').click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(400);
   const e = await page.locator('.at-osec-control .at-sec-err').innerText().catch(() => ''), free = await vacKey(page).evaluate(b => b.getAttribute('aria-busy') === null && b.getAttribute('aria-disabled') === null), l1 = await sent(page);
   check('ST-06 / CODEX-011: a refused date write arms nothing, says why, frees «Отпуск»', l1.length === 1 && l1[0].c === 'input_datetime.set_datetime' && e === 'Дом отклонил команду: Помощник занят' && free, { l1, e, free });
+  await page.waitForTimeout(600); /* a double tap's second half is swallowed for 450 ms after a question is answered (SC-25): a person who tries again comes later */
   await vacKey(page).click(); await page.waitForTimeout(200); await page.locator('.at-sec-ask-yes').click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(400); const l2 = await sent(page);
-  check('ST-06: …and a new intent works (date, then the arming)', l2.length === 3 && l2[1].c === 'input_datetime.set_datetime' && l2[2].c === 'alarm_control_panel.alarm_arm_vacation', l2); check('errors ST-06 refusal', !errors.length, errors); await ctx.close(); }
+  check('ST-06: …and a new intent works (date, then the arming)', l2.length === 3 && l2[1].c === 'input_datetime.set_datetime' && l2[2].c === 'alarm_control_panel.alarm_arm_vacation', l2.map(x => x.c)); check('errors ST-06 refusal', !errors.length, errors); await ctx.close(); }
 // ST-06 acceptance 4: the alarm panel is lost between the date write and its answer — exactly the one write already begun, no arming,
 // «Не получилось: Нет связи с охраной», the key free
 { const { page, ctx, errors } = await open({ scenario: 'disarmed' }); await page.evaluate(() => { const h = window.atomPreview.host, orig = h.call.bind(h); h.setAccept(true); h.call = (d, s, data) => { if (d === 'input_datetime') { h.log.push({ domain: d, service: s, data }); return new Promise(ok => { window.__dateDone = ok; }); } return orig(d, s, data); }; });
@@ -400,7 +401,7 @@ for (const st of ['unavailable', 'unknown']) for (const theme of ['light', 'dark
 }
 
 // 14.11.2026: two valves (the kitchen's hot water for the house and the bathroom's): a card each with its device's name and room, each button
-// commands its own valve, opening asks and names which valve, the room filter keeps the room's valve, «Перекрыть воду» shuts every open one
+// commands its own valve, opening asks and names which valve, the room filter keeps the room's valve, the takeover offers no manual shut-off (13.12.2026)
 for (const theme of ['light', 'dark']) for (const [w, h, dev] of [[360, 792, '13R'], [792, 360, '13R-land'], [764, 1070, 'pad-port'], [1070, 764, 'pad'], [1024, 768, 'open-land'], [1440, 900, 'mac'], [1920, 1080, 'hd']]) for (const scenario of ['twoValves', 'twoLeak']) {
   const { page, ctx, errors } = await open({ w, h, theme, scenario }), tag = `two valves ${dev}/${theme}/${scenario}`;
   const l = await layout(page, '.at-sec-panel'); check(`layout ${tag}`, !l.length, l);
@@ -442,12 +443,11 @@ for (const theme of ['light', 'dark']) for (const [w, h, dev] of [[360, 792, '13
   check('errors two leak', !errors.length, errors); await ctx.close(); }
 { const { page, ctx, errors } = await open({ scenario: 'twoLeak', hash: '#home' }); await page.evaluate(() => { window.atomPreview.host.setAccept(true); location.hash = '#lights'; }); await page.waitForTimeout(500);
   const b = await page.evaluate(() => [...document.querySelectorAll('.ah-take.is-alarm button')].map(x => x.textContent.trim()));
-  check('two valves, a leak: the takeover offers «Перекрыть воду» while one valve is open', b[0] === 'Перекрыть воду', b);
-  await page.locator('.ah-take.is-alarm button', { hasText: 'Перекрыть воду' }).click(); await page.waitForTimeout(350); let l = await sent(page);
-  check('…and it shuts the open one (the kitchen\'s is already shut)', l.length === 1 && l[0].c === 'valve.close_valve' && l[0].id === 'valve.bath_water', l);
+  // owner, 13.12.2026: the house shuts the water itself — the takeover never asks a person to, whatever stands open
+  check('two valves, a leak: the takeover says it and offers «Показать», not «Перекрыть воду»', !b.includes('Перекрыть воду') && b.includes('Показать'), b);
   await page.evaluate(() => window.atomPreview.setStates({ 'valve.kitchen_hot_water_valve': 'open', 'valve.bath_water': 'open' })); await page.waitForTimeout(350);
-  await page.locator('.ah-take.is-alarm button', { hasText: 'Перекрыть воду' }).click(); await page.waitForTimeout(350); l = await sent(page);
-  check('…with both open it shuts both', l.length === 3 && l.slice(1).every(x => x.c === 'valve.close_valve') && new Set(l.slice(1).map(x => x.id)).size === 2, l);
+  const b2 = await page.evaluate(() => [...document.querySelectorAll('.ah-take.is-alarm button')].map(x => x.textContent.trim()));
+  check('…also with both open, and it sends nothing by itself', !b2.includes('Перекрыть воду') && (await sent(page)).length === 0, [b2, await sent(page)]);
   check('errors two leak takeover', !errors.length, errors); await ctx.close(); }
 // «Безопасность» in four tabs (owner 20.11.2026): the guard first, the sensors' groups with their summary and trouble, the log, the settings
 for (const [w, h] of [[1070, 764], [360, 792], [690, 829]]) { const { page, ctx, errors } = await open({ w, h, tabs: true });

@@ -41,6 +41,8 @@ try {
     page.on('pageerror', e => errors.push(`${vp}/${theme}: ${e.message}`)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`${vp}/${theme}: ${m.text()}`); });
     const open = async (hash, fx = 'ok', withCard = true, admin = true) => { await page.goto('about:blank'); await page.goto(origin + '/?shadow=1' + hash); await page.waitForFunction(() => window.ready);
       await page.evaluate(async ([cfg, fx, admin]) => { localStorage.clear(); localStorage.setItem('atom-home:config', cfg); window.__beforeDraw = h => h.setAdmin(admin); await window.mountPreview(document.getElementById('root'), await (await fetch(`/fixture-${fx}.json`)).json()); }, [cfgOf(theme, withCard), fx, admin]); await page.waitForTimeout(900); };
+    // the folds and the sheet move (.25 s): measured only once nothing is moving, however long that takes (T05, audit 22.12.2026)
+    const settled = () => page.evaluate(`new Promise(done => { const step = () => requestAnimationFrame(() => requestAnimationFrame(() => ${R}.querySelector('.at-nas-sheet').getAnimations({ subtree: true }).some(a => a.playState === 'running' && a.effect.getTiming().iterations !== Infinity) ? step() : done(true))); step(); })`);
     const shot = n => page.screenshot({ path: resolve(out, `${vp}-${theme}-${n}.png`) });
     const log = () => page.evaluate(() => window.atomPreview.host.log.filter(c => c.domain !== 'ws').length);
     const q = (sel, f = 'textContent') => page.evaluate(`[...${R}.querySelectorAll(${JSON.stringify(sel)})].map(e => e.${f})`);
@@ -52,9 +54,9 @@ try {
       await open(`#home?device=p:${ID}`, state); await page.waitForFunction(`!!${R}.querySelector('.at-nas-sheet')`, null, { timeout: 5000 }).catch(() => undefined);
       const say = ((await q('[data-nas-say]'))[0] ?? '').replace(/\u00a0/g, ' '); check(`${vp}/${theme}/${state}: the sentence`, want[state].test(say ?? ''), { say });
       // closed folds hide their rows outside the fold's box, which the shared check reads as clipped: every check runs with them open
-      await page.evaluate(`${R}.querySelectorAll('.at-nas-sheet details').forEach(d => d.open = true)`); await page.waitForTimeout(150);
+      await page.evaluate(`${R}.querySelectorAll('.at-nas-sheet details').forEach(d => d.open = true)`); await settled();
       const l = await layout(page, '.at-nas-sheet'); check(`${vp}/${theme}/${state}: layout`, !l.length, { l });
-      await page.evaluate(`${R}.querySelectorAll('.at-nas-sheet details').forEach(d => d.open = false)`); await page.waitForTimeout(100);
+      await page.evaluate(`${R}.querySelectorAll('.at-nas-sheet details').forEach(d => d.open = false)`); await settled();
       const s = await small(); check(`${vp}/${theme}/${state}: 44 px targets`, !s.length, { s });
       if (state === 'ok') { check(`${vp}/${theme}: four drives, two volumes, the load`, (await q('[data-nas-disk]')).length === 4 && (await q('[data-nas-volume]')).length === 2 && (await q('[data-nas-load]')).length >= 5); }
       if (state === 'warning') { const more = (await q('.at-nas-issues li')).map(x => x.replace(/\u00a0/g, ' ')); check(`${vp}/${theme}: the rest listed under the sentence`, more.length === 1 && /^Том 2 почти заполнен: 94 %$/.test(more[0]), { more }); const d2 = await page.evaluate(`${R}.querySelector('[data-nas-disk="2"]')?.className`); check(`${vp}/${theme}: drive 2 marked`, /is-warn/.test(d2 ?? ''), { d2 }); const v2 = await page.evaluate(`${R}.querySelector('[data-nas-volume="2"]')?.className`); check(`${vp}/${theme}: volume 2 marked full`, /is-full/.test(v2 ?? ''), { v2 }); }
@@ -91,7 +93,7 @@ try {
       for (const k of ['reboot', 'shutdown']) {
         await page.evaluate(`${R}.querySelector('[data-nas-button="${k}"]').scrollIntoView({ block: 'center' })`); await page.locator(`[data-nas-button="${k}"]`).click(); await page.waitForTimeout(250);
         const ask = (await q('.at-setup-ask p'))[0] ?? ''; check(`${vp}: ${k} asks first, saying what happens`, k === 'reboot' ? /Перезагрузить NAS\?.*недоступны несколько минут/.test(ask) : /Выключить NAS\?.*кнопкой на корпусе/.test(ask), { ask });
-        await shot(`admin-ask-${k}`); await page.locator('.at-setup-ask [data-answer="no"]').click(); await page.waitForTimeout(200);
+        await shot(`admin-ask-${k}`); await page.locator('.at-setup-ask [data-answer="no"]').click(); await page.waitForSelector('.at-setup-ask', { state: 'detached', timeout: 3000 }).catch(() => undefined);
         check(`${vp}: ${k} cancelled — nothing sent`, await log() === 0 && (await q('.at-setup-ask')).length === 0);
       }
       await scrollSheet('end'); await page.waitForTimeout(150); await shot('admin-manage');

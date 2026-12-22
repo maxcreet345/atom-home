@@ -120,7 +120,8 @@ test('W03: at 89 s a valve is still being waited for, at 91 s it did not close; 
 });
 
 test('W03: after the wait nothing is still «being checked»', () => {
-  const s = two('open', 'open', true, Date.now() - 91e3); assert.equal(sentence(s, ru, 1, false), 'Ванная');
+  // the header says what to do: on «Охрана» there is no takeover, and the valve cards only say «Открыт»
+  const s = two('open', 'open', true, Date.now() - 91e3); assert.equal(sentence(s, ru, 1, false), 'Ванная. Перекройте воду вручную');
 });
 
 test('W03: with the house\'s leak automation off or lost the panel says to shut the water by hand at once', () => {

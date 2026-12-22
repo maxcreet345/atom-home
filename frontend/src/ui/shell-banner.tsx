@@ -17,8 +17,8 @@ export function Banners({ children, onHeight }: { children: ComponentChildren; /
 export interface TakeAct { label: string; onClick: () => void; /** its command is on its way: marked, a second press is ignored by the caller */ busy?: boolean; icon?: string }
 /** A takeover: the alarm (danger) or the doorbell (info) as a card across the whole width, in the classic themes' colours (atom.css) — the glyph or the camera's frame, one sentence, ONE
  *  main action of 56 px and at most one quiet one. `left` is the entry delay's seconds (model/security.ts: delayClock). */
-export function Takeover({ tone, kind, glyph, eyebrow, title, sub, left, frame, main, second, link, className = '', full = false, collapse, inert }: { tone: 'danger' | 'info'; kind: 'alarm' | 'ring'; glyph: string; eyebrow?: string; title: string; sub?: string; left?: (() => number | null) | null; frame?: ComponentChildren; main: TakeAct; second?: TakeAct;
-  /** U-01 / answer 10 (owner, 12.12.2026): on a tablet, a computer and the TV the alarm and the ring cover the whole screen; «Свернуть» makes it the strip again */ full?: boolean; collapse?: TakeAct; /** another takeover covers the screen: this strip is under it and out of reach */ inert?: boolean; /** a third way, as words under the sentence (the place, when both buttons are actions) */ link?: TakeAct; className?: string }) {
+export function Takeover({ tone, kind, glyph, eyebrow, title, sub, left, frame, main, second, className = '', full = false, collapse, inert }: { tone: 'danger' | 'info'; kind: 'alarm' | 'ring'; glyph: string; eyebrow?: string; title: string; sub?: string; left?: (() => number | null) | null; frame?: ComponentChildren; main: TakeAct; second?: TakeAct;
+  /** U-01 / answer 10 (owner, 12.12.2026): on a tablet, a computer and the TV the alarm and the ring cover the whole screen; «Свернуть» makes it the strip again */ full?: boolean; collapse?: TakeAct; /** another takeover covers the screen: this strip is under it and out of reach */ inert?: boolean; className?: string }) {
   const [, tick] = useState(0), counting = !!left;
   useEffect(() => { if (!counting) return; const i = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(i); }, [counting]);
   const now = left ? left() : null;
@@ -29,7 +29,6 @@ export function Takeover({ tone, kind, glyph, eyebrow, title, sub, left, frame, 
       {eyebrow && <p className="ah-take-eyebrow">{eyebrow}</p>}
       <p className="ah-take-title">{title}{now !== null && <b role="timer" aria-live="off"> {countdown(now)}</b>}</p>
       {sub && <p className="ah-take-sub">{sub}</p>}
-      {link && <button type="button" className="ah-take-link" onClick={link.onClick}><span>{link.label}</span><Icon name="next" size={16} /></button>}
     </div>
     <div className="ah-take-acts">
       <button type="button" className="hm-pill ah-take-main is-main" aria-busy={main.busy || undefined} aria-disabled={main.busy || undefined} onClick={() => { if (!main.busy) main.onClick(); }}>{main.icon && <Icon name={main.icon} size={22} />}<span>{main.label}</span></button>

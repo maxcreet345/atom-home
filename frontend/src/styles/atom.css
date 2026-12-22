@@ -697,7 +697,6 @@
 .hm-shell .ah-take-title{font-size:1.375rem;font-weight:700;line-height:1.2;letter-spacing:-.2px}
 .hm-shell .ah-take-title b[role=timer]{font-variant-numeric:tabular-nums;font-weight:700}
 .hm-shell .ah-take-sub{font-size:.9375rem;line-height:1.3}
-.hm-shell .ah-take-link{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin:0 0 -10px;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:.9375rem;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.hm-shell .ah-take-link:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:6px}
 .hm-shell .ah-take-eyebrow{font-size:.875rem;font-weight:600}
 .hm-shell .ah-take-glyph{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;flex:none}
 .hm-shell .ah-take-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
@@ -1422,7 +1421,6 @@
 .hm-shell .ah-banners .ah-take.is-full .ah-take-title{font-size:clamp(2.25rem,calc(var(--hm-height,50rem) * 0.055),4.5rem);line-height:1.08}
 .hm-shell .ah-banners .ah-take.is-full .ah-take-eyebrow{font-size:clamp(1rem,calc(var(--hm-height,50rem) * 0.022),1.5rem)}
 .hm-shell .ah-banners .ah-take.is-full .ah-take-sub{font-size:clamp(1.125rem,calc(var(--hm-height,50rem) * 0.026),1.75rem);line-height:1.35}
-.hm-shell .ah-banners .ah-take.is-full .ah-take-link{font-size:clamp(1rem,calc(var(--hm-height,50rem) * 0.022),1.375rem);margin:0}
 .hm-shell .ah-banners .ah-take.is-full .ah-take-acts{justify-content:center;gap:clamp(12px,calc(var(--hm-width,50rem) * 0.020),20px)}
 .hm-shell .ah-banners .ah-take.is-full .ah-take-main{min-height:clamp(64px,calc(var(--hm-height,50rem) * 0.080),84px);padding:0 clamp(28px,calc(var(--hm-width,50rem) * 0.040),48px);font-size:clamp(1.25rem,calc(var(--hm-height,50rem) * 0.028),1.75rem)}
 .hm-shell .ah-banners .ah-take.is-full .ah-take-second{min-height:clamp(56px,calc(var(--hm-height,50rem) * 0.070),72px);padding:0 clamp(22px,calc(var(--hm-width,50rem) * 0.030),36px);font-size:clamp(1.0625rem,calc(var(--hm-height,50rem) * 0.024),1.5rem)}
@@ -1446,8 +1444,8 @@
 
 /* U09 (audit 22.12.2026): the devices without a room — a service card, not a room */
 .hm-shell.ah-shell .hm-room.at-room.is-unassigned{background:transparent;color:var(--ah-ink);border:2px dashed color-mix(in srgb,var(--ah-muted) 55%,transparent);box-shadow:none}
-.hm-shell .hm-room.is-unassigned::after{display:none}.hm-shell .hm-room.is-unassigned .hm-room-top strong{text-shadow:none}.hm-shell .hm-room.is-unassigned .hm-room-bottom small{color:var(--ah-muted);font-size:.875rem;font-weight:600;text-shadow:none}
+.hm-shell .hm-room.is-unassigned::after{display:none}.hm-shell .hm-room.is-unassigned .hm-room-top strong{text-shadow:none}.hm-shell .hm-room.is-unassigned .hm-room-bottom b{color:var(--ah-muted);text-shadow:none}.hm-shell .hm-room.is-unassigned .hm-room-bottom small{color:var(--ah-muted);text-shadow:none}
 
 /* U02 (audit 22.12.2026): the «…» of a tile answers in a whole 44×44 square — round, its corners fell to the tile and switched the light */
-.hm-shell .ah-tile .ah-tile-more{top:8px;right:8px}
+.hm-shell .ah-tile .ah-tile-more,.hm-shell .ah-tile.kind-light .ah-tile-more{top:8px;right:8px} /* the second: narrow tiles set 6px, which put 1 px of the square outside the tile */
 .hm-shell .ah-tile .ah-tile-more::before{inset:-7px;border-radius:0}

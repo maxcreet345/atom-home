@@ -540,8 +540,8 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   const secTab = secTabOf(view.filter), onSecTab = (x: string) => swap({ section: 'security', filter: x === 'guard' ? null : x });
   const alarmShown = alarmBanner && !(view.section === 'security' && secTab === 'guard' && !sheetOpen && !confirm) ? alarmBanner : null;
   // The alarm takes over the screen (release «classic», from design 2026 phase 2): ONE main action by its reason — the alarm or the entry delay:
-  // «Снять с охраны» (it asks, as decided); water: «Перекрыть воду» while there is a valve to close (closing is one tap, decided); gas or smoke:
-  // «Показать». The other action, when there is one, is «Показать» (the «Безопасность» page). Nothing is sent without the house (the runner's guard).
+  // «Снять с охраны» (it asks, as decided); water, gas or smoke: «Показать» — the house shuts the water itself (owner, 13.12.2026), the takeover
+  // never offers «Перекрыть воду» (a room's valve tile still can). The other action, when there is one, is «Показать» (the «Безопасность» page). Nothing is sent without the house (the runner's guard).
   const [bannersH, setBannersH] = useState(0);
   // U-01 / answer 10 (owner, 12.12.2026): «тревога и звонок на весь экран» — on a tablet, a computer and the TV; a phone keeps the strip.
   // «Свернуть» makes this alarm (or this ring) the strip again; a new reason covers the screen anew. The entry delay stays a strip with its seconds.
@@ -560,7 +560,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   // what covers the whole screen is the only thing to touch or reach with Tab: the page, the menus, an open sheet and the other banners under it
   // are inert meanwhile (declared on each of them below, with the `modal` they already had: the two never fight over the attribute)
   const alarmTake = alarmShown && security ? (() => {
-    // «Перекрыть воду» shuts every valve that still lets water through (14.11.2026: the kitchen's hot water and the bathroom's), each through the runner
+    // the valves that still let water through (14.11.2026: the kitchen's hot water and the bathroom's) — for the next-step words, not for a button
     const wet = security.hazards.filter(h => h.alarm), fire = wet.some(h => h.what !== 'leak'), leak = wet.some(h => h.what === 'leak'), st = security.alarm.state, toShut = security.valves.filter(v => v.state !== 'closed' && v.state !== 'offline');
     // W-08 (audit 12.12.2026): a valve that does not answer was skipped in silence — the card now says to shut the water by hand
     const lost = leak ? security.valves.filter(v => v.state === 'offline') : [];
@@ -570,7 +570,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     const placeSec = pages.includes('security') ? { section: 'security' as const } : { section: 'systems' as const, filter: 'attention' };
     const show: TakeAct = { label: t('take.show'), icon: 'shield', onClick: () => { setAlarmSmall(alarmShown.id); go(placeSec); } /* the place is under the cover: it goes to the strip */ };
     const at = wet.length ? wet[0].since : st === 'pending' ? null /* the countdown says it */ : security.alarm.since, since = at ? t('take.since', { t: dateFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(at) }) : '';
-    let main = show, second: TakeAct | undefined, link: TakeAct | undefined;
+    let main = show, second: TakeAct | undefined;
     // owner, 13.12.2026: «всё автоматически должно проходить, перекрываться вода» — the house shuts the water itself within a second; this card
     // never asks a person to do it (no «Перекрыть воду»). A valve that is still open 90 s after the leak began did not close: it is named, by hand.
     const alarmOn = st === 'triggered' || st === 'pending', disarmDev = { key: 'sec:disarm', name: sk(t, 'title'), primary: { id: security.alarm.id, available: true, state: st, attributes: {} } } as unknown as HomeDevice;
@@ -578,10 +578,9 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     if (!wet.length && alarmOn) { main = disarm; second = show; }
     // SC-02 (audit 02.12.2026): water or gas while the alarm went off too — the hazard keeps the main action, «Снять с охраны» is the other one
     // (it was not there at all: the siren could not be stopped from this card)
-    // both buttons become actions; the way to the place stays, as words (1.48 review). Gas + a leak + the alarm (SC-03): «Перекрыть воду» first,
-    // «Снять с охраны» second, «Показать» as the words — nothing the person can do is dropped
-    else if (wet.length && alarmOn) { if (main === show && second) { main = second; link = show; } else if (second === show) link = show; second = disarm; }
-    return <Takeover key="alarm" tone="danger" kind="alarm" glyph="danger" title={alarmShown.text} sub={[alarmShown.sub, lostLine, nextLine, since].filter(Boolean).join(' · ')} left={alarmShown.counting ? () => secLeft(security.alarm, statesNow.current) : null} main={main} second={second} link={link} className="is-alarm" full={alarmFull} inert={ringFullNow} collapse={{ label: collapseWord, onClick: () => { setAlarmSmall(alarmShown.id); focusStrip(); } }} />;
+    // water or gas with the alarm: «Показать» stays the main action, «Снять с охраны» is the second (the house shuts the water itself)
+    else if (wet.length && alarmOn) second = disarm;
+    return <Takeover key="alarm" tone="danger" kind="alarm" glyph="danger" title={alarmShown.text} sub={[alarmShown.sub, lostLine, nextLine, since].filter(Boolean).join(' · ')} left={alarmShown.counting ? () => secLeft(security.alarm, statesNow.current) : null} main={main} second={second} className="is-alarm" full={alarmFull} inert={ringFullNow} collapse={{ label: collapseWord, onClick: () => { setAlarmSmall(alarmShown.id); focusStrip(); } }} />;
   })() : null;
   // l1: a banner that appears is where the keyboard goes next — it takes the focus when nothing has it (keyboard or remote), else the next Tab leads to it; a field being typed in keeps the focus
   const afterLeakTake = (() => { const s = security; if (!s?.leak || s.vacation?.on || afterLeakHidden === s.leak.at || s.hazards.some(h => h.kind === 'leak' && h.alarm)) return null;

@@ -30,7 +30,7 @@ export const failLine = (prefix: string, reason: string): string => reason.inclu
 /** W03 (audit 22.12.2026): what the card may say about a leak that still has water running — never that it is being shut: nothing here has
  *  confirmed it. With the house's automation off, the person is told at once. */
 const leakKey = (s: Security, now: number = Date.now()): string => allShut(s) ? (s.valves.length > 1 ? 'say.leakShutN' : 'say.leakShut') : !s.valves.length ? 'say.leakNoValve' : s.shutoff === false ? 'say.leakManual'
-  : now - leakFrom(s, now) > SHUT_WAIT_MS ? 'say.leakNoValve' /* the wait is over: each valve's own line says what to do, nothing is still «being checked» */ : 'say.leak';
+  : now - leakFrom(s, now) > SHUT_WAIT_MS ? 'say.leakLate' /* the wait is over and water still runs: the header says what to do — on «Охрана» there is no takeover to say it */ : 'say.leak';
 /** When the standing leak began, as the panel knows it. */
 export const leakFrom = (s: Security, now: number = Date.now()): number => Math.min(now, ...s.hazards.filter(h => h.kind === 'leak' && h.alarm).map(h => h.seen ?? h.since ?? now));
 /** How long the house is given to close a valve before the panel says it did not. */

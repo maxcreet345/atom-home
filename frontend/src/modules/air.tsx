@@ -137,7 +137,8 @@ function useTasks(host: Host, registry: Registry, every = 5000) {
  * Nothing goes to the console: the line on the button is the report. */
 export function refusalText(refused: { key: Key; cause?: unknown }, t: T): string {
   // CL-14 (audit 06.12.2026): one refusal, one text — the heating's («Команда не выполнена. Проверьте связь и повторите»), with its real reason when there is one
-  if (refused.cause === undefined) return t('error.command');
+  // T12 (audit 22.12.2026): the card's own reason (offline, busy, starting, denied) is its key — only an unknown refusal gets the common text
+  if (refused.cause === undefined) return refused.key === 'module.air.failed' ? t('error.command') : t(refused.key);
   return errorText(refused.cause, t);
 }
 function ActionButton({ action, task, ended, roomName, showRoom, registry, host, t, lang, onChange, big }: { action: AirAction | null; task: AirTask | null; /** how this vent's last job ended: said where the promise would stand, since the same promise failed */ ended?: AirTask | null; roomName: string; showRoom?: boolean; registry: Registry; host: Host; t: T; lang: Lang; onChange: () => Promise<void> | undefined; big?: boolean }) {
