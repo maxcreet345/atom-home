@@ -861,12 +861,12 @@
 .hm-shell .ah-chev.is-pm{transform:none;--chev-rot:rotate(0deg)}
 /* 18.11: a wide panel under 421 px tall (a fold's cover screen turned sideways, 882×344) — eight places do not fit one column of 44 px targets,
    so the rail takes two columns: every place stays on screen, none scrolls out of sight */
-.hm-shell.is-wide:not(.ph-421) .hm-sidebar nav{display:grid;grid-template-columns:repeat(2,64px);gap:2px}
+.hm-shell.is-wide:not(.ph-421) .hm-sidebar nav{display:grid;grid-template-columns:repeat(2,68px);gap:2px} /* 68, not 64: «Устройства» and «Configurare» at 11 px are 64 px wide */
 .hm-shell.is-wide:not(.ph-421) .hm-sidebar nav button{min-height:44px;padding:3px 1px;gap:1px;font-size:.6875rem}
 .hm-shell.is-wide:not(.ph-421) .hm-sidebar nav button svg{width:20px;height:20px}
 .hm-shell .hm-sidebar nav .at-nav-short{display:none}
 .hm-shell.is-wide:not(.ph-421) .hm-sidebar nav .at-nav-long{display:none}
-.hm-shell.is-wide:not(.ph-421) .hm-sidebar nav .at-nav-short{display:block;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.1;hyphens:manual;text-align:center} /* «Безопас-ность» breaks at its soft hyphen in the 64 px column instead of «Безопасн…» (critique 19.11.2026: one name for the section) */
+.hm-shell.is-wide:not(.ph-421) .hm-sidebar nav .at-nav-short{display:block;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.1;hyphens:manual;text-align:center} /* «Безопас-ность» breaks at its soft hyphen in the 68 px column instead of «Безопасн…» (critique 19.11.2026: one name for the section) */
 .hm-shell.daily-shell.is-wide:not(.ph-421){grid-template-columns:auto minmax(0,1fr)} /* the rail's column follows its two columns instead of hiding the second under the page */
 .hm-shell .at-search input{text-overflow:ellipsis} /* «Найти устройство…» ends in «…» on a 320 px phone instead of a cut letter */
 .hm-shell .ah-tile-text{min-width:0;max-width:100%}.hm-shell .ah-tile-text small{display:block;max-width:100%} /* a centred tile's second line ends in «…», not a cut letter («Нет данных · Ван») */
@@ -951,10 +951,10 @@
 /* a phone: the toast takes the width of the screen, not a narrow column of five lines */
 .hm-shell.is-narrow .hm-toast{left:12px;right:12px;transform:none;max-width:none;width:auto}
 /* a phone on its side: the rail is one column of icons with their words, ~88 px instead of two columns of 140 px */
-.hm-shell.is-wide.is-short:not(.ph-421) .hm-sidebar nav{grid-template-columns:64px}
+.hm-shell.is-wide.is-short:not(.ph-421) .hm-sidebar nav{grid-template-columns:68px}
 .hm-shell.is-wide.is-short:not(.ph-421) .hm-sidebar nav button{min-height:44px;padding-block:2px} /* a finger's 44 px even on 375 px of height: seven × 44 + gaps fit under the logo */
 /* eight places or more (the car since 1.47) do not fit one column under 421 px of height: two columns again, so «Настройка» is on the screen */
-.hm-shell.is-wide.is-short:not(.ph-421) .hm-sidebar nav:has(>button:nth-of-type(8)){grid-template-columns:repeat(2,64px)}
+.hm-shell.is-wide.is-short:not(.ph-421) .hm-sidebar nav:has(>button:nth-of-type(8)){grid-template-columns:repeat(2,68px)}
 /* and 421–520 px (where the places shrink to their 44 px floor): eight places and the clock leave no room for «На связи». Offline the rail word may run under the screen there; «Нет связи» is said by the house status bar and the toast as well */
 .hm-shell.is-wide.is-short:not(.ph-521) .hm-sidebar:has(nav>button:nth-of-type(8)) .hm-conn:not(.is-off){display:none}
 /* «Все ›» beside a section's title: a finger's 44 px */
