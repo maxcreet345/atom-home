@@ -198,7 +198,7 @@ try {
       check(`${s.id}: root font ${f * 100} % — nothing cut, overlapping or panning`, found.length === 0 && errors.length === 0, found.concat(errors).slice(0, 4).join(' | ')); await ctx.close(); } }
   // C. contrast of the key elements, dark theme (and the ones that failed in the light theme)
   for (const s of SIZES.filter(s => /oneplus-13r-360|oppo-pad-1070/.test(s.id))) for (const [theme, list] of [['dark', DARK], ['light', LIGHT]]) { const { ctx, page } = await open(s, theme); let at = '';
-    for (const [name, where, sel, bar] of list) { try { const key = where.join(' '); if (key !== at) { await go(page, where, theme); at = key; }
+    for (const [name, where, sel, bar] of list) { try { const key = where.join(' '); if (key !== at) { await go(page, where, theme); at = key; /* U-01 (12.12.2026): a full-screen alarm would be measured instead of the tile under it */ const aside = page.locator('.ah-take.is-full .ah-take-collapse'); if (await aside.count()) { await aside.click(); await page.waitForTimeout(400); } }
         const els = (await page.$$(sel)).slice(0, 6); let worst = null; for (const h of els) { if (!(await h.isVisible())) continue; const c = await contrastOf(page, h); if (c && (!worst || c.ratio < worst.ratio)) worst = c; }
         if (!worst) { check(`${s.id} ${theme}: ${name}`, false, `nothing matches ${sel}`); continue; }
         const large = worst.size >= 24 || (worst.size >= 18.66 && worst.weight >= 700), need = large ? Math.min(bar, 3) : bar;

@@ -102,7 +102,7 @@ check('fresh values still reach the screen through the same host', r.value, { so
   check('a new hass with the same states draws nothing', g.sameStateDraws === 0, { draws: g.sameStateDraws });
   check('the registry is re-read on Home Assistant\'s events, a burst is one read', g.subscribed.includes('entity_registry_updated') && g.subscribed.includes('device_registry_updated') && g.subscribed.includes('area_registry_updated') && g.readsAfterEvents === 1, { subscribed: g.subscribed, reads: g.readsAfterEvents });
   check('reconnect: the loss is said once, the registry and the settings are read afresh once, the return is said', g.offlineBadge !== null && g.offlineSaid.length === 1 && g.reconnectReads.registry === 1 && g.reconnectReads.config === 1 && !!g.backSaid, { badge: g.offlineBadge, said: g.offlineSaid, reads: g.reconnectReads, back: g.backSaid });
-  check('a refused command ({ code, message } of hass.callService) is a sentence, never «[object Object]»', /qa: refused/.test(g.refusal ?? '') && !/object Object/.test(g.refusal ?? ''), { toast: g.refusal });
+  check('a refused command ({ code, message } of hass.callService) is a sentence, never «[object Object]»', /Устройство не ответило/.test(g.refusal ?? '') /* an English reason is said in plain words on ru (U-05, 12.12.2026) */ && !/object Object/.test(g.refusal ?? ''), { toast: g.refusal });
 }
 check('no page errors', errors.length === 0, { errors: errors.slice(0, 3) });
 await b.close(); server.close(); console.log(`${failed ? 'FAILED ' + failed : 'all passed'}`); process.exit(failed ? 1 : 0);
