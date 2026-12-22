@@ -862,7 +862,7 @@
 /* 18.11: a wide panel under 421 px tall (a fold's cover screen turned sideways, 882×344) — eight places do not fit one column of 44 px targets,
    so the rail takes two columns: every place stays on screen, none scrolls out of sight */
 .hm-shell.is-wide:not(.ph-421) .hm-sidebar nav{display:grid;grid-template-columns:repeat(2,64px);gap:2px}
-.hm-shell.is-wide:not(.ph-421) .hm-sidebar nav button{min-height:44px;padding:3px 1px;gap:1px;font-size:.625rem}
+.hm-shell.is-wide:not(.ph-421) .hm-sidebar nav button{min-height:44px;padding:3px 1px;gap:1px;font-size:.6875rem}
 .hm-shell.is-wide:not(.ph-421) .hm-sidebar nav button svg{width:20px;height:20px}
 .hm-shell .hm-sidebar nav .at-nav-short{display:none}
 .hm-shell.is-wide:not(.ph-421) .hm-sidebar nav .at-nav-long{display:none}
@@ -1456,3 +1456,10 @@
 .hm-shell .rm-live-list .rm-live-name strong{white-space:normal;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .hm-shell .at-sec-tile .at-sec-tile-head strong{hyphens:auto;-webkit-hyphens:auto}
 .hm-shell .hm-head h1{white-space:normal;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
+/* a 320 px phone at 200 % system font (same sweep): the «add card» button and the search of «Устройства» pushed the page sideways or
+ * squeezed the field to one letter, and a word on a status chip broke without a hyphen */
+.hm-shell .at-add-card-row>.at-add-card{flex:0 1 auto;min-width:0;max-width:100%;white-space:normal}
+.hm-shell .at-sys-bar{flex-wrap:wrap}.hm-shell .at-sys-bar>.at-search-wrap{flex-basis:9rem}
+.hm-shell .ah-status-chip-text{hyphens:auto;-webkit-hyphens:auto}
+/* the list is a grid: without this its column is as wide as the longest row, and the card cut the end of every name */
+.hm-shell .at-setup-devices .hm-rows,.hm-shell .at-setup-devices .hm-row-text{grid-template-columns:minmax(0,1fr)}
