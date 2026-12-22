@@ -1465,3 +1465,6 @@
 .hm-shell .ah-status-chip-text{hyphens:auto;-webkit-hyphens:auto}
 /* the list is a grid: without this its column is as wide as the longest row, and the card cut the end of every name */
 .hm-shell .at-setup-devices .hm-rows,.hm-shell .at-setup-devices .hm-row-text{grid-template-columns:minmax(0,1fr)}
+/* large system text on a narrow phone: equal segments let their words overlap («ОхранаДатчикиЖурнал»). No segment is narrower than its
+ * word; what does not fit scrolls, as the strip already can (audit 22.12.2026) */
+.hm-shell:where(:not(.pw-601)) .ah-segments button{min-width:max-content}
