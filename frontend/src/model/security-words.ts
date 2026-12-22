@@ -27,6 +27,22 @@ export const joined = (...parts: string[]): string => parts.map(p => p.trim()).f
 /** A refusal under the buttons, one sentence with one colon: «Не получилось: Нет связи с домом»; a reason that carries its own colon
  * («Дом отклонил команду: …») already says that it did not work and stands alone. */
 export const failLine = (prefix: string, reason: string): string => reason.includes(':') ? reason : `${prefix}: ${reason}`;
+/** W03 (audit 22.12.2026): what the card may say about a leak that still has water running — never that it is being shut: nothing here has
+ *  confirmed it. With the house's automation off, the person is told at once. */
+const leakKey = (s: Security): string => allShut(s) ? (s.valves.length > 1 ? 'say.leakShutN' : 'say.leakShut') : !s.valves.length ? 'say.leakNoValve' : s.shutoff === false ? 'say.leakManual' : 'say.leak';
+/** How long the house is given to close a valve before the panel says it did not. */
+export const SHUT_WAIT_MS = 90000;
+/** Each valve's own answer while water is detected, until every one is shut: only `closed` is «закрыт»; one that is not after SHUT_WAIT_MS, or
+ *  does not answer, is to be shut by hand. */
+export function leakValves(s: Security, t: T, now: number = Date.now()): string[] {
+  const wet = s.hazards.filter(h => h.kind === 'leak' && h.alarm); if (!wet.length || !s.valves.length || allShut(s)) return [];
+  const from = Math.min(...wet.map(h => h.seen ?? h.since ?? now)), late = now - from > SHUT_WAIT_MS, many = s.valves.length > 1;
+  return s.valves.map(v => { const label = valveLabel(v, sk(t, 'valveName')), name = `${label}${many && v.room ? ` (${v.room})` : ''}`;
+    if (v.state === 'offline') return t('take.lostValve' as Key, { name });
+    if (v.state === 'closed') return t('take.valveShut' as Key, { name });
+    if (late) return t('take.stuckValve' as Key, { name });
+    return t(`take.valve${v.state === 'open' ? 'Open' : v.state === 'moving' ? 'Moving' : 'Unknown'}` as Key, { name }); });
+}
 /** an alarm of gas, smoke or carbon monoxide comes before water */
 const hazardNow = (s: Security) => s.hazards.find(h => h.alarm && h.kind === 'gas') ?? s.hazards.find(h => h.alarm) ?? null;
 export function stateWord(s: Security, t: T): string {
@@ -60,10 +76,10 @@ export function sentence(s: Security, t: T, home: number, guests: boolean): stri
 }
 function hazardSentence(s: Security, t: T, hz: Hazard): string {
   const at = (h: Hazard) => `${h.room || h.name}${h.spot ? `, ${h.spot}` : ''}`;
-  if (hz.stale) return joined(hz.what !== 'leak' ? sk(t, `say.${hz.what}`, { room: at(hz) }) : sk(t, allShut(s) ? (s.valves.length > 1 ? 'say.leakShutN' : 'say.leakShut') : 'say.leak', { room: at(hz) }), sk(t, 'say.stale'));
+  if (hz.stale) return joined(hz.what !== 'leak' ? sk(t, `say.${hz.what}`, { room: at(hz) }) : sk(t, leakKey(s), { room: at(hz) }), sk(t, 'say.stale'));
   if (hz && hz.what !== 'leak') return sk(t, `say.${hz.what}`, { room: at(hz) });
-  // «Кран воды закрыт» with one valve, «Краны воды закрыты» once every one of several is shut; while one still lets water through: «Перекройте воду»
-  return sk(t, allShut(s) ? (s.valves.length > 1 ? 'say.leakShutN' : 'say.leakShut') : 'say.leak', { room: at(hz) });
+  // «Кран воды закрыт» with one valve, «Краны воды закрыты» once every one of several is shut
+  return sk(t, leakKey(s), { room: at(hz) });
 }
 function calmSentence(s: Security, t: T, home: number, guests: boolean): string {
   const open = openOnes(s), tamper = s.guarded.find(x => x.tamper), silent = silentOnes(s);
@@ -120,8 +136,11 @@ export function weakAdvice(info: Pick<DevInfo, 'model'> & Partial<Pick<DevInfo, 
 }
 /** A group's summary: «Всё закрыто · 10»; with something open, alarmed or silent «Внимание: 2 из 10»; when everything is closed (or calm) and only
  *  a battery, a radio or a case needs a look, it says so beside «всё закрыто» instead of an «Внимание» that contradicts it (SC-17). */
-export function groupSummary(t: T, doors: boolean, x: { n: number; bad: number; faults: number }): string {
-  if (x.bad) return sk(t, 'sum.bad', { k: x.bad, n: x.n });
+export function groupSummary(t: T, doors: boolean, x: { n: number; bad: number; faults: number; /** W01: the water group's sensors and valves by what they said */ water?: { dry: number; pending: number; open: number } }): string {
+  // W01 (audit 22.12.2026): with a sensor that has given no reading «Всё в порядке» would vouch for it — the group says what each part answered
+  const pending = x.water?.pending ? sk(t, 'sum.pending', { n: x.water.pending }) : '';
+  if (x.bad) return [sk(t, 'sum.bad', { k: x.bad, n: x.n }), pending].filter(Boolean).join(' · ');
+  if (pending) return [x.water!.dry ? sk(t, 'sum.dry', { n: x.water!.dry }) : '', pending, x.water!.open ? sk(t, 'sum.valvesOpen', { n: x.water!.open }) : '', x.faults ? sk(t, 'sum.faults', { k: x.faults }) : ''].filter(Boolean).join(' · ');
   if (x.faults) return sk(t, doors ? 'sum.closedFaults' : 'sum.okFaults', { n: x.n, k: x.faults });
   return doors ? sk(t, 'sum.closed', { n: x.n }) : sk(t, 'sum.ok', { n: x.n });
 }
@@ -144,7 +163,7 @@ export function guardedSince(g: Guarded, t: T, now: number = Date.now()): string
 /** What a gas, smoke or water sensor says now: a silent one «не отвечает», never «сухо»; only a leak sensor that has not reported yet «ждёт первого срабатывания». */
 /** «проверен 13.12» after a wet check in the test mode (answers 4–5) */
 const checkedTail = (h: Hazard, t: T) => h.checked ? ` · ${sk(t, 'checkedOn', { d: houseIso(h.checked).slice(5, 10).split('-').reverse().join('.') })}` : '';
-export const hazardWord = (h: Hazard, t: T): string => h.kind === 'leak' && h.alarm === false && h.checked ? sk(t, 'dry') + checkedTail(h, t) : h.stale ? sk(t, h.what === 'leak' ? 'staleLeak' : h.what === 'gas' ? 'staleGas' : 'staleSmoke') : h.alarm ? sk(t, `${h.what}Now`) : h.fault ? sk(t, 'gasFault') : h.preheat ? sk(t, 'gasPreheat') : h.alarm === false ? sk(t, h.kind === 'leak' ? 'dry' : 'calmGas') : h.silent ? sk(t, 'silent') : sk(t, 'waitFirst');
+export const hazardWord = (h: Hazard, t: T): string => h.kind === 'leak' && h.alarm === false && h.checked ? sk(t, 'dry') + checkedTail(h, t) : h.stale ? sk(t, h.what === 'leak' ? 'staleLeak' : h.what === 'gas' ? 'staleGas' : 'staleSmoke') : h.alarm ? sk(t, `${h.what}Now`) : h.fault ? sk(t, 'gasFault') : h.preheat ? sk(t, 'gasPreheat') : h.unconfirmed ? sk(t, 'unconfirmed', { t: hm(h.unconfirmed) }) : h.alarm === false ? sk(t, h.kind === 'leak' ? 'dry' : 'calmGas') : h.silent ? sk(t, 'silent') : sk(t, 'waitFirst');
 export const hazardName = (h: Hazard, t: T): string => `${sk(t, h.what)}${h.spot ? ` · ${h.spot}` : ''}`;
 /** Arming is one tap, unless a sensor does not answer: then the panel says which one the guard will not see and asks. */
 export function armWarning(s: Security, t: T): string | null {

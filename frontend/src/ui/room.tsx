@@ -15,7 +15,7 @@ import type { Vacuum } from '../model/vacuum.ts';
 import type { Alarm } from '../model/config.ts';
 import type { Host } from '../runtime/host.ts';
 import type { Commands } from '../runtime/commands.ts';
-import type { T } from '../i18n/index.ts';
+import type { Key, T } from '../i18n/index.ts';
 import { rk, fmt, watts, detail, quickState, GUARDED } from './room-words.ts';
 import type { Lang } from './format.ts';
 import { NO_ROOM } from '../model/discover.ts';
@@ -61,7 +61,8 @@ function cells(m: RoomModel, t: T, lang: Lang, now: number): Cell[] {
   b('windows', 'blinds', r.windows, x => x.on.length ? [x.ids.length > 1 ? rk(t, 'v.winOf', { n: x.on.length, all: x.ids.length }) : rk(t, 'v.winOpen'), 'warn', x.ids.length > 1 ? rk(t, 'm.windowsOpen') : undefined] : [rk(t, 'v.winClosed'), 'ok']);
   b('door', 'door', r.door, x => x.on.length ? [rk(t, 'v.doorOpen'), 'warn'] : [rk(t, 'v.doorClosed'), 'ok']);
   // a leak sensor has no state until its first alarm (owner's rule): «Ждёт первого срабатывания», calm — unless another one of the room already says «dry»
-  b('leak', 'water', r.leak, x => x.on.length ? [rk(t, 'v.wet'), 'bad'] : x.waiting.length && x.waiting.length + x.silent.length === x.ids.length ? [cap(t('sec.waitFirst')), 'ok'] : [rk(t, 'v.dry'), 'ok']);
+  // W01 (audit 22.12.2026): «сухо» is only about the sensors that said so — one of the room without a reading is counted beside it
+  b('leak', 'water', r.leak, x => x.on.length ? [rk(t, 'v.wet'), 'bad'] : x.waiting.length && x.waiting.length + x.silent.length === x.ids.length ? [cap(t('sec.waitFirst')), 'ok'] : x.waiting.length ? [`${rk(t, 'v.dry')} · ${t('sec.sum.pending' as Key, { n: x.waiting.length })}`, 'warn'] : [rk(t, 'v.dry'), 'ok']);
   b('gas', 'flame', r.gas, x => x.on.length ? [rk(t, 'v.gasAlarm'), 'bad'] : [rk(t, 'v.gasOk'), 'ok']);
   if (r.lux) out.push({ key: 'lux', icon: 'sun', label: rk(t, 'm.lux'), value: r.lux.value === null ? '—' : fmt(r.lux.value, lang), unit: rk(t, 'u.lx'), tone: 'ok' });
   return out;

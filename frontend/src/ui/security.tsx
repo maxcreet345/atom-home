@@ -9,7 +9,7 @@ import type { Key, T } from '../i18n/index.ts';
 import type { Registry } from '../model/registry.ts';
 import type { HouseConfig } from '../model/config.ts';
 import { errorText, locales, type Lang } from './format.ts';
-import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, hazardDead, valveLabel, valveTrouble, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
+import { calendarDay, countdown, delayClock, questionStands, returnDate, secTone, hazardDead, pendingLeak, valveLabel, valveTrouble, VACATION_LABEL, type AskKind, type Guarded, type Hazard, type Security, type SecTone, type Valve } from '../model/security.ts';
 import { houseToday, houseDay, zoneOption } from '../runtime/zone.ts';
 import { hm as clock, announcement, armWarning, devicesWord, failLine, faultWords, groupSummary, joined, guardedNow, guardedSince, signalRow, weakAdvice, hazardName, hazardWord, sentence, sk, stateWord, tileLabel, tileWord, valveOpenAsk, valveWords, where } from '../model/security-words.ts';
 import { people } from '../model/people.ts';
@@ -212,7 +212,12 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
   // a group is its summary and its trouble (owner 20.11.2026): «Двери и окна · Всё закрыто · 12»; what needs attention is shown at once, the rest
   // behind «Показать все»; a tap on a sensor opens its card
   const trouble = (d: Dev) => rank(d) < 3; // an alarm, open or silent, and a fault of the case, the battery or the radio
-  const summary = (g: SecGroup, list: Dev[], valveBad: number) => groupSummary(t, g === 'doors', { n: list.length + (g === 'water' ? valvesShown.length : 0), bad: list.filter(d => rank(d) < 2).length + valveBad, faults: list.filter(d => rank(d) === 2).length });
+  // W01: a leak sensor without a reading is shown at once (the warning leads to it) and counted apart — it is neither «сухо» nor a fault, so it
+  // does not add to the tab's number
+  const noReading = (d: Dev) => !!d.info && 'what' in d.info && pendingLeak(d.info);
+  const atOnce = (d: Dev) => trouble(d) || noReading(d);
+  const summary = (g: SecGroup, list: Dev[], valveBad: number) => groupSummary(t, g === 'doors', { n: list.length + (g === 'water' ? valvesShown.length : 0), bad: list.filter(d => rank(d) < 2).length + valveBad, faults: list.filter(d => rank(d) === 2).length,
+    ...(g === 'water' ? { water: { dry: list.filter(d => d.info && 'what' in d.info && d.info.alarm === false).length, pending: list.filter(noReading).length, open: valvesShown.filter(v => v.state === 'open').length } } : {}) });
   const problems = devs.filter(trouble).length + s.valves.filter(v => valveTrouble(s, v)).length;
   const away = st === 'away' ? sk(t, 'chip.awayOn') : homeList.length ? sk(t, 'chip.awayWait', { who: homeList.map(p => p.first).join(', ') }) : guests ? sk(t, 'chip.awayGuests') : sk(t, 'chip.awayAuto');
   const backDay = calendarDay(s.vacation?.to ?? null, locales[lang]); // the helper's date as it is written, not moved by the browser's zone
@@ -261,16 +266,16 @@ export function SecurityPanel({ s, registry, config, host, commands, t, lang, no
     </section> },
     guardOn && !!aside && { key: 'sec:cams', block: true, span: { w: 5, h: 1 }, label: t('cams.title'), node: aside },
     // the sensors at a glance beside the guard: one line a group, a tap opens «Датчики»
-    guardOn && { key: 'sec:glance', block: true, span: { w: 5, h: 1 }, label: sk(t, 'tab.sensors'), node: <div className="at-osec-glance">{groups.map(({ g, list }) => { const valveBad = g === 'water' ? valvesShown.filter(v => valveTrouble(s, v)).length : 0, bad = list.some(trouble) || valveBad > 0;
+    guardOn && { key: 'sec:glance', block: true, span: { w: 5, h: 1 }, label: sk(t, 'tab.sensors'), node: <div className="at-osec-glance">{groups.map(({ g, list }) => { const valveBad = g === 'water' ? valvesShown.filter(v => valveTrouble(s, v)).length : 0, bad = list.some(atOnce) || valveBad > 0;
       return <button type="button" className={`at-osec-glance-row ${bad ? 'is-bad' : ''}`} onClick={() => setTab('sensors')}><b>{sk(t, groupKey(g))}</b><small>{summary(g, list, valveBad)}</small><Chevron /></button>; })}</div> },
     (tab === 'sensors' || tab === 'all') && { key: 'sec:sensors', block: true, label: sk(t, 'devices'), node: <section className="at-osec-devs">
       <div className="hm-section-head"><h2>{sk(t, 'devices')}</h2><small>{devicesWord(s, t)}</small></div>
       <div className="at-osec-chips" role="group" aria-label={t('ui.rooms')}>{/* a filter of the list below, not tabs: buttons with a pressed one (tabs would owe the arrow keys) */}{[{ id: 'all', name: sk(t, 'allRooms') }, ...rooms.map(r => ({ id: r, name: r }))].map(r => <button type="button" aria-pressed={room === r.id} className={room === r.id ? 'is-on' : ''} onClick={() => setRoom(r.id)}>{r.name}</button>)}</div>
       <div className="at-osec-list">
-        {groups.map(({ g, list, valve }) => { const valveBad = g === 'water' ? valvesShown.filter(v => valveTrouble(s, v)).length : 0, rest = list.filter(d => !trouble(d)), wide = all.has(g);
-          return <div className={`at-osec-gsum ${list.some(trouble) || valveBad ? 'is-bad' : ''}`} key={`g:${g}`}>
+        {groups.map(({ g, list, valve }) => { const valveBad = g === 'water' ? valvesShown.filter(v => valveTrouble(s, v)).length : 0, rest = list.filter(d => !atOnce(d)), wide = all.has(g);
+          return <div className={`at-osec-gsum ${list.some(atOnce) || valveBad ? 'is-bad' : ''}`} key={`g:${g}`}>
             <h3 className="at-osec-group-h"><span>{sk(t, groupKey(g))}</span><small>{summary(g, list, valveBad)}</small></h3>
-            {list.filter(trouble).map(card)}
+            {list.filter(atOnce).map(card)}
             {valve && valveCards()}
             {wide && rest.map(card)}
             {rest.length > 0 && <button type="button" className="hm-text-btn at-osec-more" aria-expanded={wide} onClick={() => setAll(x => { const n = new Set(x); if (n.has(g)) n.delete(g); else n.add(g); return n; })}>{wide ? sk(t, 'sum.less') : sk(t, 'sum.all', { n: rest.length })}</button>}

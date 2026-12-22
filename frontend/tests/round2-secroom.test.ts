@@ -52,9 +52,9 @@ test('announcements and the tile\'s name never put a full stop after «!»: ever
   }
   const t = translator('ru');
   assert.equal(announcement(readSecurity(house({ [ALARM]: 'triggered' }))!, t, 1, false), 'Тревога! Сработала охрана');
-  assert.equal(announcement(readSecurity(house({ 'binary_sensor.bath_leak_water_leak': 'on' }))!, t, 1, false), 'Протечка! Ванная. Перекрываю воду…');
+  assert.equal(announcement(readSecurity(house({ 'binary_sensor.bath_leak_water_leak': 'on' }))!, t, 1, false), 'Протечка! Ванная. Обнаружена вода · проверяем краны');
   assert.equal(tileLabel(readSecurity(house())!, t, 1, false), 'Безопасность: Снято с охраны. Дверь и окна закрыты');
-  assert.equal(announcement(readSecurity(house({ 'binary_sensor.bath_leak_water_leak': 'on' }))!, translator('en'), 1, false), 'Water leak! Ванная. Shutting the water off…');
+  assert.equal(announcement(readSecurity(house({ 'binary_sensor.bath_leak_water_leak': 'on' }))!, translator('en'), 1, false), 'Water leak! Ванная. Water detected · checking the valves');
   assert.equal(joined('Тревога!', 'Сработала охрана'), 'Тревога! Сработала охрана'); assert.equal(joined('Снято', 'Закрыто'), 'Снято. Закрыто'); assert.equal(joined('Вход', ''), 'Вход');
 });
 // ---- l126: one colon ----

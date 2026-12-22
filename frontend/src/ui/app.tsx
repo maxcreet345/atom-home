@@ -23,7 +23,7 @@ import { DeviceSheet, heatOn, stepTarget, optionLabel, namesOf, type Runner } fr
 import { stateText, isOn, num, co2Level, withRoom, errorText, nameUnderRoom, wattsText, powerWatts } from './format.ts';
 import { litIds } from '../model/lights.ts';
 import { createCommands, guardHost } from '../runtime/commands.ts';
-import { metricLabel, modelText, held } from './cards.tsx';
+import { metricLabel, modelText, held, tileStatus } from './cards.tsx';
 import { Setup } from './setup.tsx';
 import { AccessGate, type PanelExtras } from './access-gate.tsx';
 import { rememberModules, claimedEntities, type ActiveModule, type TileState, type AutoClose } from '../modules/index.ts';
@@ -48,9 +48,9 @@ import { WeatherSheet, SKY_ICON, deg } from './weather-sheet.tsx';
 import { MetersStrip } from './meters-strip.tsx';
 import { utilityMeters, isUtilityMeter } from '../model/meters.ts';
 import { readHeating } from '../model/heating.ts';
-import { readSecurity, delayClock, valveLabel, type Security, type Valve } from '../model/security.ts';
+import { readSecurity, seedAlarms, delayClock, valveLabel, type Security, type Valve } from '../model/security.ts';
 import { SecurityTile, SecurityPanel, secTabOf, type MotionSensor } from './security.tsx';
-import { deviceVerdicts, LIST_GROUPS, APPLIANCE_MODULES, type ListVerdict, type ListGroup } from '../model/device-list.ts';
+import { deviceVerdicts, byHaDevice, partName, LIST_GROUPS, APPLIANCE_MODULES, type ListVerdict, type ListGroup } from '../model/device-list.ts';
 import { kindOf } from '../model/room.ts';
 import { applianceDevices, tapSwitchOf } from '../model/appliance.ts';
 import { readOfficeSecurity } from '../model/office-security.ts';
@@ -80,7 +80,7 @@ import { arrowNav } from './spatial-nav.ts';
 import { headWords } from './head-words.ts';
 import { toastLife, confirmWords, swipeDelta, rectsMeet, splitBar } from './shell-logic.ts';
 import { Banners, Takeover, NoticeBar, type TakeAct } from './shell-banner.tsx';
-import { shellAlarm, announcement, sk, closedByLeak, waterShutText, hm as clockHm, valveWordsOf } from '../model/security-words.ts';
+import { shellAlarm, announcement, sk, closedByLeak, waterShutText, hm as clockHm, valveWordsOf, leakValves, SHUT_WAIT_MS } from '../model/security-words.ts';
 import { houseStatus, type HouseStatus, type StatusInput } from '../model/house-status.ts';
 import { HouseStatusStrip } from './house-status.tsx';
 import { people } from '../model/people.ts';
@@ -365,7 +365,14 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   // category took with its HA device is left out of what the guard reads. A house with no such card reads the very registry as before.
   const vehicleIds = useMemo(() => { const devs = new Set(cardViews.filter(v => v.profile.category === 'car' && v.profile.renderer === 'appliance' && v.instance.deviceId).map(v => v.instance.deviceId!)); return new Set(devs.size ? registry.entities.filter(e => e.device_id && devs.has(e.device_id)).map(e => e.entity_id) : []); }, [cardViews, registry.entities]);
   const officeSec = useReads(registry, [vehicleIds, config, host.userId, host.admin], reg => readOfficeSecurity(withoutStates(reg, vehicleIds), config, { id: host.userId ?? null, admin: host.admin }));
-  const security = useReads(registry, [vehicleIds, config, officeSec, Math.floor(now.getTime() / 60000) /* the day a vacation ends is counted from today */], reg => officeSec ? null : readSecurity(withoutStates(reg, vehicleIds), config));
+  // W02 (audit 22.12.2026): the house keeps alarms whose end was not confirmed; asked on start and after every reconnect. An older integration
+  // has no record — the panel then knows only what it saw itself
+  const [safetyRev, setSafetyRev] = useState(0);
+  useEffect(() => { let alive = true; if (!host.online) return; void host.ws?.<{ alarms?: Record<string, unknown> }>({ type: 'atom_home/safety/state' }).then(r => { if (alive && r?.alarms) { seedAlarms(r.alarms); setSafetyRev(x => x + 1); } }, () => undefined); return () => { alive = false; }; }, [host, host.online]);
+  const security = useReads(registry, [vehicleIds, config, officeSec, safetyRev, Math.floor(now.getTime() / 60000) /* the day a vacation ends is counted from today */], reg => officeSec ? null : readSecurity(withoutStates(reg, vehicleIds), config));
+  // W03: «не закрылся» after SHUT_WAIT_MS must appear by itself, with no state change coming from the house
+  const leakFrom = security?.hazards.find(h => h.kind === 'leak' && h.alarm)?.seen ?? null, [, setLeakTick] = useState(0);
+  useEffect(() => { if (leakFrom === null) return; const wait = leakFrom + SHUT_WAIT_MS - Date.now(); if (wait < 0) return; const timer = setTimeout(() => setLeakTick(x => x + 1), wait + 250); return () => clearTimeout(timer); }, [leakFrom]);
   // An alarm, gas or smoke, water, the entry delay (and a tamper, in words only) are the whole panel's business, not one tile's: the shell
   // announces them once and shows a banner over every page and sheet, in the Security tile's own words (model/security-words.ts).
   const secLeft = useMemo(() => delayClock(), []);
@@ -482,7 +489,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     for (const f of fountains) { const key = fountainKey(f.deviceId); applianceAlerts.push({ id: f.id, text: t('fx.alert' as Key, { name: t('fx.fountain' as Key), what: f.what.join(', ') }), place: key ? { section: 'systems' as const, device: key } : { section: 'systems', filter: 'attention' } }); } }
   const status: HouseStatus = houseStatus({ carAlarms, carTires, applianceAlerts, resting, online: host.online, security, heating, vacuum, boiler: boilerMod ? { pressure: Number.isFinite(boilerP) ? boilerP : null } : null, devices: enabled, boilerError: heating?.boiler.error ?? null, roomName, nameOf: d => inRoomName(d, roomName(d.roomId)), pages: new Set(pages) }, t);
   // SC-29 (audit 06.12.2026): the rooms' overview marks gas, water and an open entrance door, as the room's own page does
-  const SEC_KINDS = new Set(['alarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'deadBattery', 'offline', 'armedOpen', 'alarmLost', 'tamper', 'quiet', 'waterShut', 'gasFault']), secItems = status.items.filter(i => SEC_KINDS.has(i.kind));
+  const SEC_KINDS = new Set(['alarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'deadBattery', 'offline', 'protectLost', 'armedOpen', 'alarmLost', 'tamper', 'quiet', 'waterShut', 'gasFault']), secItems = status.items.filter(i => SEC_KINDS.has(i.kind));
   const secStatus: HouseStatus = { tone: secItems.some(i => i.tone === 'danger') ? 'danger' : secItems.length ? 'warn' : 'ok', title: secItems.length ? t('status.attention' as Key, { n: secItems.length }) : t('status.secOk' as Key), items: secItems };
   const title = view.section === 'setup' ? t('setup.title') : view.section === 'rooms' && view.room ? roomName(view.room) : view.section === 'home' ? home.name : inSystems ? t('section.systems') /* «Устройства» */ : t(`section.${view.section}` as Key);
   const subtitle = view.section === 'home' ? `${t(head.greeting)} · ${date}` : view.section === 'rooms' && !view.room ? t('rooms.count', { n: rooms.length }) : '';
@@ -556,11 +563,10 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
     // «Перекрыть воду» shuts every valve that still lets water through (14.11.2026: the kitchen's hot water and the bathroom's), each through the runner
     const wet = security.hazards.filter(h => h.alarm), fire = wet.some(h => h.what !== 'leak'), leak = wet.some(h => h.what === 'leak'), st = security.alarm.state, toShut = security.valves.filter(v => v.state !== 'closed' && v.state !== 'offline');
     // W-08 (audit 12.12.2026): a valve that does not answer was skipped in silence — the card now says to shut the water by hand
-    const lost = leak ? security.valves.filter(v => v.state === 'offline') : [], vName = (v: Valve) => { const n = valveLabel(v, sk(t, 'valveName')); return `${n}${security.valves.length > 1 && v.room ? ` (${v.room})` : ''}`; };
+    const lost = leak ? security.valves.filter(v => v.state === 'offline') : [];
     // U-06: the water is shut everywhere it can be — the next step, not a button that has nothing left to do
     const nextLine = leak && !fire && security.valves.length > 0 && !toShut.length && !lost.length ? t('take.leakNext' as Key) : '';
-    const stuck = leak && wet[0]?.since && Date.now() - wet[0].since > 90000 ? toShut : [];
-    const lostLine = [lost.length === 1 ? t('take.lostValve' as Key, { name: vName(lost[0]) }) : lost.length ? t('take.lostValves' as Key) : '', ...stuck.map(v => t('take.stuckValve' as Key, { name: vName(v) }))].filter(Boolean).join(' · ');
+    const lostLine = leakValves(security, t).join(' · '); // W03: each valve's own answer; only a closed one is «закрыт»
     const placeSec = pages.includes('security') ? { section: 'security' as const } : { section: 'systems' as const, filter: 'attention' };
     const show: TakeAct = { label: t('take.show'), icon: 'shield', onClick: () => { setAlarmSmall(alarmShown.id); go(placeSec); } /* the place is under the cover: it goes to the strip */ };
     const at = wet.length ? wet[0].since : st === 'pending' ? null /* the countdown says it */ : security.alarm.since, since = at ? t('take.since', { t: dateFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(at) }) : '';
@@ -674,7 +680,7 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
             <ui.Page views={list} view={cur} onPick={id => swap({ section: 'car', device: id, filter: view.filter })} registry={registry} host={host} t={t} lang={lang} wide={wide} tab={view.filter} onTab={tab => swap({ section: 'car', device: familyPick ? view.device : null, filter: tab })} onEdit={host.admin ? () => go({ section: 'car', device: `card:${cur.id}`, filter: view.filter }) : undefined} /></> : null; })()}
         {view.section === 'camera' && <CamerasPanel views={camViews} player={player} host={host} now={now.getTime()} t={t} lang={lang} wide={wide} onCamera={key => go({ section: 'camera', device: key })} filter={view.filter} onFilter={f => swap({ section: 'camera', filter: f })} />}
         {view.section === 'setup' && <Setup tell={tell} host={host} onViewAs={onViewAs} registry={registry} config={config} onChange={applyConfig} admin={host.admin} t={t} lang={lang} storeLabel={store?.label ?? 'memory'} warnings={configWarnings} photos={store?.photos} tab={view.filter} onTab={tab => swap({ section: 'setup', filter: tab })} pending={configPending} sections={SECTIONS.filter(present)} haPrice={haPrice} />}
-        {view.section === 'systems' && <SystemsPage resting={resting} cards={pageCards('systems')} status={status} before={<>{modules.filter(m => m.def.placement.includes('systems') && !APPLIANCE_MODULES.includes(m.def.id)).map(m => m.def.sheetKey ? <div className="ah-grid at-module-row"><Guard where={`card:${m.def.id}`} kind="tile" t={t}><m.def.Card registry={registry} entities={m.entities} options={m.options} host={host} t={t} lang={lang} compact onOpen={() => go({ section: 'systems', device: m.def.sheetKey })} /></Guard></div> : <Guard where={`card:${m.def.id}`} kind="tile" t={t}><m.def.Card registry={registry} entities={m.entities} options={m.options} host={host} t={t} lang={lang} /></Guard>)}</>}
+        {view.section === 'systems' && <SystemsPage deviceName={id => { const d = registry.devices.find(x => x.id === id) as { name?: string | null; name_by_user?: string | null } | undefined; return String(d?.name_by_user ?? d?.name ?? '').split(' · ').at(-1)!.replace(/\s*\([^)]*\)/g, '').trim(); }} resting={resting} cards={pageCards('systems')} status={status} before={<>{modules.filter(m => m.def.placement.includes('systems') && !APPLIANCE_MODULES.includes(m.def.id)).map(m => m.def.sheetKey ? <div className="ah-grid at-module-row"><Guard where={`card:${m.def.id}`} kind="tile" t={t}><m.def.Card registry={registry} entities={m.entities} options={m.options} host={host} t={t} lang={lang} compact onOpen={() => go({ section: 'systems', device: m.def.sheetKey })} /></Guard></div> : <Guard where={`card:${m.def.id}`} kind="tile" t={t}><m.def.Card registry={registry} entities={m.entities} options={m.options} host={host} t={t} lang={lang} /></Guard>)}</>}
           appliances={applianceModules.map(m => moduleItem(m, 'systems'))}
           all={enabled} devices={listed} verdict={verdictOf} look={listLook} runner={runner} toggle={toggle} go={go} t={t} lang={lang} roomName={roomName} rooms={home.rooms} admin={host.admin} filter={view.filter} onFilter={f => swap({ section: 'systems', filter: f })} />}
       </Guard></div>
@@ -795,6 +801,15 @@ const shortLabel = (name: string) => { const s = name.replace(/\s*\([^)]*\)/g, '
  * appliance, says its power instead of a switch's state, and opens it without flipping a setting (model/device-list.ts). */
 /** How «Устройства» shows a card: `switches` — the card a tap switches when it is not the one shown (an appliance's power switch). */
 type Look = { name?: string; sub?: string; device?: HomeDevice; toggle?: boolean; switches?: HomeDevice; open?: () => void };
+/** G04 (audit 22.12.2026): one HA device with several parts that need attention — one card with its name and reason; each part is named inside
+ *  and opens its own sheet. No part is switched from here. */
+function AttnDevice({ parts, title, room, open, t, lang }: { parts: HomeDevice[]; title: string; room: string; open: (d: HomeDevice) => void; t: ReturnType<typeof translator>; lang: 'ru' | 'ro' | 'en' }) {
+  const gone = parts.every(d => !d.primary.available), head = title && room && !title.includes(room) ? `${title} · ${room}` : title || room;
+  return <div className="ah-tile hm-card is-off at-attn-dev" data-device-key={parts[0].key}>
+    <span className="at-attn-dev-head"><span className="ah-glyph" aria-hidden="true"><Icon name="offline" size={34} /></span><span className="ah-tile-text"><strong>{head}</strong><small>{gone ? t('state.unavailable') : tileStatus(parts.find(d => !d.primary.available) ?? parts[0], t, lang)}</small></span></span>
+    <span className="at-attn-dev-parts" role="group" aria-label={head}>{parts.map(d => <button type="button" className="hm-pill" key={d.key} onClick={() => open(d)}>{partName(d.name, title)}</button>)}</span>
+  </div>;
+}
 type TilesProps = Common & { devices: HomeDevice[]; section: Section; room?: string | null; toggle: (d: HomeDevice) => void; nameOf?: (d: HomeDevice) => string; roomOf?: (d: HomeDevice) => string; look?: (d: HomeDevice) => Look | undefined; /** «Расставить»: the page's mark before each tile (ui/layout-grid.tsx) */ mark?: (it: LayItem) => JSX.Element };
 /** A page's tiles as cards of an arrangement: the same tile, under the device's own key. */
 function tileItems({ devices, section, room, runner, toggle, go, t, lang, nameOf, roomOf, look }: TilesProps): LayItem[] {
@@ -848,7 +863,7 @@ function Overview({ ownTile, home, registry, config, modules, player, tileState,
   const d = home.devices.filter(x => x.enabled);
   const secTile = !!(security || officeSec) && !config.sections.security?.hidden; // the Security tile, when shown, tells leaks and doors-and-windows itself
   const roomOf = (x: HomeDevice) => home.rooms.find(r => r.id === x.roomId)?.name || t('room.none');
-  const leaks = d.filter(x => x.kind === 'leak'), wet = leaks.filter(x => x.primary.state === 'on'), leaksMute = leaks.length > 0 && leaks.every(x => !x.primary.available); // a sensor that has not reported yet is calm (decided earlier): «Сухо», only sensors without a link make it «—»
+  const leaks = d.filter(x => x.kind === 'leak'), wet = leaks.filter(x => x.primary.state === 'on'), leaksMute = leaks.length > 0 && leaks.every(x => !x.primary.available), pendingLeaks = leaks.filter(x => x.primary.state === 'unknown').length; // W01 (audit 22.12.2026): a sensor that has given no reading is not «сухо»; it stays calm (not red, not «нет связи»)
   const co2 = d.flatMap(x => x.metrics).find(m => m.deviceClass === 'carbon_dioxide' && m.available && Number.isFinite(Number(m.state)));
   const co2v = co2 ? Number(co2.state) : null, air = co2Level(co2v, t), co2Dev = co2 ? d.find(x => x.metrics.includes(co2)) : undefined;
   const boilers = boilerDeviceIds(modules, registry);
@@ -897,7 +912,7 @@ function Overview({ ownTile, home, registry, config, modules, player, tileState,
     co2 && !modules.some(m => m.def.sheetKey === 'air') && { key: 'tile:co2', node: <ValueTile icon="air" value={num(co2v!, lang, 0)} unit="ppm" label={t('overview.air')} sub={air.label} color={air.tone === 'danger' ? '#ff3b30' : air.tone === 'warning' ? '#ff9f0a' : IDLE} onClick={() => go({ section: 'systems', device: co2Dev?.key ?? null })} className={`hm-status tone-${air.tone}`} /> },
     { key: 'tile:energy', node: <Guard where="tile:energy" kind="tile" t={t}><EnergyTile devices={d} boilers={boilers} grid={grid} host={host} t={t} lang={lang} onClick={() => go({ section: 'energy' })} /></Guard> },
     /* «Безопасность» already tells leaks, doors and windows: no second tile for them */
-    !secTile && leaks.length > 0 && { key: 'tile:leaks', node: <ValueTile icon="water" value={wet.length ? t('state.wet') : leaksMute ? '—' : t('overview.leaks.dry')} label={t('overview.leaks')} sub={wet.length ? wet.map(x => x.name).join(', ') : leaksMute ? `${t('state.unknown').toLowerCase()} · ${t('rooms.count', { n: leaks.length }).replace(/^\d+ /, `${leaks.length} `)}` : t('rooms.count', { n: leaks.length }).replace(/^\d+ /, `${leaks.length} `)} color={wet.length ? '#ff3b30' : IDLE} onClick={() => go({ section: 'systems', filter: wet.length ? 'attention' : null })} className={`hm-status ${wet.length ? 'tone-danger' : leaksMute ? 'tone-muted' : 'tone-calm'}`} /> },
+    !secTile && leaks.length > 0 && { key: 'tile:leaks', node: <ValueTile icon="water" value={wet.length ? t('state.wet') : leaksMute || pendingLeaks ? '—' : t('overview.leaks.dry')} label={t('overview.leaks')} sub={wet.length ? wet.map(x => x.name).join(', ') : leaksMute ? `${t('state.unknown').toLowerCase()} · ${t('rooms.count', { n: leaks.length }).replace(/^\d+ /, `${leaks.length} `)}` : pendingLeaks ? t('sec.sum.pending' as Key, { n: pendingLeaks }) : t('rooms.count', { n: leaks.length }).replace(/^\d+ /, `${leaks.length} `)} color={wet.length ? '#ff3b30' : IDLE} onClick={() => go({ section: 'systems', filter: wet.length ? 'attention' : null })} className={`hm-status ${wet.length ? 'tone-danger' : leaksMute ? 'tone-muted' : 'tone-calm'}`} /> },
     ...cameras.slice(1).map(c => ({ key: `cam:${c.key}`, node: (() => { const st = tileState(c); return <Guard where="tile:camera" kind="tile" t={t}><CameraTile device={camNamed(c, home.rooms.find(r => r.id === c.roomId)?.name ?? '')} state={st} player={st?.closed ? null : player(c, 'tile')} onOpen={() => go({ section: 'home', device: c.key })} t={t} lang={lang} /></Guard>; })() })),
     ...groups.map(g => ({ key: `g:${g.id}`, node: (() => g.id === 'systems' && openings.length && !secTile ? <ValueTile icon="door" value={opened ? String(opened) : t('overview.allClosed')} unit={opened ? `/ ${openings.length}` : undefined} label={t('overview.openings')} sub={opened ? t('overview.opened', { n: opened }) : t('overview.doorsWindows', { n: openings.length })} color={opened ? '#ff9f0a' : IDLE} onClick={() => go({ section: 'systems', filter: opened ? 'attention' : null })} className={`ah-group-tile kind-${g.id}`} /> : <ValueTile icon={g.icon} value={g.on !== undefined && g.dead === g.count ? '—' : g.on !== undefined ? String(g.on) : g.id === 'cleaning' && g.count === 1 ? stateText(d.find(x => x.kind === 'vacuum')!.primary, t, lang).split(' · ')[0] : String(g.count)} unit={g.on !== undefined && g.dead !== g.count ? `/ ${g.count}` : undefined} label={g.label} sub={g.on !== undefined && g.dead === g.count ? t(g.mute ? 'state.unknown' : 'state.unavailable') : g.on !== undefined && g.dead ? `${t('overview.on', { n: g.on })} · ${t('overview.noLink', { n: g.dead })}` : g.on !== undefined ? t('overview.on', { n: g.on }) : t('overview.devices', { n: g.count })} color={g.on ? (g.id === 'lights' ? '#ffcc00' : g.color) : IDLE} onClick={() => go({ section: g.section })} className={`ah-group-tile kind-${g.id}`} />)() })),
     ...favourites.map(x => ({ key: `d:${x.key}`, node: tile(x, x.kind === 'climate' ? 'climate' : 'home') })),
@@ -1044,7 +1059,7 @@ function searchMake(x: HomeDevice): string {
   const w = `${x.haName ?? ''} ${x.manufacturer ?? ''} ${x.model ?? ''}`;
   return /yandex|яндекс/i.test(w) ? `${w} яндекс yandex алиса alice` : w;
 }
-function SystemsPage({ status, all, devices, verdict, runner, toggle, go, t, lang, roomName, rooms, admin, filter, onFilter, before, appliances, look, cards, resting }: Common & { /** silent on purpose (a closed lens, the air fryer off at its body): not «Внимание» */ resting: (d: HomeDevice) => boolean; /** the cards put on this page */ cards: LayItem[]; /** UX-12 of the audit of 17.11.2026: the status strip of Home — «Внимание» counts and shows the very same items */ status: HouseStatus; /** module cards that stand above the list: given here, they step aside while a search is typed, so that nothing stands above its results */ before?: JSX.Element | null; /** the appliances drawn by their module (the feeder, the kettle): they stand first in «Приборы», and in the page's arrangement with the tiles */ appliances?: LayItem[]; /** every device of the house: what the search and «Внимание» look through */ all: HomeDevice[]; /** the devices the list shows */ devices: HomeDevice[]; verdict: (d: HomeDevice) => ListVerdict; look: (d: HomeDevice) => Look | undefined; toggle: (d: HomeDevice) => void; roomName: (id: string) => string; rooms: Room[]; filter: string | null; onFilter: (f: string | null) => void }) {
+function SystemsPage({ status, all, devices, verdict, runner, toggle, go, t, lang, roomName, rooms, admin, filter, onFilter, before, appliances, look, cards, resting, deviceName }: Common & { /** the HA device's own name, for «Внимание»'s one card per device */ deviceName: (haDeviceId: string) => string; /** silent on purpose (a closed lens, the air fryer off at its body): not «Внимание» */ resting: (d: HomeDevice) => boolean; /** the cards put on this page */ cards: LayItem[]; /** UX-12 of the audit of 17.11.2026: the status strip of Home — «Внимание» counts and shows the very same items */ status: HouseStatus; /** module cards that stand above the list: given here, they step aside while a search is typed, so that nothing stands above its results */ before?: JSX.Element | null; /** the appliances drawn by their module (the feeder, the kettle): they stand first in «Приборы», and in the page's arrangement with the tiles */ appliances?: LayItem[]; /** every device of the house: what the search and «Внимание» look through */ all: HomeDevice[]; /** the devices the list shows */ devices: HomeDevice[]; verdict: (d: HomeDevice) => ListVerdict; look: (d: HomeDevice) => Look | undefined; toggle: (d: HomeDevice) => void; roomName: (id: string) => string; rooms: Room[]; filter: string | null; onFilter: (f: string | null) => void }) {
   // IA-1 / F12 of the audit: many devices need an entrance «what is wrong now» and a search box
   const [q, setQ] = useState(''), lay = useLayout();
   // UX-12 of the audit of 17.11.2026: the count is Home's («Нужно внимание: N»), and its items stand first; below them, under their own title, every
@@ -1071,12 +1086,17 @@ function SystemsPage({ status, all, devices, verdict, runner, toggle, go, t, lan
   // «Расставить» (owner, 23.11.2026): the list as it stands is a page of cards — arranged, its tiles are one grid, each saying its room; a search and
   // «Внимание» always show their own plain results. The appliances' module cards are cards of the same grid.
   const row = wide ? null : pageRow('systems', shown.length + cards.length + modulesHere.length > 0, admin, lay, go, t);
-  const head = <>{bar}{strip}{attn && shown.length > 0 && <h2 className="at-attn-more">{t('systems.attentionMore', { n: shown.length })}</h2>}</>;
+  // G04: «Внимание» counts and draws devices, not their entities
+  const flatShown = attn ? rendered.flatMap(([id]) => byRoom(shown.filter(d => groupOf(d) === id)).flatMap(p => p.list)) : [];
+  const head = <>{bar}{strip}{attn && shown.length > 0 && <h2 className="at-attn-more">{t('systems.attentionMore', { n: byHaDevice(flatShown).length })}</h2>}</>;
   const groupsOf = (mark?: (it: LayItem) => JSX.Element) => rendered.map(([id, title]) => { const list = shown.filter(d => groupOf(d) === id); const parts = byRoom(list); return <Block title={title}><div className={id === 'appliances' && parts.length <= 1 ? 'ah-grid at-appliances' /* the cards and the plain tiles share one grid: the robot stands beside the feeder, not on a row of its own (critique 19.11.2026) */ : 'at-group-body'}>{id === 'appliances' && modulesHere.length > 0 && <div className="ah-grid at-module-row">{modulesHere.map(it => mark ? mark(it) : it.node)}</div>}{list.length === 0 ? null : parts.length > 1 ? /* the rooms of a group stand side by side like the rooms of «Свет» (the same grid), not one room per row with most of the row empty */ <div className="at-sys-rooms">{parts.map(p => <div className={`at-sys-room span-${Math.min(p.list.length, 3)}`}><h3>{p.room}</h3><Tiles mark={mark} devices={p.list} section="systems" runner={runner} toggle={toggle} go={go} t={t} lang={lang} nameOf={d => nameIn(d, p.room)} look={look} /></div>)}</div> : <Tiles mark={mark} devices={list} section="systems" runner={runner} toggle={toggle} go={go} t={t} lang={lang} nameOf={d => nameIn(d, roomName(d.roomId))} roomOf={d => canToggle(d) ? roomName(d.roomId) : undefined as unknown as string} look={look} />}</div></Block>; });
   // owner, 13.12.2026 («ты считаешь удобно так?»): «Внимание» was a narrow column of groups with one or two tiles each and most of the screen empty —
   // now one grid across the whole width, in the groups' order, each tile saying its room
-  if (attn) { const flat = rendered.flatMap(([id]) => byRoom(shown.filter(d => groupOf(d) === id)).flatMap(p => p.list));
-    return <>{above}<div className="hm-systems">{head}<div className="at-group-body at-attn-grid"><Tiles devices={flat} section="systems" runner={runner} toggle={toggle} go={go} t={t} lang={lang} nameOf={d => { const room = roomName(d.roomId), n = nameIn(d, room); return d.roomId === NO_ROOM || n === room || n.includes(room) ? n : `${n} · ${room}`; }} look={look} /></div></div></>; }
+  if (attn) { const groups = byHaDevice(flatShown);
+    const named = (d: HomeDevice) => { const room = roomName(d.roomId), n = nameIn(d, room); return d.roomId === NO_ROOM || n === room || n.includes(room) ? n : `${n} · ${room}`; };
+    const singles = tileItems({ devices: groups.filter(g => g.length === 1).map(g => g[0]), section: 'systems', runner, toggle, go, t, lang, nameOf: named, look } as TilesProps);
+    let one = 0;
+    return <>{above}<div className="hm-systems">{head}<div className="at-group-body at-attn-grid"><Cascade className="ah-grid hm-light-grid">{groups.map(g => g.length === 1 ? singles[one++].node : <AttnDevice key={g[0].haDeviceId!} parts={g} title={deviceName(g[0].haDeviceId!) || g[0].name} room={roomName(g[0].roomId)} open={d => go({ section: 'systems', device: d.key })} t={t} lang={lang} />)}</Cascade></div></div></>; }
   if (wide) return <>{above}<div className="hm-systems">{head}{groupsOf()}</div></>;
   const items = [...rendered.flatMap(([id]) => [...(id === 'appliances' ? modulesHere : []), ...tileItems({ devices: byRoom(shown.filter(d => groupOf(d) === id)).flatMap(p => p.list), section: 'systems', runner, toggle, go, t, lang, nameOf: d => { const room = roomName(d.roomId), n = nameIn(d, room); return d.roomId === NO_ROOM || n === room || n.includes(room) ? n : `${n} · ${room}`; }, roomOf: d => roomName(d.roomId), look })]), ...cards];
   return <>{above}<div className="hm-systems">{head}

@@ -1433,9 +1433,16 @@ class Socket(unittest.TestCase):
             async def async_remove(self):
                 removed.append(self.hass)
 
-        with patch.object(self.integration, "AirTasks", Stand):
+        class Record:
+            def __init__(self, hass, _version, key):
+                self.key = key
+
+            async def async_remove(self):
+                removed.append(self.key)
+
+        with patch.object(self.integration, "AirTasks", Stand), patch.object(self.integration, "Store", Record):
             run(self.integration.async_remove_entry("hass", "entry"))
-        self.assertEqual(removed, ["hass"])
+        self.assertEqual(removed, ["hass", self.integration.SAFETY_KEY])  # and the record of unconfirmed alarms (safety_state.py)
 
     def test_stop_of_a_device_that_is_away_says_so(self):
         async def go():

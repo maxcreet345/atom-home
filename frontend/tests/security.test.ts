@@ -111,7 +111,7 @@ test('several valves: all of them are listed, the water-named one first, each wi
 });
 test('several valves: «закрыты» only when every one is shut; the open question is about one valve and names it', () => {
   const leak = { 'binary_sensor.bath_leak_water_leak': 'on' };
-  assert.equal(sentence(readSecurity(twoValves('closed', 'open', leak))!, t, 1, false), 'Ванная. Перекрываю воду…');
+  assert.equal(sentence(readSecurity(twoValves('closed', 'open', leak))!, t, 1, false), 'Ванная. Обнаружена вода · проверяем краны');
   assert.equal(sentence(readSecurity(twoValves('closed', 'closed', leak))!, t, 1, false), 'Ванная. Краны воды закрыты');
   assert.equal(sentence(readSecurity(house({ ...leak, 'valve.bath_water': 'closed' }))!, t, 1, false), 'Ванная. Кран воды закрыт');
   const s = readSecurity(twoValves('closed', 'open'))!;

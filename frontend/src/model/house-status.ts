@@ -4,9 +4,9 @@
  * («3 устройства без связи»). Tested under Node: tests/house-status.test.ts. */
 import type { Key, T } from '../i18n/index.ts';
 import type { HomeDevice, EntityRef } from './discover.ts';
-import type { Security, Hazard } from './security.ts';
-import { openOnes, DEAD_BATTERY } from './security.ts';
-import { waterShutText } from './security-words.ts';
+import type { Security, Hazard, Valve } from './security.ts';
+import { openOnes, lostValves, DEAD_BATTERY } from './security.ts';
+import { waterShutText, sk, hm } from './security-words.ts';
 import type { Heating } from './heating.ts';
 import { heatTrouble } from './heating.ts';
 import type { Vacuum } from './vacuum.ts';
@@ -16,9 +16,9 @@ import type { View } from '../runtime/route.ts';
 export type StatusTone = 'danger' | 'warn';
 /** Every kind the strip knows, in the order it lists them: danger first, then what only needs a look. Gas, smoke and CO stand before the entry
  *  delay, as the banner says them (HOME-25). */
-export const KIND_ORDER = ['alarm', 'carAlarm', 'gas', 'smoke', 'co', 'entry', 'leak', 'deadBattery', 'offline', 'waterShut', 'gasFault', 'boilerError', 'armedOpen', 'alarmLost', 'tamper', 'window', 'pressure', 'carTires', 'heating', 'appliance', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
+export const KIND_ORDER = ['alarm', 'carAlarm', 'gas', 'smoke', 'co', 'entry', 'leak', 'offline', 'protectLost', 'deadBattery', 'waterShut', 'gasFault', 'boilerError', 'armedOpen', 'alarmLost', 'tamper', 'window', 'pressure', 'carTires', 'heating', 'appliance', 'nolink', 'battery', 'vacuum', 'consumable'] as const;
 export type StatusKind = typeof KIND_ORDER[number];
-const DANGER: ReadonlySet<StatusKind> = new Set<StatusKind>(['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'deadBattery', 'offline']);
+const DANGER: ReadonlySet<StatusKind> = new Set<StatusKind>(['alarm', 'carAlarm', 'entry', 'gas', 'smoke', 'co', 'leak', 'deadBattery', 'offline', 'protectLost']);
 /** One thing that needs a person: a chip on the strip. `place` is what a tap opens (null: nothing to open — the house is offline). */
 export interface StatusItem { id: string; kind: StatusKind; tone: StatusTone; text: string; place: Partial<View> | null; glyph: string; /** how many things the chip stands for */ count: number }
 export interface HouseStatus { tone: 'ok' | StatusTone; title: string; items: StatusItem[] }
@@ -54,7 +54,7 @@ export const PROTECT_KINDS: ReadonlySet<string> = new Set(['valve', 'leak', 'ala
 export const batteryDead = (level: number | null | undefined): boolean => typeof level === 'number' && Number.isFinite(level) && level <= BATTERY_DEAD;
 const w = (t: T, k: string, p?: Record<string, string | number>) => t(`status.${k}` as Key, p);
 const lower = (s: string) => s ? s[0].toLocaleLowerCase() + s.slice(1) : s;
-const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', deadBattery: 'battery', offline: 'offline', waterShut: 'water', gasFault: 'flame', boilerError: 'flame', armedOpen: 'door', alarmLost: 'shield', tamper: 'warning', window: 'door', pressure: 'flame', carTires: 'car', heating: 'heating', appliance: 'warning', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
+const GLYPH: Record<StatusKind, string> = { alarm: 'danger', carAlarm: 'danger', entry: 'lock', gas: 'flame', smoke: 'flame', co: 'flame', leak: 'water', deadBattery: 'battery', offline: 'offline', protectLost: 'shield', waterShut: 'water', gasFault: 'flame', boilerError: 'flame', armedOpen: 'door', alarmLost: 'shield', tamper: 'warning', window: 'door', pressure: 'flame', carTires: 'car', heating: 'heating', appliance: 'warning', nolink: 'offline', battery: 'battery', vacuum: 'vacuum', consumable: 'vacuum' };
 
 /** The battery of a device, in percent or as «low» (a binary battery sensor), from its own entities; null when it has none or says nothing. */
 export function batteryOf(d: Pick<HomeDevice, 'primary' | 'metrics' | 'diagnostics' | 'parameters'>): { low: boolean; level: number | null } | null {
@@ -87,6 +87,11 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
     if (wet.length) add('leak', wet.map(d => d.key).join(','), wet.length === 1 ? w(t, 'leakAt', { room: x.roomName(wet[0].roomId) }) : w(t, 'leakN', { n: wet.length }), attention, wet.length);
   }
   if (!x.online) add('offline', 'house', w(t, 'offline'), null);
+  // G03 (audit 22.12.2026): a gas, smoke or water sensor, or a valve, that does not answer protects nothing — said by name, not as one of
+  // «3 устройства без связи». One whose alarm stands from before (stale) is already told above as that alarm.
+  const unheard: Array<Hazard | Valve> = security ? [...(security.hazards ?? []).filter(h => h.silent && !h.alarm), ...lostValves({ ...security, valves: security.valves ?? [] })] : [];
+  const protection = new Set(unheard.map(p => p.id)), protectionDevices = new Set(unheard.map(p => p.deviceId).filter(Boolean));
+  if (unheard.length) add('protectLost', [...protection].join(','), unheard.length === 1 ? lostText(unheard[0], t) : w(t, 'protectLostN', { n: unheard.length }), has('security') ? { section: 'security', filter: 'sensors' } : attention, unheard.length);
   // W-01 / answer 3 (owner, 12.12.2026): the water kept shut — after a leak or by hand — is a line on Home until it is open again (not in «Отпуск»)
   if (security && !(security.hazards ?? []).some(h => h.alarm && h.kind === 'leak')) { const shut = waterShutText(security, t); if (shut) add('waterShut', (security.valves ?? []).filter(v => v.state === 'closed').map(v => v.id).join(','), shut, has('security') ? { section: 'security', filter: 'sensors' } : attention); }
   // G-02: a gas sensor that says it is faulty guards nothing
@@ -108,7 +113,7 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
   for (const a of x.applianceAlerts ?? []) add('appliance', a.id, a.text, a.place);
   // ---- devices a person relies on that do not answer, as one item; the heating's own are told above
   // the alarm panel itself is told above («Нет связи с охраной»), not twice
-  const silent = x.devices.filter(d => !d.primary.available && CARE_KINDS.has(d.kind) && !heatIds.has(d.primary.id) && d.primary.id !== security?.alarm.id && !x.resting?.(d));
+  const silent = x.devices.filter(d => !d.primary.available && CARE_KINDS.has(d.kind) && !heatIds.has(d.primary.id) && d.primary.id !== security?.alarm.id && !x.resting?.(d) && !protection.has(d.primary.id) && !(d.haDeviceId && protectionDevices.has(d.haDeviceId)));
   if (silent.length) add('nolink', silent.map(d => d.key).join(','), silent.length === 1 ? w(t, 'nolink1', { name: x.nameOf(silent[0]) }) : w(t, 'nolinkN', { n: silent.length }), silent.length === 1 ? { device: silent[0].key } /* its sheet over the page the strip stands on */ : attention, silent.length);
   // ---- A-01: a protection device whose battery is dead (the valve, a leak / gas / smoke sensor) is a danger, said once, before the plain batteries
   const dead = new Map<string, { name: string; valve: boolean }>();
@@ -134,6 +139,13 @@ export function houseStatus(x: StatusInput, t: T): HouseStatus {
   items.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
   const tone = items.some(i => i.tone === 'danger') ? 'danger' : items.length ? 'warn' : 'ok';
   return { tone, title: items.length ? w(t, 'attention', { n: items.length }) : w(t, 'ok'), items };
+}
+/** «Кухня · датчик газа не отвечает», «Ванная · кран воды не отвечает» */
+function lostText(p: Hazard | Valve, t: T): string {
+  const hazard = 'what' in p, what = hazard ? sk(t, `sensor.${p.what}`) : lower(p.name ?? w(t, 'valve'));
+  const place = [p.room, hazard ? p.spot : null].filter(Boolean).join(', ');
+  const text = hazard && p.unconfirmed ? w(t, 'unconfirmed1', { place: place || what, what, t: hm(p.unconfirmed) }) : w(t, 'protectLost1', { place: place || what, what });
+  return place ? text : text.slice(text.indexOf('·') + 1).trim().replace(/^./, c => c.toLocaleUpperCase());
 }
 /** «Протечка · Ванная», «Протечка: 2 места»; a sensor's spot is the owner's own word and stays. */
 function hazardText(what: Hazard['what'], hs: Hazard[], t: T): string {

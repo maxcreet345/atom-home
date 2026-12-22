@@ -41,7 +41,7 @@ class World:
         self.running, self.timers, self.listeners, self.started, self.sleepers = running, [], [], [], []
         self.stored, self.calls, self.tasks, self.refuse, self.issues = {}, [], [], set(), {}
         self.map = {k.replace("__", "."): v if isinstance(v, State) else State(v) for k, v in states.items()}
-        self.states = types.SimpleNamespace(get=lambda entity_id: self.map.get(entity_id))
+        self.states = types.SimpleNamespace(get=lambda entity_id: self.map.get(entity_id), async_all=lambda domain=None: [types.SimpleNamespace(entity_id=k, state=v.state, attributes=v.attributes, last_changed=self.now) for k, v in self.map.items() if domain is None or k.startswith(domain + ".")])
         self.services = types.SimpleNamespace(async_call=self._call)
         self.data = {}
 
@@ -182,6 +182,9 @@ class _Store:
 
     async def async_save(self, data):
         world.stored[self.key] = json.loads(json.dumps(data))
+
+    def async_delay_save(self, data_func, _delay=0):
+        world.stored[self.key] = json.loads(json.dumps(data_func()))
 
     async def async_remove(self):
         world.stored.pop(self.key, None)

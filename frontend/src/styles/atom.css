@@ -1432,3 +1432,11 @@
 .hm-shell .rm-live-name strong{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.hm-shell .at-sec-tile-head{flex-wrap:wrap}.hm-shell .at-sec-tile-head strong{overflow-wrap:anywhere;min-width:0}
 /* stage 4 (audit 12.12.2026, answer 17): a plug's timer, protection and «после пропажи света» as one titled group; a long choice wraps its row, not the sheet */
 .hm-shell .at-plug-set{display:grid;gap:6px}.hm-shell .at-plug-set .hm-setting{flex-wrap:wrap}.hm-shell .at-plug-set .ah-row-text{flex:1 1 9rem}.hm-shell .at-plug-set select{max-width:100%;min-width:0;margin-left:auto}.hm-shell .at-plug-set .ah-row-text :is(strong,small){white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+
+/* G04: a device with several parts in «Внимание» — one card, the parts as buttons of 44 px */
+.hm-shell .at-attn-dev{grid-column:span 2;display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:14px;aspect-ratio:auto}
+.hm-shell .at-attn-dev-head{display:flex;align-items:center;gap:12px;min-width:0}
+.hm-shell .at-attn-dev-head .ah-tile-text{min-width:0}
+.hm-shell .at-attn-dev-head strong{white-space:normal}
+.hm-shell .at-attn-dev-parts{display:flex;flex-wrap:wrap;gap:8px}
+.hm-shell .at-attn-dev-parts .hm-pill{min-height:44px}

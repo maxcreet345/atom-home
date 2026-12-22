@@ -38,6 +38,7 @@ import time
 
 from .helpers_check import Lease, missing_helpers, short_helpers, to_create
 from .timer_done import TimerDone
+from .safety_state import STORAGE_KEY as SAFETY_KEY, STORAGE_VERSION as SAFETY_VERSION, SafetyState
 from .panel_log import STORAGE_KEY as PANEL_LOG_KEY, STORAGE_VERSION as PANEL_LOG_VERSION, Budget, PanelLog, log_line
 from .const import (
     DOMAIN, FRONTEND_FILE, MAX_PHOTO_BYTES, PANEL_ICON, PANEL_TITLE, PANEL_URL_PATH, PHOTOS_DIR, PHOTOS_URL, STATIC_URL, STORAGE_KEY, STORAGE_VERSION,
@@ -280,7 +281,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     log_store: Store[dict] = Store(hass, PANEL_LOG_VERSION, PANEL_LOG_KEY)
     panel_log = PanelLog(log_store.async_load, log_store.async_save)
     await panel_log.async_load()
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"air_tasks": air_tasks, "layouts": layouts, "store": store, "state": state, "alarms": scheduler, "light_sleep": sleep, "timer_done": timer_done, "panel_log": panel_log, "log_store": log_store, "log_budget": Budget(), "check_helpers": check_helpers, "helpers_lease": Lease(time.monotonic), "helpers_unsub": async_at_started(hass, check_helpers)}
+    # W02 (audit 22.12.2026): an alarm of gas, smoke or water whose end was never confirmed outlives the panel that saw it (safety_state.py)
+    safety_store: Store[dict] = Store(hass, SAFETY_VERSION, SAFETY_KEY)
+    safety = SafetyState(safety_store.async_load, lambda data: safety_store.async_delay_save(data, 1),
+                         lambda entity_id: er.async_get(hass).async_get(entity_id) is not None or hass.states.get(entity_id) is not None)
+    await safety.async_load()
+
+    @callback
+    def note_safety(event) -> None:
+        safety.changed(event.data["entity_id"], event.data.get("new_state"))
+
+    safety_unsubs = (hass.bus.async_listen("state_changed", note_safety), async_at_started(hass, callback(lambda running: safety.reconcile(running.states.async_all("binary_sensor")))))
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"safety": safety, "safety_unsubs": safety_unsubs, "air_tasks": air_tasks, "layouts": layouts, "store": store, "state": state, "alarms": scheduler, "light_sleep": sleep, "timer_done": timer_done, "panel_log": panel_log, "log_store": log_store, "log_budget": Budget(), "check_helpers": check_helpers, "helpers_lease": Lease(time.monotonic), "helpers_unsub": async_at_started(hass, check_helpers)}
     hass.data[DOMAIN]["_version"] = version
 
     photos_dir = Path(hass.config.path(PHOTOS_DIR))
@@ -332,6 +344,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         recheck()
     if (unsub := bucket.get("helpers_unsub")):
         unsub()
+    for unsub in bucket.get("safety_unsubs", ()):
+        unsub()
     for issue in ("missing_helpers", "short_helpers"):  # nothing reads the helpers any more; a reload judges them afresh
         ir.async_delete_issue(hass, DOMAIN, issue)
     return True
@@ -340,6 +354,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Unload keeps the air jobs for the next load; removal is final."""
     await AirTasks(hass).async_remove()
+    await Store(hass, SAFETY_VERSION, SAFETY_KEY).async_remove()
 
 
 def _entry_data(hass: HomeAssistant) -> dict | None:
@@ -658,6 +673,17 @@ def _register_ws(hass: HomeAssistant) -> None:
         removed = await state.remove_unreferenced(msg["url"], lambda: hass.async_add_executor_job(_remove))
         connection.send_result(msg["id"], {"removed": removed})
 
+    @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/safety/state"})
+    @callback
+    def ws_safety_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+        """Alarms whose end was not confirmed (safety_state.py): read only, and only of sensors the user may read."""
+        safety: SafetyState | None = (_entry_data(hass) or {}).get("safety")
+        if safety is None:
+            connection.send_error(msg["id"], "not_loaded", "Atom Home is not set up")
+            return
+        user = connection.user
+        connection.send_result(msg["id"], {"alarms": {k: v for k, v in safety.alarms.items() if user.is_admin or user.permissions.check_entity(k, "read")}})
+
     @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/layouts/get"})
     @callback
     def ws_layouts_get(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
@@ -719,6 +745,7 @@ def _register_ws(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_air_tasks)
     websocket_api.async_register_command(hass, ws_air_start)
     websocket_api.async_register_command(hass, ws_air_stop)
+    websocket_api.async_register_command(hass, ws_safety_state)
     websocket_api.async_register_command(hass, ws_layouts_get)
     websocket_api.async_register_command(hass, ws_layouts_set)
     websocket_api.async_register_command(hass, ws_layouts_delete)

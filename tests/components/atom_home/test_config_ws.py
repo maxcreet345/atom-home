@@ -129,7 +129,7 @@ async def test_ws_get_reports_revision_and_set_returns_the_next_one(hass, hass_w
 
     await ws.send_json({"id": 2, "type": f"{DOMAIN}/capabilities/get"})
     caps = await ws.receive_json()
-    assert caps["result"] == {"configRevision": 1, "composition": 1, "assist": 0, "alarms": 1, "lightSleep": 1, "automations": 1, "feederLog": 1, "airTasks": 1}
+    assert caps["result"] == {"configRevision": 1, "composition": 1, "assist": 0, "alarms": 1, "lightSleep": 1, "automations": 1, "feederLog": 1, "airTasks": 1, "helpers": 1, "layouts": 1, "log": 1}
 
     await ws.send_json({"id": 3, "type": f"{DOMAIN}/config/set", "config": BASE, "expected_revision": 7})
     saved = await ws.receive_json()
@@ -229,3 +229,28 @@ async def test_unload_through_the_real_entry_and_setup_again(hass, hass_storage)
     assert http.async_register_static_paths.await_count == 1
     assert http.register_view.call_count == 3
     assert await async_unload_entry(hass, entry) is True
+
+
+async def test_an_alarm_whose_sensor_fell_silent_is_kept_and_told_until_it_says_off(hass, hass_ws_client, hass_storage) -> None:
+    """W02 of the audit of 22.12.2026 (safety_state.py), on a real Home Assistant: nothing but sensor states is set here."""
+    leak = "binary_sensor.bath_leak_water_leak"
+    hass.states.async_set(leak, "off", {"device_class": "moisture"})
+    await _setup(hass, hass_storage, {"config": BASE, "revision": 1})
+    ws = await hass_ws_client(hass)
+
+    async def told(msg_id: int) -> dict:
+        await ws.send_json({"id": msg_id, "type": f"{DOMAIN}/safety/state"})
+        got = await ws.receive_json()
+        assert got["success"], got
+        return got["result"]["alarms"]
+
+    assert await told(1) == {}
+    hass.states.async_set(leak, "on", {"device_class": "moisture"})
+    await hass.async_block_till_done()
+    since = hass.states.get(leak).last_changed.isoformat()
+    hass.states.async_set(leak, "unavailable", {})
+    await hass.async_block_till_done()
+    assert await told(2) == {leak: since}
+    hass.states.async_set(leak, "off", {"device_class": "moisture"})
+    await hass.async_block_till_done()
+    assert await told(3) == {}

@@ -98,3 +98,15 @@ export const LIST_GROUPS: ReadonlyArray<{ id: ListGroup; kinds: readonly Kind[] 
 ];
 /** Module cards that are appliances of their own (the feeder, the kettle): they stand in «Приборы». */
 export const APPLIANCE_MODULES: readonly string[] = ['pet_feeder', 'kettle', 'airfryer'];
+/** G04 (audit 22.12.2026): «Внимание» lists one entry per HA device — a gas detector's siren and silence switches are one thing that does not
+ *  answer, not two tiles read as two devices. A source with no HA device stays on its own; the order is that of each device's first entry. */
+export function byHaDevice<T extends { haDeviceId?: string | null }>(list: readonly T[]): T[][] {
+  const out: T[][] = [], at = new Map<string, T[]>();
+  for (const d of list) { const have = d.haDeviceId ? at.get(d.haDeviceId) : undefined; if (have) { have.push(d); continue; } const group = [d]; out.push(group); if (d.haDeviceId) at.set(d.haDeviceId, group); }
+  return out;
+}
+/** A part of a device as its card names it: «Датчик газа Сирена» under «Датчик газа» is «Сирена»; a name of its own stays. */
+export function partName(name: string, device: string): string {
+  const base = device.replace(/\s*\([^)]*\)/g, '').trim(), rest = base && name.toLocaleLowerCase().startsWith(base.toLocaleLowerCase()) ? name.slice(base.length).replace(/^[\s·—–-]+/, '') : '';
+  return rest ? rest.charAt(0).toLocaleUpperCase() + rest.slice(1) : name;
+}
