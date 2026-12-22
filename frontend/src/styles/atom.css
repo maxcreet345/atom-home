@@ -1023,8 +1023,10 @@
 .hm-shell.is-wide.pw-980 .at-osec[data-tab="guard"]>.at-osec-glance{grid-row:3}
 /* a switch that is on is lavender here too («Гости», «Отпуск», the settings), like every «включено» of the panel */
 .hm-shell .is-on .at-sec-sw,.hm-shell .at-sec-sw-btn.is-on .at-sec-sw{background:var(--ah-accent)}
-.hm-shell .at-osec-glance-row{grid-template-columns:minmax(0,1fr) minmax(0,max-content) auto}
-.hm-shell .at-osec-glance-row b{min-width:0;overflow-wrap:anywhere}
+/* the group's name keeps whole words; the summary (a named fault is long) wraps in what is left. With the old shares «Вода» became a
+ * column of single letters beside «Всё в порядке · 7 · Протечка · котёл (Кухня): слабый сигнал» (audit 22.12.2026) */
+.hm-shell .at-osec-glance-row{grid-template-columns:minmax(min-content,max-content) minmax(0,1fr) auto}
+.hm-shell .at-osec-glance-row b{overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
 .hm-shell .at-osec-glance-row small{min-width:0;text-align:right}
 /* the tabs are a finger's (and the security QA's) 44 px everywhere */
 .hm-shell .at-sec-tabs button{min-height:44px}
