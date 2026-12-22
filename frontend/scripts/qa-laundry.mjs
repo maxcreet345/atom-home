@@ -33,14 +33,15 @@ const SCEN = {
     running: { [`sensor.${W}_current_status`]: { state: 'rinsing' }, [`sensor.${W}_remaining_time`]: { at: 42 }, [`sensor.${W}_total_time`]: { state: '82' }, [`binary_sensor.${W}_remote_start`]: { state: 'on' } },
     done: { [`sensor.${W}_current_status`]: { state: 'end', lc: -6 }, [`sensor.${W}_socket_power`]: { state: '2' }, [`event.${W}_notification`]: { at: -6, attributes: { event_type: 'washing_is_complete' } } },
     error: { [`sensor.${W}_current_status`]: { state: 'error' }, [`event.${W}_error`]: { at: -1, attributes: { event_type: 'water_drain_error' } }, [`sensor.${W}_socket_power`]: { state: '4' } },
-    unavailable: { [`sensor.${W}_current_status`]: { state: 'unavailable' }, [`sensor.${W}_remaining_time`]: { state: 'unavailable' } },
+    // Q04 (audit 22.12.2026): LG silent and the plug draws nothing — «Нет связи»; a working plug is another case («вариант A», 12.12.2026), below
+    unavailable: { [`sensor.${W}_current_status`]: { state: 'unavailable' }, [`sensor.${W}_remaining_time`]: { state: 'unavailable' }, [`sensor.${W}_socket_power`]: { state: 'unavailable' }, [`switch.${W}_socket`]: { state: 'unavailable' } },
   },
   dryer: {
     idle: { [`binary_sensor.${D}_power`]: { state: 'on' }, [`binary_sensor.${D}_smart_control`]: { state: 'on' }, [`sensor.${D}_remaining`]: { state: '190' } },
     running: { [`binary_sensor.${D}_power`]: { state: 'on' }, [`binary_sensor.${D}_smart_control`]: { state: 'on' }, [`sensor.${D}_machine_state`]: { state: 'active' }, [`binary_sensor.${D}_running`]: { state: 'on', lc: -60 }, [`sensor.${D}_stage`]: { state: 'drying' }, [`sensor.${D}_progress`]: { state: '58' }, [`sensor.${D}_remaining`]: { state: '42' }, [`sensor.${D}_estimated_finish`]: { at: 42 }, [`switch.${D}_wrinkle_prevent`]: { state: 'on' }, [`sensor.${D}_socket_power`]: { state: '2210' } },
     done: { [`binary_sensor.${D}_power`]: { state: 'on' }, [`sensor.${D}_stage`]: { state: 'finish' }, [`binary_sensor.${D}_wrinkle_prevent_active`]: { state: 'on' }, [`binary_sensor.${D}_running`]: { state: 'off', lc: -12 }, [`switch.${D}_wrinkle_prevent`]: { state: 'on' } },
     error: { [`binary_sensor.${D}_power`]: { state: 'on' }, [`sensor.${D}_alarm_code`]: { state: 'ErrorCode_dE, FilterAlarm' } },
-    unavailable: { [`binary_sensor.${D}_running`]: { state: 'unavailable' }, [`sensor.${D}_machine_state`]: { state: 'unavailable' }, [`sensor.${D}_stage`]: { state: 'unavailable' } },
+    unavailable: { [`binary_sensor.${D}_power`]: { state: 'unavailable' }, [`binary_sensor.${D}_running`]: { state: 'unavailable' }, [`sensor.${D}_machine_state`]: { state: 'unavailable' }, [`sensor.${D}_stage`]: { state: 'unavailable' }, [`sensor.${D}_socket_power`]: { state: 'unavailable' }, [`switch.${D}_socket`]: { state: 'unavailable' } },
   },
 };
 const server = createServer(async (req, res) => { try { const u = new URL(req.url, 'http://l');
@@ -96,6 +97,21 @@ try {
       const line = await page.evaluate(`(${R}.querySelector('[data-device-key="p:${id}"] .ah-tile-text small')?.innerText ?? '')`);
       check(`${vp}:tile:${machine}:${state}`, want.test(line.trim()), { line });
       if (state === 'running' && machine === 'dryer') { await page.evaluate(`${R}.querySelector('[data-device-key="p:lnDryer"]')?.scrollIntoView({block:'center'})`); await page.waitForTimeout(200); await shot('home-tiles-running'); }
+    }
+    // ---- Q04: the machine's cloud silent × what its plug says («вариант A», audit 12.12.2026) ----
+    for (const [name, power, sheetWant, tileWant] of [
+      ['cloud-off:plug-works', { state: '2035', lc: -10 }, /Стирает[\s\S]*2\s?035 Вт[\s\S]*данные LG запаздывают/, /^Стирает · 2\s?035 Вт$/],
+      // owner 13.12.2026: LG silent with a resting plug is a machine switched off at its body
+      ['cloud-off:plug-rest', { state: '3', lc: -10 }, /Выключена/, /^Выключена$/],
+      ['cloud-off:plug-silent', { state: 'unavailable' }, /Нет связи со стиральной машиной/, /^(Недоступно|Нет связи)/],
+      ['cloud-off:plug-unknown', { state: 'unknown' }, /Нет связи со стиральной машиной/, /^(Недоступно|Нет связи)/]]) {
+      const washer = { ...SCEN.washer.unavailable, [`switch.${W}_socket`]: { state: 'on' }, [`sensor.${W}_socket_power`]: power };
+      await open(page, { hash: '#home', washer });
+      const line = await page.evaluate(`(${R}.querySelector('[data-device-key="p:lnWasher"] .ah-tile-text small')?.innerText ?? '')`);
+      check(`${vp}:${name}:tile`, tileWant.test(line.trim()), { line });
+      await open(page, { hash: '#home?device=p:lnWasher', washer }); await page.waitForTimeout(250);
+      const sheet = await text(page, '.at-ln'); check(`${vp}:${name}:sheet`, sheetWant.test(sheet), { sheet: sheet.slice(0, 300) });
+      check(`${vp}:${name}:no-commands`, (await commands(page)).length === 0);
     }
     // ---- one card per machine: the generic short card and the SmartThings copy are gone (room page, «Устройства») ----
     const keysOn = async hash => { await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(700); return page.evaluate(`[...${R}.querySelectorAll('[data-device-key],[data-lay-mark]')].map(x => x.dataset.deviceKey ?? x.getAttribute('data-lay-mark'))`); };

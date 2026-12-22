@@ -21,6 +21,9 @@ const server = createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://l');
     if (u.pathname === '/') { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(html); return; }
+    if (u.pathname === '/favicon.ico') { res.statusCode = 204; res.end(); return; } // a full Chrome asks for it; the panel does not
+    // a camera's HA still has no Home Assistant behind it here: the same drawn stand-in as card-preview.mjs
+    if (u.pathname.startsWith('/api/camera_proxy/')) { res.setHeader('content-type', 'image/svg+xml'); res.setHeader('cache-control', 'max-age=3600'); res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#1b2433"/><g fill="none" stroke="#5d6b80" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><rect x="240" y="135" width="120" height="90" rx="14"/><path d="M360 165l44-24v78l-44-24"/></g></svg>'); return; }
     if (u.pathname === '/fixture.json') { res.setHeader('content-type', 'application/json'); res.end(fixture); return; }
     if (u.pathname === '/feeder-log.json') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(feederLog())); return; }
     if (u.pathname === '/config.json') { res.setHeader('content-type', 'application/json'); res.end(wantsPhotos(u.searchParams) ? photoConfig : config); return; }

@@ -204,9 +204,10 @@ export function readLaundry(reg: Registry, inst: Pick<ProfileInstance, 'profileI
   // owner 13.12.2026: LG ThinQ makes every entity of the washer `unavailable` while the machine is switched off at its body. A machine whose
   // own entities are silent while its plug is on and rests (< REST_W), or that has no plug, is «Выключена» — resting, not «Нет связи», as the
   // air fryer is. Only a plug that does not answer either leaves «Нет связи».
+  // Q04 (audit 22.12.2026): a bound meter that reads nothing is not a resting plug — unknown is never «Выключена».
   if (r.phase === 'unavailable' && !r.unread) {
     const w = wattsOf(inst.bindings.plugPower ? reg.states[inst.bindings.plugPower] : undefined);
-    if ((!plugId && fam === 'lg') /* LG ThinQ goes silent when switched off; a Samsung that goes silent lost its link */ || (plug === true && (w === null || w < REST_W))) return { ...r, phase: 'off', resting: true };
+    if ((!plugId && fam === 'lg') /* LG ThinQ goes silent when switched off; a Samsung that goes silent lost its link */ || (plug === true && (inst.bindings.plugPower ? w !== null && w < REST_W : fam === 'lg'))) return { ...r, phase: 'off', resting: true };
   }
   return r;
 }

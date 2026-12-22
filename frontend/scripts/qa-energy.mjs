@@ -90,7 +90,8 @@ const avgRow = async page => ru2(await page.locator('.at-ep-compare .at-ep-row')
 const stepBack = async (page, period, n = 1) => { for (let i = 0; i < n; i++) { await page.click('.at-ep-step:not(.is-next)'); await page.waitForTimeout(150); } await page.waitForSelector(`.at-ep[data-period="${period}"] .at-ep-hero`); await page.waitForTimeout(450); };
 // what the children's room's only meter counted today (the made-up statistics' finished hours): under 0,005 kWh the panel lists no device
 const kidsToday = page => page.evaluate(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return (window.__energyStats.hour['sensor.kids_tv_meter_total_energy'] ?? []).filter(([t]) => t >= d.getTime()).reduce((a, [, v]) => a + v, 0); });
-const commands = page => page.evaluate(() => window.atomPreview.host.log.filter(x => x.domain !== 'ws' || !/^(energy\/get_prefs|get_config$|recorder\/)/.test(x.service)).length);
+// `atom_home/safety/state` (G01/W01, audit 22.12.2026) only reads which alarms have no confirmed end — asked by every page, not a command
+const commands = page => page.evaluate(() => window.atomPreview.host.log.filter(x => x.domain !== 'ws' || !/^(energy\/get_prefs|get_config$|recorder\/|atom_home\/safety\/state$)/.test(x.service)).length);
 // 1. the panel in every period × every device × both themes (Russian), then three languages on the kiosk and the phone
 for (const theme of ['light', 'dark']) for (const [w, h, dev] of DEVICES) for (const period of ['day', 'month', 'year']) {
   const { page, ctx, errors } = await open({ w, h, theme }), tag = `${dev}/${theme}/${period}`;

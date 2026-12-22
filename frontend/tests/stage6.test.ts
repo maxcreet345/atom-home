@@ -23,13 +23,13 @@ test('feeder command: one dosed MIOT action, dose limits enforced', () => {
   assert.equal(optionInt('12', 10, 1, 200), 12); assert.equal(optionInt('abc', 10, 1, 200), 10); assert.equal(optionInt('500', 10, 1, 200), 10);
 });
 
-test('feeder detected in the Traian snapshot with its siblings; absent in Criuleni', { skip: (!traian || !criuleni) && 'fixture missing: private/fixtures/traian-registry.json (another house) and criuleni-registry.json (28.10): lost 21.11, not rebuildable' }, () => {
+test('feeder detected in the Traian set with its siblings', { skip: !traian && 'fixture missing: private/fixtures/traian-registry.json (another house; scripts/synthetic-fixtures.mjs writes an invented one)' }, () => {
   const m = petFeederSpec.detect(traian!); assert.ok(m);
   assert.equal(m!.label, 'xiaomi.feeder.iv2001');
   const { device, ...roles } = m!.entities; assert.ok(device);
   assert.deepEqual(roles, { feed: 'button.xiaomi_iv2001_318f_pet_food_out', info: 'button.xiaomi_iv2001_318f_info', plan: 'switch.xiaomi_iv2001_318f_schedule_state', stock: 'sensor.xiaomi_iv2001_318f_pet_food_left_level', bowl: 'sensor.xiaomi_iv2001_318f_eaten_food_measure_3', outStatus: 'sensor.xiaomi_iv2001_318f_food_out_status', desiccant: 'sensor.xiaomi_iv2001_318f_desiccant_left_level' });
   assert.equal(parseFeederSchedule(traian!.states['button.xiaomi_iv2001_318f_info'].attributes['feeder_schedule-5-1'])!.meals.length, 3);
   assert.ok(activeSpecs(traian!, defaultConfig()).some(a => a.spec.id === 'pet_feeder'));
-  assert.equal(petFeederSpec.detect(criuleni!), null);
   const off = defaultConfig(); off.modules.pet_feeder = { enabled: false }; assert.ok(!activeSpecs(traian!, off).some(a => a.spec.id === 'pet_feeder'));
 });
+test('no feeder in the Criuleni registry of 28.10', { skip: !criuleni && 'fixture missing: private/fixtures/criuleni-registry.json (28.10): lost 21.11, not rebuildable' }, () => { assert.equal(petFeederSpec.detect(criuleni!), null); });

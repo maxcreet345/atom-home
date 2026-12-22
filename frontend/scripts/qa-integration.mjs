@@ -294,8 +294,11 @@ try {
     const dimm = await page.evaluate(() => { const s = window.atomPreview.host.states(); return Object.keys(s).find(i => i.startsWith('light.') && (s[i].attributes?.supported_color_modes ?? []).some(m => m !== 'onoff')); });
     if (dimm) { await page.evaluate(id => { window.atomPreview.setAccept(true); window.atomPreview.setStates({ [id]: 'on' }); location.hash = '#lights?device=' + encodeURIComponent('e:' + id); }, dimm); await page.waitForTimeout(700);
       const ok = await page.evaluate(() => { const s = document.querySelector('.hm-sheet [role=slider], .hm-sheet input[type=range]'); if (!s) return false; s.focus(); return true; });
-      if (ok) { const a0 = await active(page), n0 = await sent(page); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowUp'); await page.waitForTimeout(500);
-        check(`${tag}: a slider in a light's sheet keeps its arrows (focus stays, the value is sent)`, (await active(page)) === a0 && (await sent(page)) > n0, { a0, now: await active(page), sent: (await sent(page)) - n0 }); }
+      // U-02 (owner audit 12.12.2026): a VERTICAL slider owns ↑ ↓ only — ← → walk on, or a TV remote could never leave it
+      if (ok) { const a0 = await active(page), n0 = await sent(page), vertical = await page.evaluate(() => document.activeElement?.getAttribute('aria-orientation') === 'vertical');
+        await page.keyboard.press(vertical ? 'ArrowUp' : 'ArrowRight'); await page.waitForTimeout(500);
+        check(`${tag}: a slider in a light's sheet keeps its own arrows (focus stays, the value is sent)`, (await active(page)) === a0 && (await sent(page)) > n0, { a0, now: await active(page), sent: (await sent(page)) - n0, vertical });
+        if (vertical) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150); check(`${tag}: …and → leaves a vertical slider for the next control of the sheet`, (await active(page)) !== a0 && await page.evaluate(() => !!document.activeElement?.closest('.hm-sheet')), await active(page)); } }
       else check(`${tag}: the light's sheet has a slider`, false, dimm);
       await page.keyboard.press('Tab'); await page.waitForTimeout(100); let inside = true; for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown']) { await page.keyboard.press(k); await page.waitForTimeout(70); const a = await where(page); if (a && !a.sheet) inside = false; }
       check(`${tag}: in a sheet the arrows never leave it for the page underneath`, inside, await where(page)); }
@@ -318,9 +321,10 @@ try {
     const { ctx, page, go } = await open({ url: C('security', scenario, '#home') });
     // count what the live region is given, from now on
     await page.evaluate(() => { window.__said = []; const live = document.querySelector('.hm-shell > .hm-announce'); new MutationObserver(list => { for (const m of list) for (const n of m.addedNodes) window.__said.push((n.textContent ?? '').trim()); }).observe(live, { childList: true, subtree: true, characterData: true }); });
-    const read = () => page.evaluate(() => { const b = document.querySelector('.ah-take.is-alarm'); return b ? { text: b.querySelector('.ah-take-title')?.textContent ?? '', timer: b.querySelector('[role=timer]')?.textContent?.trim() ?? null, buttons: [...b.querySelectorAll('button')].map(x => x.textContent.trim()), inLive: !!b.closest('[aria-live]'), top: Math.round(b.getBoundingClientRect().top) } : null; });
+    // U-01 (12.12.2026): a full-screen takeover carries «Свернуть» besides its actions
+    const read = () => page.evaluate(() => { const b = document.querySelector('.ah-take.is-alarm'); return b ? { text: b.querySelector('.ah-take-title')?.textContent ?? '', timer: b.querySelector('[role=timer]')?.textContent?.trim() ?? null, collapse: !!b.querySelector('.ah-take-collapse') === b.classList.contains('is-full'), buttons: [...b.querySelectorAll('button:not(.ah-take-collapse)')].map(x => x.textContent.trim()), inLive: !!b.closest('[aria-live]'), top: Math.round(b.getBoundingClientRect().top) } : null; });
     const pages = {}; for (const hash of ['#home', '#lights', '#energy', '#rooms']) { await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(350); pages[hash] = await read(); }
-    check(`${scenario}: the takeover «${word}» stands on #home, #lights, #energy, #rooms with «${keys.join('» + «')}»`, Object.values(pages).every(b => b && b.text.startsWith(word) && JSON.stringify(b.buttons) === JSON.stringify(keys) && !b.inLive), pages);
+    check(`${scenario}: the takeover «${word}» stands on #home, #lights, #energy, #rooms with «${keys.join('» + «')}»`, Object.values(pages).every(b => b && b.text.startsWith(word) && b.collapse && JSON.stringify(b.buttons) === JSON.stringify(keys) && !b.inLive), pages);
     if (scenario === 'pending') { const t1 = pages['#rooms']?.timer; await page.waitForTimeout(1300); const t2 = (await read())?.timer; check('pending: the entry delay counts down in a timer outside the live region', /^\d:\d\d$/.test(t1 ?? '') && /^\d:\d\d$/.test(t2 ?? '') && t1 !== t2, { t1, t2 }); }
     else check(`${scenario}: no countdown`, Object.values(pages).every(b => b && b.timer === null));
     // over an open device sheet
@@ -346,8 +350,15 @@ try {
     for (let i = 0; i < 8; i++) { await page.evaluate(() => window.atomPreview.redraw()); await page.waitForTimeout(30); }
     const said = await page.evaluate(() => window.__said.filter(Boolean));
     check('a leak that starts is announced once (across 8 redraws) and shown on «Свет»', said.length === 1 && /^Протечка!/.test(said[0]) && await page.evaluate(() => !!document.querySelector('.ah-take.is-alarm')), said);
-    check('l1: the banner does not take the focus from the control in use', (await active(page)) === before, { before, now: await active(page) });
-    await page.keyboard.press('Tab'); await page.waitForTimeout(120); check('l1: …and its main action («Перекрыть воду»: the valve is open) is the next Tab stop', /Перекрыть воду/.test(await active(page)) && await page.evaluate(() => !!document.activeElement?.closest('.ah-banners .is-main')), await active(page));
+    // U-01 (12.12.2026): here the takeover covers the whole screen — the covered control cannot keep the focus; nothing is pressed by itself
+    check('l1: the full-screen takeover leaves no focus on a control it covers, and gives none to an action unasked', await page.evaluate(() => { const a = document.activeElement; return !a || a === document.body || !!a.closest('.ah-banners'); }), { before, now: await active(page) });
+    await page.keyboard.press('Tab'); await page.waitForTimeout(120); check('l1: …and its main action («Показать»: the house shuts the water itself) is the next Tab stop', /Показать/.test(await active(page)) && await page.evaluate(() => !!document.activeElement?.closest('.ah-banners .is-main')), await active(page));
+    await ctx.close(); }
+  { // on a phone the takeover is a strip: the focus stays where it was
+    const { ctx, page } = await open({ url: C('security', 'disarmed', '#lights'), w: 390, h: 844 });
+    await page.locator('.hm-page button:not([disabled])').first().focus(); const before = await active(page);
+    await page.evaluate(() => window.atomPreview.setStates({ 'binary_sensor.bath_leak_water_leak': 'on' })); await page.waitForTimeout(400);
+    check('l1: the strip does not take the focus from the control in use', (await active(page)) === before && await page.evaluate(() => !!document.querySelector('.ah-take.is-alarm:not(.is-full)')), { before, now: await active(page) });
     await ctx.close(); }
   { // nothing focused, keyboard user: the banner takes the focus
     const { ctx, page } = await open({ url: C('security', 'disarmed', '#lights') });

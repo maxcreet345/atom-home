@@ -4,7 +4,7 @@
 //  - the strip stands above Home's cards (their order is today's: the clock first), only on Home; calm → «Всё в порядке» and no chip; trouble →
 //    «Нужно внимание: N» and one chip per problem, each opening its place; its words hold 4.5:1 on what is drawn under them;
 //  - the alarm takes over every page and an open sheet, covers nothing (the title and the sheet start under it), its ONE main action by the reason:
-//    the alarm → «Снять с охраны», which ASKS (nothing is sent before «Да»); a leak with the valve open → «Перекрыть воду», one tap; gas →
+//    the alarm → «Снять с охраны», which ASKS (nothing is sent before «Да»); a leak with the valve open and gas →
 //    «Показать» only; without the house nothing is asked or sent; Escape does not dismiss it; its words hold 4.5:1;
 //  - a ring while another sheet is open: the doorbell takeover («Кто-то у двери», «Открыть видео» opens the doorbell, «Позже» dismisses).
 // usage: node scripts/qa-status.mjs [outDir]   exit code 1 on any failure; screenshots in outDir
@@ -91,9 +91,9 @@ for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
 for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
   const tag = `${dev}/${theme}`, { ctx, page, errors } = await open(C('security', 'triggered', theme, '#home'), w, h);
   const take = () => page.evaluate(() => { const b = document.querySelector('.ah-banners .ah-take.is-alarm'); if (!b) return null; const r = b.getBoundingClientRect(), col = document.querySelector('.ah-banners').getBoundingClientRect(), title = document.querySelector('.hm-head h1')?.getBoundingClientRect(), main = b.querySelector('.is-main')?.getBoundingClientRect();
-    return { title: b.querySelector('.ah-take-title')?.textContent ?? '', keys: [...b.querySelectorAll('button')].map(x => x.textContent.trim()), mainH: Math.round(main?.height ?? 0), colBottom: Math.round(col.bottom), headTop: Math.round(title?.top ?? 0), full: Math.round(r.width) >= Math.round(document.querySelector('.hm-shell').getBoundingClientRect().width) - 40 }; });
+    return { title: b.querySelector('.ah-take-title')?.textContent ?? '', keys: [...b.querySelectorAll('button:not(.ah-take-collapse)')].map(x => x.textContent.trim()), collapse: !!b.querySelector('.ah-take-collapse') === b.classList.contains('is-full'), mainH: Math.round(main?.height ?? 0), colBottom: Math.round(col.bottom), headTop: Math.round(title?.top ?? 0), full: Math.round(r.width) >= Math.round(document.querySelector('.hm-shell').getBoundingClientRect().width) - 40 }; });
   const pages = {}; for (const hash of ['#home', '#lights', '#rooms', '#systems']) { await page.evaluate(x => { location.hash = x; }, hash); await page.waitForTimeout(350); pages[hash] = await take(); }
-  check(`${tag}: «Тревога!» takes over #home, #lights, #rooms, #systems with «Снять с охраны» + «Показать»`, Object.values(pages).every(t => t && t.title.startsWith('Тревога!') && JSON.stringify(t.keys) === JSON.stringify(['Снять с охраны', 'Показать'])), pages);
+  check(`${tag}: «Тревога!» takes over #home, #lights, #rooms, #systems with «Снять с охраны» + «Показать»`, Object.values(pages).every(t => t && t.title.startsWith('Тревога!') && t.collapse /* U-01, 12.12.2026: a full-screen takeover carries «Свернуть» */ && JSON.stringify(t.keys) === JSON.stringify(['Снять с охраны', 'Показать'])), pages);
   check(`${tag}: one main action of 56 px, across the width, and the page's title starts under it`, Object.values(pages).every(t => t && t.mainH >= 56 && t.full && t.headTop >= t.colBottom - 1), pages);
   { const c1 = await textContrast(page, '.ah-take.is-alarm .ah-take-title'), c2 = await textContrast(page, '.ah-take.is-alarm .ah-take-sub'), c3 = await textContrast(page, '.ah-take.is-alarm .is-main span');
     check(`${tag}: the takeover's words hold 4.5:1 (title, line, main key)`, [c1, c2, c3].every(c => c !== null && c >= 4.5), { c1, c2, c3 }); }
@@ -125,18 +125,18 @@ for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
   const r = await page.evaluate(() => ({ dialog: !!document.querySelector('.hm-confirm:not(.is-leaving *)'), toast: document.querySelector('.hm-toast:not(.is-leaving)')?.textContent ?? '' }));
   check('offline: the alarm\'s main action asks nothing and sends nothing, it says «Нет связи с домом»', !r.dialog && (await sent(page)).length === before && /Нет связи/.test(r.toast), r);
   await ctx.close(); }
-// a leak with the valve open: «Перекрыть воду», one tap; gas: «Показать» alone
+// a leak with the valve open: «Показать» alone — the house shuts the water itself (owner, 13.12.2026); a valve is closed by hand from its tile. gas: «Показать» alone
 { const { ctx, page } = await open(C('security', 'disarmed', 'light', '#lights'), 360, 792);
   await page.evaluate(() => window.atomPreview.setStates({ 'binary_sensor.bath_leak_water_leak': 'on' })); await page.waitForTimeout(500);
-  const keys = await page.evaluate(() => [...document.querySelectorAll('.ah-take.is-alarm button')].map(b => b.textContent.trim()));
-  check('a leak with the valve open: «Перекрыть воду» + «Показать»', JSON.stringify(keys) === JSON.stringify(['Перекрыть воду', 'Показать']), keys);
+  const keys = await page.evaluate(() => [...document.querySelectorAll('.ah-take.is-alarm button:not(.ah-take-collapse)')].map(b => b.textContent.trim()));
+  check('a leak with the valve open: «Показать» alone, no «Перекрыть воду»', JSON.stringify(keys) === JSON.stringify(['Показать']), keys);
   await shot(page, 'leak-valve-open-phone-light'); const before = (await sent(page)).length;
   await page.locator('.ah-take.is-alarm .is-main').click(); await page.waitForTimeout(500);
-  const r = { dialog: await page.locator('.hm-confirm:not(.is-leaving *)').count(), sent: (await sent(page)).slice(before) };
-  check('«Перекрыть воду» closes the valve at one tap (no question)', r.dialog === 0 && r.sent.includes('valve.close_valve'), r);
+  const r = { dialog: await page.locator('.hm-confirm:not(.is-leaving *)').count(), sent: (await sent(page)).slice(before), hash: await page.evaluate(() => location.hash) };
+  check('leak: «Показать» opens «Безопасность», asks nothing and sends nothing', r.dialog === 0 && r.sent.length === 0 && r.hash.startsWith('#security'), r);
   await ctx.close(); }
 { const { ctx, page } = await open(C('security', 'gas', 'dark', '#home'), 1070, 764);
-  const keys = await page.evaluate(() => [...document.querySelectorAll('.ah-take.is-alarm button')].map(b => b.textContent.trim()));
+  const keys = await page.evaluate(() => [...document.querySelectorAll('.ah-take.is-alarm button:not(.ah-take-collapse)')].map(b => b.textContent.trim()));
   check('gas: «Показать» alone, it leads to «Безопасность»', JSON.stringify(keys) === JSON.stringify(['Показать']), keys);
   await page.locator('.ah-take.is-alarm .is-main').click(); await page.waitForTimeout(400);
   check('gas: «Показать» opens «Безопасность»', (await page.evaluate(() => location.hash)).startsWith('#security'));
@@ -149,8 +149,8 @@ for (const theme of THEMES) for (const [w, h, dev] of SIZES) {
   const ring = () => page.evaluate(() => window.atomPreview.setStates({ 'event.entrance_doorbell_ring': new Date(Date.now() + 1000).toISOString() }));
   await ring(); await page.waitForTimeout(600);
   const t = await page.evaluate(() => { const b = document.querySelector('.ah-banners .ah-take.is-ring'); if (!b) return null; const s = document.querySelector('.hm-sheet'), col = document.querySelector('.ah-banners');
-    return { eyebrow: b.querySelector('.ah-take-eyebrow')?.textContent ?? '', title: b.querySelector('.ah-take-title')?.textContent ?? '', keys: [...b.querySelectorAll('button')].map(x => x.textContent.trim()), frame: !!b.querySelector('.ah-take-frame'), camera: !!document.querySelector('.at-cam:not(.at-door)'), sheetTop: Math.round(s?.getBoundingClientRect().top ?? 0), colBottom: Math.round(col.getBoundingClientRect().bottom) }; });
-  check(`${tag}: a ring over another sheet: «Кто-то у двери» with «Открыть видео» + «Позже», the camera's sheet stays under it`, !!t && t.title === 'Кто-то у двери' && JSON.stringify(t.keys) === JSON.stringify(['Открыть видео', 'Позже']) && t.camera && t.sheetTop >= t.colBottom - 1, t);
+    return { eyebrow: b.querySelector('.ah-take-eyebrow')?.textContent ?? '', title: b.querySelector('.ah-take-title')?.textContent ?? '', keys: [...b.querySelectorAll('button:not(.ah-take-collapse)')].map(x => x.textContent.trim()), collapse: !!b.querySelector('.ah-take-collapse') === b.classList.contains('is-full'), frame: !!b.querySelector('.ah-take-frame'), camera: !!document.querySelector('.at-cam:not(.at-door)'), sheetTop: Math.round(s?.getBoundingClientRect().top ?? 0), colBottom: Math.round(col.getBoundingClientRect().bottom) }; });
+  check(`${tag}: a ring over another sheet: «Кто-то у двери» with «Открыть видео» + «Позже», the camera's sheet stays under it`, !!t && t.title === 'Кто-то у двери' && t.collapse && JSON.stringify(t.keys) === JSON.stringify(['Открыть видео', 'Позже']) && t.camera && t.sheetTop >= t.colBottom - 1, t);
   { const c = await textContrast(page, '.ah-take.is-ring .ah-take-title'), e = await textContrast(page, '.ah-take.is-ring .ah-take-eyebrow'); check(`${tag}: the ring's words hold 4.5:1`, c >= 4.5 && e >= 4.5, { c, e }); }
   await shot(page, `ring-${dev}-${theme}`);
   if (dev === 'pad' && theme === 'light') { await page.locator('.ah-take.is-ring .ah-take-second').click(); await page.waitForTimeout(400); check(`${tag}: «Позже» dismisses the ring, the camera stays`, await page.evaluate(() => !document.querySelector('.ah-take.is-ring') && !!document.querySelector('.at-cam:not(.at-door)'))); }
