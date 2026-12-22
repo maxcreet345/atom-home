@@ -105,8 +105,11 @@ export function byHaDevice<T extends { haDeviceId?: string | null }>(list: reado
   for (const d of list) { const have = d.haDeviceId ? at.get(d.haDeviceId) : undefined; if (have) { have.push(d); continue; } const group = [d]; out.push(group); if (d.haDeviceId) at.set(d.haDeviceId, group); }
   return out;
 }
-/** A part of a device as its card names it: «Датчик газа Сирена» under «Датчик газа» is «Сирена»; a name of its own stays. */
-export function partName(name: string, device: string): string {
-  const base = device.replace(/\s*\([^)]*\)/g, '').trim(), rest = base && name.toLocaleLowerCase().startsWith(base.toLocaleLowerCase()) ? name.slice(base.length).replace(/^[\s·—–-]+/, '') : '';
+/** A part of a device as its card names it: HA writes «Датчик газа (Tuya TS0601) Кухня · Датчик газа, сирена» — under «Датчик газа» in «Кухня»
+ *  that is «Сирена». The model in brackets goes, then the room and the device's name as long as the name begins with them; a name of its own stays. */
+export function partName(name: string, device: string, room = ''): string {
+  const bare = (x: string) => x.replace(/\s*\([^)]*\)/g, '').trim(), leads = [bare(device), bare(room)].filter(Boolean).map(x => x.toLocaleLowerCase());
+  let rest = bare(name);
+  for (let cut = true; cut;) { cut = false; for (const lead of leads) if (rest.toLocaleLowerCase().startsWith(lead) && !/^[\p{L}\p{N}]/u.test(rest.slice(lead.length))) { rest = rest.slice(lead.length).replace(/^[\s·—–,:-]+/, ''); cut = true; } }
   return rest ? rest.charAt(0).toLocaleUpperCase() + rest.slice(1) : name;
 }

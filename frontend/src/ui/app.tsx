@@ -80,7 +80,7 @@ import { arrowNav } from './spatial-nav.ts';
 import { headWords } from './head-words.ts';
 import { toastLife, confirmWords, swipeDelta, rectsMeet, splitBar } from './shell-logic.ts';
 import { Banners, Takeover, NoticeBar, type TakeAct } from './shell-banner.tsx';
-import { shellAlarm, announcement, sk, closedByLeak, waterShutText, hm as clockHm, valveWordsOf, leakValves, SHUT_WAIT_MS } from '../model/security-words.ts';
+import { shellAlarm, announcement, sk, closedByLeak, waterShutText, hm as clockHm, valveWordsOf, leakValves, leakFrom, SHUT_WAIT_MS } from '../model/security-words.ts';
 import { houseStatus, type HouseStatus, type StatusInput } from '../model/house-status.ts';
 import { HouseStatusStrip } from './house-status.tsx';
 import { people } from '../model/people.ts';
@@ -371,8 +371,8 @@ function AtomPanel({ registry, config: initialConfig, host: bareHost, viewport: 
   useEffect(() => { let alive = true; if (!host.online) return; void host.ws?.<{ alarms?: Record<string, unknown> }>({ type: 'atom_home/safety/state' }).then(r => { if (alive && r?.alarms) { seedAlarms(r.alarms); setSafetyRev(x => x + 1); } }, () => undefined); return () => { alive = false; }; }, [host, host.online]);
   const security = useReads(registry, [vehicleIds, config, officeSec, safetyRev, Math.floor(now.getTime() / 60000) /* the day a vacation ends is counted from today */], reg => officeSec ? null : readSecurity(withoutStates(reg, vehicleIds), config));
   // W03: «не закрылся» after SHUT_WAIT_MS must appear by itself, with no state change coming from the house
-  const leakFrom = security?.hazards.find(h => h.kind === 'leak' && h.alarm)?.seen ?? null, [, setLeakTick] = useState(0);
-  useEffect(() => { if (leakFrom === null) return; const wait = leakFrom + SHUT_WAIT_MS - Date.now(); if (wait < 0) return; const timer = setTimeout(() => setLeakTick(x => x + 1), wait + 250); return () => clearTimeout(timer); }, [leakFrom]);
+  const leakStart = security?.hazards.some(h => h.kind === 'leak' && h.alarm) ? leakFrom(security) : null;
+  useEffect(() => { if (leakStart === null) return; const wait = leakStart + SHUT_WAIT_MS - Date.now(); if (wait < 0) return; const timer = setTimeout(() => setSafetyRev(x => x + 1) /* reads the house again: the tile, the banner and the announcement */, wait + 250); return () => clearTimeout(timer); }, [leakStart]);
   // An alarm, gas or smoke, water, the entry delay (and a tamper, in words only) are the whole panel's business, not one tile's: the shell
   // announces them once and shows a banner over every page and sheet, in the Security tile's own words (model/security-words.ts).
   const secLeft = useMemo(() => delayClock(), []);
@@ -807,7 +807,7 @@ function AttnDevice({ parts, title, room, open, t, lang }: { parts: HomeDevice[]
   const gone = parts.every(d => !d.primary.available), head = title && room && !title.includes(room) ? `${title} · ${room}` : title || room;
   return <div className="ah-tile hm-card is-off at-attn-dev" data-device-key={parts[0].key}>
     <span className="at-attn-dev-head"><span className="ah-glyph" aria-hidden="true"><Icon name="offline" size={34} /></span><span className="ah-tile-text"><strong>{head}</strong><small>{gone ? t('state.unavailable') : tileStatus(parts.find(d => !d.primary.available) ?? parts[0], t, lang)}</small></span></span>
-    <span className="at-attn-dev-parts" role="group" aria-label={head}>{parts.map(d => <button type="button" className="hm-pill" key={d.key} onClick={() => open(d)}>{partName(d.name, title)}</button>)}</span>
+    <span className="at-attn-dev-parts" role="group" aria-label={head}>{parts.map(d => <button type="button" className="hm-pill" key={d.key} onClick={() => open(d)}>{partName(d.name, title, room)}</button>)}</span>
   </div>;
 }
 type TilesProps = Common & { devices: HomeDevice[]; section: Section; room?: string | null; toggle: (d: HomeDevice) => void; nameOf?: (d: HomeDevice) => string; roomOf?: (d: HomeDevice) => string; look?: (d: HomeDevice) => Look | undefined; /** «Расставить»: the page's mark before each tile (ui/layout-grid.tsx) */ mark?: (it: LayItem) => JSX.Element };

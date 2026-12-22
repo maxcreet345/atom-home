@@ -60,14 +60,14 @@ test('SC-03: gas and a leak at once — the card leads with gas and says the wat
   const s = readSecurity(house({ 'binary_sensor.kitchen_gas': 'on', 'binary_sensor.kitchen_leak_water_leak': 'on' }))!;
   const a = shellAlarm(s, t, 1, false)!;
   assert.equal(a.text, 'Утечка газа!');
-  assert.match(a.sub, /^Кухня\. Не включайте свет и огонь, откройте окна\. Протечка! Кухня, раковина\. Обнаружена вода · проверяем краны$/);
+  assert.match(a.sub, /^Кухня\. Не включайте свет и огонь, откройте окна\. Протечка! Кухня, раковина\. Проверяем краны$/);
   // the tile keeps its one sentence about gas
   assert.equal(sentence(s, t, 1, false), 'Кухня. Не включайте свет и огонь, откройте окна');
   // with the alarm gone off too, all three are said
   const all = shellAlarm(readSecurity(house({ 'binary_sensor.kitchen_gas': 'on', 'binary_sensor.kitchen_leak_water_leak': 'on', 'alarm_control_panel.alarmo': 'triggered' }))!, t, 1, false)!;
-  assert.match(all.sub, /Сработала охрана/); assert.match(all.sub, /Обнаружена вода · проверяем краны/);
+  assert.match(all.sub, /Сработала охрана/); assert.match(all.sub, /Проверяем краны/);
   // a leak alone is unchanged
-  assert.equal(shellAlarm(readSecurity(house({ 'binary_sensor.kitchen_leak_water_leak': 'on' }))!, t, 1, false)!.sub, 'Кухня, раковина. Обнаружена вода · проверяем краны');
+  assert.equal(shellAlarm(readSecurity(house({ 'binary_sensor.kitchen_leak_water_leak': 'on' }))!, t, 1, false)!.sub, 'Кухня, раковина. Проверяем краны');
 });
 
 test('SC-17: a closed sensor with a weak radio says it in words, and its group stays «всё закрыто» with the count of faults', () => {

@@ -103,9 +103,9 @@ const two = (kitchen: Valve['state'], bath: Valve['state'], shutoff: boolean | n
   [valve('valve.kitchen', kitchen, 'Кухня', { name: 'Кран горячей воды' }), valve('valve.bath', bath, 'Ванная')]), shutoff });
 
 test('W03: before any valve answers it is «проверяем краны», never «перекрываю»; only closed is said as closed', () => {
-  assert.equal(sentence(two('open', 'open'), ru, 1, false), 'Ванная. Обнаружена вода · проверяем краны');
-  assert.equal(sentence(two('open', 'open'), en, 1, false), 'Ванная. Water detected · checking the valves');
-  assert.equal(sentence(two('open', 'open'), ro, 1, false), 'Ванная. Apă detectată · verificăm robinetele');
+  assert.equal(sentence(two('open', 'open', true, Date.now() - 1000), ru, 1, false), 'Ванная. Проверяем краны');
+  assert.equal(sentence(two('open', 'open', true, Date.now() - 1000), en, 1, false), 'Ванная. Checking the valves');
+  assert.equal(sentence(two('open', 'open', true, Date.now() - 1000), ro, 1, false), 'Ванная. Verificăm robinetele');
   assert.deepEqual(leakValves(two('closed', 'open'), ru, NOW), ['Кран горячей воды (Кухня): закрыт', 'Кран воды (Ванная): ещё открыт']);
   assert.deepEqual(leakValves(two('moving', 'unknown'), ru, NOW), ['Кран горячей воды (Кухня): закрывается', 'Кран воды (Ванная): положение неизвестно']);
   assert.deepEqual(leakValves(two('closed', 'closed'), ru, NOW), [], 'all shut: the sentence already says it');
@@ -117,10 +117,14 @@ test('W03: at 89 s a valve is still being waited for, at 91 s it did not close; 
   assert.deepEqual(leakValves(two('offline', 'open'), ru, NOW).slice(0, 1), ['Кран горячей воды (Кухня) не отвечает — перекройте воду вручную']);
 });
 
+test('W03: after the wait nothing is still «being checked»', () => {
+  const s = two('open', 'open', true, Date.now() - 91e3); assert.equal(sentence(s, ru, 1, false), 'Ванная');
+});
+
 test('W03: with the house\'s leak automation off or lost the panel says to shut the water by hand at once', () => {
-  assert.equal(sentence(two('open', 'open', false), ru, 1, false), 'Ванная. Автоматика перекрытия не работает — перекройте воду вручную');
-  assert.equal(sentence(two('open', 'open', null), ru, 1, false), 'Ванная. Обнаружена вода · проверяем краны', 'no automation seen at all: nothing is claimed either way');
-  assert.equal(sentence(security([hazard('l', 'leak', 'Ванная', true)]), ru, 1, false), 'Ванная. Обнаружена вода', 'a house with no valve has nothing to check');
+  assert.equal(sentence(two('open', 'open', false, Date.now() - 1000), ru, 1, false), 'Ванная. Автоматика перекрытия не работает — перекройте воду вручную');
+  assert.equal(sentence(two('open', 'open', null, Date.now() - 1000), ru, 1, false), 'Ванная. Проверяем краны', 'no automation seen at all: nothing is claimed either way');
+  assert.equal(sentence(security([hazard('l', 'leak', 'Ванная', true)]), ru, 1, false), 'Ванная', 'a house with no valve has nothing to check');
 });
 
 test('W03: a leak whose time is not known counts from when the panel first saw it', () => {
@@ -134,4 +138,14 @@ test('G04: what needs attention is one entry per HA device; devices without one 
   assert.equal(partName('Датчик газа Сирена', 'Датчик газа (TS0601)'), 'Сирена');
   assert.equal(partName('Без звука', 'Датчик газа'), 'Без звука');
   assert.equal(partName('Датчик газа', 'Датчик газа'), 'Датчик газа');
+  assert.equal(partName('Кухня · Датчик газа (Tuya TS0601) Кухня · Датчик газа, без звука', 'Датчик газа', 'Кухня'), 'Без звука');
+  assert.equal(partName('Кухня · Датчик газа (Tuya TS0601) Кухня · Датчик газа, сирена', 'Датчик газа', 'Кухня'), 'Сирена');
+  assert.equal(partName('Кухонный свет', 'Кухня', 'Кухня'), 'Кухонный свет', 'a word that only begins like the room is not cut');
+});
+
+test('W03: whether the leak automation works is read from its own state — on, off, unavailable, or not there at all', () => {
+  const read = (state?: string) => { forgetWet(); const r = reg('on');
+    if (state) r.states['automation.bezopasnost_protechka'] = { entity_id: 'automation.bezopasnost_protechka', state, attributes: { id: 'security_leak' }, last_changed: new Date(NOW - 36e5).toISOString() } as never;
+    return readSecurity(r, undefined, NOW)!.shutoff; };
+  assert.equal(read('on'), true); assert.equal(read('off'), false); assert.equal(read('unavailable'), false); assert.equal(read(), null); forgetWet();
 });
