@@ -110,6 +110,9 @@ test('the robot vacuum: an error, a tank or a part due — one item, the worst n
   const care = houseStatus(input({ vacuum: vacuum({ dock: { ...vacuum().dock, dirtyFull: true }, consumables: [{ key: 'filter', left: 3, total: 150, reset: null }] }) }), ru);
   assert.deepEqual(kinds(care), ['consumable']); assert.equal(care.items[0].text, 'Пылесос: бак грязной воды полон и ещё 1'); assert.deepEqual(care.items[0].place, { section: 'cleaning' });
   assert.equal(houseStatus(input({ vacuum: vacuum({ consumables: [{ key: 'filter', left: 3, total: 150, reset: null }] }) }), ru).items[0].text, 'Пылесос: пора менять: фильтр');
+  // the robot's sensors and the dock's strainer are cleaned, never replaced (the owner, 22.12.2026: «не заменить датчики, а почистить»)
+  for (const [key, word] of [['sensor', 'датчики'], ['strainer', 'фильтр-сетка базы']] as const)
+    assert.equal(houseStatus(input({ vacuum: vacuum({ consumables: [{ key, left: 3, total: key === 'sensor' ? 30 : null, reset: null }] }) }), ru).items[0].text, `Пылесос: пора почистить: ${word}`);
   assert.deepEqual(kinds(houseStatus(input({ vacuum: vacuum({ phase: 'offline', available: false }) }), ru)), [], 'a robot without link is told as a device without link');
 });
 

@@ -7,7 +7,7 @@ import { Icon } from './primitives.tsx';
 import { Err } from './heating.tsx';
 import { Ask, type Question } from './setup.tsx';
 import { CommandError } from '../runtime/commands.ts';
-import { DOCK_TRIPS, mapAddress, mapShown, percentLeft, readChoice, settingAnswers, vacuumAlerts, type Consumable, type VacSelect, type VacSwitch, type Vacuum } from '../model/vacuum.ts';
+import { DOCK_TRIPS, mapAddress, mapShown, partCare, percentLeft, readChoice, settingAnswers, vacuumAlerts, type Consumable, type VacSelect, type VacSwitch, type Vacuum } from '../model/vacuum.ts';
 /** One command at a time per key, and the refusal in words next to its button: the house's own reason (`errorText`), never a generic «не дошла» for everything. */
 /** How long a command's button waits for the robot to show the new state. */
 export const HOLD_MS = 15000;
@@ -183,7 +183,7 @@ export function VacuumTile({ v, host, t, lang, onOpen, pics }: { v: Vacuum; host
     </div>
   </div>;
 }
-function alertText(a: ReturnType<typeof vacuumAlerts>[number], t: T, v?: Vacuum) { return a.key === 'error' && v?.error ? tk(t, 's.error', { e: errWord(t, v.error) }) : a.key === 'due' ? tk(t, 'a.due', { p: tk(t, `c.${a.consumable}`) }) : a.key === 'dockError' && v?.dockError ? tk(t, 'a.dockIs', { e: word(t, `dock.${v.dockError}`, v.dockError) }) : tk(t, `a.${a.key}`); }
+function alertText(a: ReturnType<typeof vacuumAlerts>[number], t: T, v?: Vacuum) { return a.key === 'error' && v?.error ? tk(t, 's.error', { e: errWord(t, v.error) }) : a.key === 'due' ? tk(t, partCare(a.consumable!).due, { p: tk(t, `c.${a.consumable}`) }) : a.key === 'dockError' && v?.dockError ? tk(t, 'a.dockIs', { e: word(t, `dock.${v.dockError}`, v.dockError) }) : tk(t, `a.${a.key}`); }
 /** HA draws the robot's map on a wide empty canvas: cut the empty margins away (once per map picture) so the flat fills its card.
  * Falls back to the picture as it is when the canvas cannot read it. */
 function useTrimmedMap(url: string | null): string | null {
@@ -370,7 +370,7 @@ function Part({ c, v, act, t, lang, ui }: { c: Consumable; v: Vacuum; act: Act; 
       {p !== null && <div className="at-vac-part-bar" aria-hidden="true"><i style={`width:${p}%`} /></div>}
       {!c.total && <small className="at-vac-part-note">{tk(t, 'asNeeded')}</small>}
     </div>
-    {c.reset && v.available && (ask ? <div className="at-vac-part-ask" role="group" aria-label={tk(t, 'resetAsk', { p: tk(t, `c.${c.key}`) })} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setAsk(false); } }}><small>{tk(t, 'resetAsk', { p: tk(t, `c.${c.key}`) })}</small><button type="button" className="at-vac-pill is-danger" onClick={() => { setAsk(false); ui.run(`reset:${c.key}`, () => act.press(c.reset!)); }}>{tk(t, 'resetYes')}</button><button type="button" ref={cancel} className="at-vac-pill" onClick={() => setAsk(false)}>{tk(t, 'cancel')}</button></div>
+    {c.reset && v.available && (ask ? <div className="at-vac-part-ask" role="group" aria-label={tk(t, partCare(c.key).ask, { p: tk(t, `c.${c.key}`) })} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setAsk(false); } }}><small>{tk(t, partCare(c.key).ask, { p: tk(t, `c.${c.key}`) })}</small><button type="button" className="at-vac-pill is-danger" onClick={() => { setAsk(false); ui.run(`reset:${c.key}`, () => act.press(c.reset!)); }}>{tk(t, 'resetYes')}</button><button type="button" ref={cancel} className="at-vac-pill" onClick={() => setAsk(false)}>{tk(t, 'cancel')}</button></div>
       : <button type="button" ref={resetBtn} className="at-vac-pill" aria-label={`${tk(t, 'reset')}: ${tk(t, `c.${c.key}`)}`} aria-busy={ui.pending(`reset:${c.key}`) || undefined} onClick={() => setAsk(true)}>{tk(t, 'reset')}</button>)}
     <Err text={ui.err(`reset:${c.key}`)} />
   </article>;

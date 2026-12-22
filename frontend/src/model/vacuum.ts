@@ -139,6 +139,8 @@ export function vacuumAlerts(v: Vacuum): Array<{ key: string; tone: 'warn' | 'in
  * missing or `unavailable` takes no command; `unknown` still does (a robot that says nothing yet is not a lost one). The house off the line is not
  * this — that goes through the command and is said there («Нет связи с домом»). */
 export const settingAnswers = (states: Readonly<Record<string, { state: string } | undefined>>, id: string): boolean => { const s = states[id]; return !!s && s.state !== 'unavailable'; };
+/** What a part asks for: the robot's sensors and the dock's strainer are cleaned, the filter and the brushes are replaced. Picks the words. */
+export const partCare = (key: Consumable['key']): { due: 'a.due' | 'a.dueClean'; ask: 'resetAsk' | 'resetAskClean' } => key === 'sensor' || key === 'strainer' ? { due: 'a.dueClean', ask: 'resetAskClean' } : { due: 'a.due', ask: 'resetAsk' };
 export const percentLeft = (c: Consumable) => c.left === null || !c.total ? null : Math.max(0, Math.min(100, Math.round(c.left / c.total * 100)));
 /** The rooms chosen for cleaning as the panel keeps them over a reload: only rooms the robot still has, each once, and 1–3 passes. Anything else is «nothing chosen». */
 export function readChoice(raw: string | null, known: readonly string[]): { rooms: string[]; repeat: number } {

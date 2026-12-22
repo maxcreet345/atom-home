@@ -73,7 +73,7 @@ const press = async (page, sel, opts) => { await page.locator(sel).click(opts); 
 { const p = await open({ scenario: 'docked' }); await p.page.waitForTimeout(600); check(PICS ? 'docked tile: the robot on its dock' : 'docked tile: the render is not on this machine — the drawn robot stands in, no broken picture', PICS ? await p.page.locator('.at-vac-tile .at-vac-pic.is-home img').count() === 1 : await p.page.locator('.at-vac-tile svg.at-vac-buddy').count() === 1 && await p.page.locator('.at-vac-tile .at-vac-pic img').count() === 0); await p.ctx.close(); }
 { const p = await open({ scenario: 'drawn' }); check('without renders the drawn robot stands in', await p.page.locator('.at-vac-tile svg.at-vac-buddy').count() === 1); await p.ctx.close(); }
 { const p = await open({ scenario: 'warn', hash: '#cleaning' }); const t = await p.page.locator('.at-vac-panel').innerText();
-  check('warn: the dock says what is wrong', t.includes('База: бак грязной воды полон'), t.slice(0, 300)); check('warn: the sensors are due', t.includes('Пора менять: Датчики')); await p.ctx.close(); }
+  check('warn: the dock says what is wrong', t.includes('База: бак грязной воды полон'), t.slice(0, 300)); check('warn: the sensors are due', t.includes('Пора почистить: Датчики')); await p.ctx.close(); }
 { const p = await open({ scenario: 'error' }); check('error: the words', (await p.page.locator('.at-vac-tile').innerText()).includes('Ошибка: застрял')); await press(p.page, '.at-vac-go'); await p.page.waitForTimeout(150); const l = await log(p.page); check('error: «Продолжить» resumes once freed', l.length === 1 && l[0].s === 'start', l); await p.ctx.close(); }
 { const p = await open({ scenario: 'unlinked', hash: '#cleaning' }); check('unlinked: the rooms say they need linking', (await p.page.locator('.at-vac-panel').innerText()).includes('не связаны с зонами HA')); await p.ctx.close(); }
 { const p = await open({ hash: '#cleaning' }); check('nine rooms in the robot\'s order', (await p.page.locator('.at-vac-room:not(.is-all) span').allInnerTexts()).join(',').replace(/\u00a0/g, ' ') === 'Гостиная,Коридор у спальни,Спальня,Прихожая,Детская,Коридор у ванной,Кухня,Компьютерная,Ванная');
@@ -115,6 +115,8 @@ const E = 'vacuum.living_robot_vacuum';
   check('…with focus on «Отмена»', await p.page.evaluate(() => document.activeElement?.textContent === 'Отмена'));
   await part.locator('.is-danger').click(); await p.page.waitForTimeout(150); const l = await log(p.page);
   check('…then presses the filter reset', l.length === 1 && l[0].s === 'press' && l[0].entity_id === 'button.living_robot_vacuum_reset_air_filter_consumable', l);
+  const sens = p.page.locator('.at-vac-part', { hasText: 'Датчики' }).first(); await sens.locator('.at-vac-pill').click(); await p.page.waitForTimeout(150);
+  check('the sensors: «Сброс» asks whether they were cleaned, not replaced', (await sens.innerText()).includes('Почистили «Датчики»?'), await sens.innerText()); await sens.locator('.at-vac-pill:not(.is-danger)').click(); await p.page.waitForTimeout(150);
   await p.page.locator('.at-vac-set-row', { hasText: 'Не беспокоить' }).locator('.at-vac-switch').click(); await p.page.waitForTimeout(150); const d = (await log(p.page)).slice(1);
   check('«Не беспокоить»: its switch on', d.length === 1 && d[0].s === 'turn_on' && d[0].entity_id === 'switch.living_robot_vacuum_do_not_disturb', d);
   await p.page.locator('.at-vac-routine').click(); await p.page.waitForTimeout(150); const r = (await log(p.page)).slice(2);
