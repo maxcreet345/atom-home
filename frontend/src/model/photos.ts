@@ -29,11 +29,14 @@ const SELF_SWITCHED: ReadonlySet<ThingKind> = new Set<ThingKind>(['kettle', 'fou
 const KEEPS_DRAWING: ReadonlySet<ThingKind> = new Set<ThingKind>(['feeder']);
 /** A room's thing (model/room.ts) that may show its photo; `main` is its main entity (a thing run by a plain switch is a relay unless SELF_SWITCHED). */
 export const thingTakesPhoto = (kind: ThingKind, main?: string | null): boolean => !AUX_THINGS.has(kind) && !KEEPS_DRAWING.has(kind) && (!main?.startsWith('switch.') || SELF_SWITCHED.has(kind));
+/** A plug or a relay says so itself (its model or its name), even when the name also says what it feeds («Розетка … (очиститель воздуха)»). */
+const PLUG_OR_RELAY = /розетк|priz[aă]|\bplug\b|\.plug\.|реле|\breleu\b|\brelay\b|MINI-?D|smart switch|выключател|întrerup/i;
 /** A device that may show its photo: an appliance, not a sensor, a relay or a plug. */
 export function takesPhoto(d: { kind: string; name: string; model?: string | null; primary: { id: string }; controls?: Array<{ id: string }> }): boolean {
   const thing = kindOf(d.name, [d.primary.id, ...(d.controls ?? []).map(c => c.id)], d.model ?? '');
   if (KEEPS_DRAWING.has(thing)) return false;
   if (!AUX_KINDS.has(d.kind)) return true;
   if (d.kind !== 'switch' && d.kind !== 'socket') return false;
+  if (PLUG_OR_RELAY.test(`${d.model ?? ''} ${d.name}`)) return false; // a plug feeding the purifier is not the purifier (audit 22.12.2026)
   return SELF_SWITCHED.has(thing);
 }

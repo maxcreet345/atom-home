@@ -188,3 +188,13 @@ test('U03: under the target the threshold of the automation; at an end, the end 
   assert.deepEqual(limitNote(h, { shown: 24, atMin: false, atMax: true }), { key: 'atMax', v: 24 });
   assert.equal(limitNote(h, { shown: null, atMin: false, atMax: false }), null);
 });
+
+test('a plug or a relay named after what it feeds takes no photo (the owner\'s rule, 11.11.2026)', async () => {
+  const { takesPhoto } = await import('../src/model/photos.ts');
+  const plug = (kind: string) => ({ kind, name: 'Гостиная · Розетка Xiaomi (очиститель воздуха)', model: 'cuco.plug.v2eur', primary: { id: 'switch.living_purifier_plug' } });
+  assert.equal(takesPhoto(plug('switch')), false);
+  assert.equal(takesPhoto(plug('socket')), false);
+  assert.equal(takesPhoto({ kind: 'switch', name: 'Кухня · Реле увлажнителя', model: 'MINI-D', primary: { id: 'switch.kitchen_humidifier_relay' } }), false);
+  // an appliance's own power switch is still the appliance
+  assert.equal(takesPhoto({ kind: 'switch', name: 'Кухня · Аэрогриль', model: 'xiaomi.fryer.maf07d', primary: { id: 'switch.kitchen_airfryer' } }), true);
+});
