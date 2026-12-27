@@ -1,8 +1,9 @@
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useState } from 'preact/hooks';
 /** entity id → the product photo of its appliance (model/photos.ts); the shell provides it, a card asks for its own device. */
-export const PhotoOf = createContext<(entityId?: string | null) => string | null>(() => null);
-export const usePhoto = (entityId?: string | null) => useContext(PhotoOf)(entityId);
+export const PhotoOf = createContext<(entityId?: string | null, byModel?: boolean) => string | null>(() => null);
+/** `byModel`: a card that shows its model's shared photo when the appliance has none of its own (the radiator head's sheet; model/photos.ts) */
+export const usePhoto = (entityId?: string | null, byModel?: boolean) => useContext(PhotoOf)(entityId, byModel);
 /** A cut-out (PNG, WebP: transparent around the product) stands whole on the plate; an ordinary photograph fills it. */
 const opaque = (src: string) => /\.jpe?g($|\?)|^data:image\/jpeg/i.test(src);
 /** The appliance's own photo on a neutral plate: a white kettle stays visible on light glass, a black doorbell on dark glass.

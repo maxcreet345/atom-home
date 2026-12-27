@@ -461,7 +461,7 @@ export function instanceView(reg: Registry, id: string, inst: ProfileInstance, r
   const device: HomeDevice = {
     key: instanceKey(id), kind: profile.kind, name, roomId, icon: profile.icon ?? null, photo: null, art: null, favorite: inst.placement.includes('home'), order: 0, enabled: true,
     available: !!primary && primary.available, primary: { ...p, name }, controls: primary ? [{ ...p, name }] : [], metrics: pick('metric'), parameters: pick('parameter'), diagnostics: [],
-    manufacturer: dev?.manufacturer ?? null, model: dev?.model ?? null, haDeviceId: dev?.id ?? null, section: profile.kind === 'climate' ? 'climate' : 'systems',
+    manufacturer: dev?.manufacturer ?? null, model: dev?.model ?? null, modelId: dev?.model_id ?? null, haDeviceId: dev?.id ?? null, section: profile.kind === 'climate' ? 'climate' : 'systems',
   };
   return { id, instance: inst, profile, device, lost, incomplete };
 }

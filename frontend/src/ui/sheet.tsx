@@ -21,6 +21,8 @@ import { sk, valveLineCap, type ValveWords } from '../model/security-words.ts';
 import { PlugSettings } from './plug-settings.tsx';
 import { plugIds, plugIdList } from './plug-words.ts';
 import { isPlugDevice, plugApplianceName } from '../model/plug.ts';
+import { isRadiatorHead } from '../model/trv.ts';
+import { TrvSheet } from './trv-sheet.tsx';
 
 /** `run` resolves true when the house accepted the command; false when it only asked first, was dropped as a second tap, was refused or the house is offline. */
 export interface Runner { run(device: HomeDevice, action: Action, value?: unknown): Promise<boolean>; busy: ReadonlySet<string> }
@@ -89,7 +91,7 @@ function History({ entity, host, t, lang }: { entity: EntityRef; host?: Host; t:
 /** Readings grid. Names like «Детская — расчётная температура» ×5 share a suffix: it becomes the grid caption, the cells keep only what differs. */
 /** A value that is a data structure or a schedule string («{'native_boot': 0, …}», «monday 00:00/16 07:00/19 …») is not a reading for a person. */
 const rawValue = (e: EntityRef) => { const v = String(e.state ?? '').trim(); return /^[[{(]/.test(v) || v.length > 48; };
-function Facts({ device, t, lang }: { device: HomeDevice; t: T; lang: Lang }) {
+export function Facts({ device, t, lang }: { device: HomeDevice; t: T; lang: Lang }) {
   const e = device.primary, list = device.metrics.filter(m => m.id !== e.id && !rawValue(m));
   if (!list.length) return null;
   const pre = commonPrefix(list.map(m => m.name));
@@ -107,7 +109,12 @@ export function Fold({ title, children, open }: { title: string; children: Compo
  * language where the panel knows it (`sheet.v.*`), else the usual state text. Display only: nothing sent to the house changes. */
 const valueText = (p: EntityRef, t: T, lang: Lang) => { if (!p.available || p.state === 'unknown') return stateText(p, t, lang); const key = (p.domain === 'binary_sensor' && /_water_low$/.test(p.id) ? `sheet.v.waterLow.${p.state}` : p.domain === 'sensor' || p.domain === 'binary_sensor' ? `sheet.v.${p.state.trim().toLowerCase().replace(/[\s-]+/g, '_')}` : '') as Key; const s = key ? t(key) : key; return key && s !== key ? s : stateText(p, t, lang); };
 /** Settings rows for the device's secondary entities: switches, numbers, selects and buttons become controls; button entities are grouped as chips. */
-function Settings({ device, runner, t, lang, host, offline, skip }: Common & { host?: Host; /** drawn above by the plug's own group (answer 17) */ skip?: ReadonlySet<string> }) {
+/** What the radiator head's round buttons open (ui/trv-sheet.tsx): the number of rows of each part of `Settings`, counted as it draws them. */
+export function sheetParts(device: HomeDevice, admin: boolean): { settings: number; details: number; diagnostics: number } {
+  const params = device.parameters.filter(p => !(p.domain === 'button' && DUP_BUTTON.test(p.id))), acting = params.filter(p => entityActions(p).length > 0).length, readOnly = params.filter(p => entityActions(p).length === 0 && !rawValue(p)).length;
+  return { settings: acting + readOnly, details: readOnly + device.metrics.filter(m => m.id !== device.primary.id && !rawValue(m)).length, diagnostics: admin ? device.diagnostics.filter(p => !rawValue(p)).length + (modelText(device.model) ? 1 : 0) + device.metrics.filter(m => m.id !== device.primary.id && !rawValue(m)).length : 0 };
+}
+export function Settings({ device, runner, t, lang, host, offline, skip, part, bare }: Common & { host?: Host; /** drawn above by the plug's own group (answer 17) */ skip?: ReadonlySet<string>; /** only this part (the radiator head opens each from its own button) */ part?: 'settings' | 'diagnostics'; /** the rows as an open list, without the fold around them */ bare?: boolean }) {
   const params = device.parameters.filter(p => !skip?.has(p.id) && !(p.domain === 'button' && (DUP_BUTTON.test(p.id) || (/_toggle$/.test(p.id) && ['light', 'switch', 'socket', 'fan'].includes(device.kind)) /* «Переключить» repeats the sheet's own power switch */)));
   // The device's own settings («Detach relay mode», «Power-on behavior», a restart button) change how the device works, not what it does now:
   // an administrator's, and never by one stray tap (owner's rule, audit 2026-11-09). A robot's room buttons are everyday actions and stay as they were.
@@ -118,16 +125,17 @@ function Settings({ device, runner, t, lang, host, offline, skip }: Common & { h
   const bpre = commonPrefix(buttons.map(b => b.p.name)), chip = (name: string) => human(short(name.split(/\s+/).slice(bpre).join(' '), device), t);
   const model = modelText(device.model);
   const ICON: Record<string, string> = { switch: 'power', input_boolean: 'power', number: 'settings', input_number: 'settings', select: 'more', input_select: 'more' };
+  const box = (title: string, rows: ComponentChildren) => bare ? <div className="at-sub-list">{rows}</div> : <Fold title={title}>{rows}</Fold>;
   return <>
-    {buttons.length > 0 && <div className="ah-group"><small className="ah-group-title">{device.kind === 'vacuum' ? t('ui.rooms') : t('ui.actions')}</small><div className="hm-chips at-actions">{buttons.map(({ p, a }) => <button type="button" className="hm-pill" {...held(runner.busy.has(device.key), offline)} disabled={!p.available || !device.primary.available} onClick={() => { if (!runner.busy.has(device.key)) void runner.run(device, a); }}>{chip(p.name)}</button>)}</div></div>}
-    {(others.length > 0 || readOnly.length > 0) && <Fold title={admin ? `${t('ui.settings')} (${others.length + readOnly.length})` : t('ui.details') /* the family has readings here, not settings (critique 19.11.2026) */}>
+    {part !== 'diagnostics' && buttons.length > 0 && <div className="ah-group"><small className="ah-group-title">{device.kind === 'vacuum' ? t('ui.rooms') : t('ui.actions')}</small><div className="hm-chips at-actions">{buttons.map(({ p, a }) => <button type="button" className="hm-pill" {...held(runner.busy.has(device.key), offline)} disabled={!p.available || !device.primary.available} onClick={() => { if (!runner.busy.has(device.key)) void runner.run(device, a); }}>{chip(p.name)}</button>)}</div></div>}
+    {part !== 'diagnostics' && (others.length > 0 || readOnly.length > 0) && box(admin ? `${t('ui.settings')} (${others.length + readOnly.length})` : t('ui.details') /* the family has readings here, not settings (critique 19.11.2026) */, <>
       {others.map(({ p, a }) => <SettingRow device={device} action={a} runner={runner} t={t} lang={lang} icon={ICON[p.domain]} color={a.kind === 'toggle' ? (a.current === true ? '#30d158' : '#8e8e93') : '#7b74d8'} nameOf={namesOf(host)} offline={offline} />)}
       {readOnly.map(p => <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{named(p.name)}</strong></span><small>{valueText(p, t, lang)}</small></div>)}
-    </Fold>}
+    </>)}
     {/* the model as a person reads it; an integration's technical id («yeelink.light.ceila») is never printed */}
     {/* diagnostics are the installer's (critique 19.11.2026), like the settings above: the family's sheet ends with what it can use */}
-    {admin && (device.diagnostics.some(p => !rawValue(p)) || model) && <Fold title={`${t('ui.diagnostics')} (${device.diagnostics.filter(p => !rawValue(p)).length + (model ? 1 : 0)})`}>{model && <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{t('ui.model')}</strong></span><small>{device.manufacturer && !model.toLowerCase().startsWith(device.manufacturer.toLowerCase()) ? `${device.manufacturer} · ${model}` : model}</small></div>}{device.diagnostics.filter(p => !rawValue(p)).map(p => <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{named(p.name)}</strong></span><small>{valueText(p, t, lang)}</small></div>)}</Fold>}
-    {host && device.kind !== 'camera' && [e(device)].filter(x => x.domain === 'sensor' && Number.isFinite(Number(x.state))).map(x => <History entity={x} host={host} t={t} lang={lang} />)}
+    {part !== 'settings' && admin && (device.diagnostics.some(p => !rawValue(p)) || model) && box(`${t('ui.diagnostics')} (${device.diagnostics.filter(p => !rawValue(p)).length + (model ? 1 : 0)})`, <>{model && <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{t('ui.model')}</strong></span><small>{device.manufacturer && !model.toLowerCase().startsWith(device.manufacturer.toLowerCase()) ? `${device.manufacturer} · ${model}` : model}</small></div>}{device.diagnostics.filter(p => !rawValue(p)).map(p => <div className="ah-row hm-setting"><span className="ah-row-text"><strong>{named(p.name)}</strong></span><small>{valueText(p, t, lang)}</small></div>)}</>)}
+    {!part && host && device.kind !== 'camera' && [e(device)].filter(x => x.domain === 'sensor' && Number.isFinite(Number(x.state))).map(x => <History entity={x} host={host} t={t} lang={lang} />)}
   </>;
 }
 const e = (d: HomeDevice) => d.primary;
@@ -203,9 +211,10 @@ function whenRan(iso: string | null, lang: Lang, t: T): string {
   const y = new Date(now); y.setDate(now.getDate() - 1); if (d.toDateString() === y.toDateString()) return `${t('auto.yesterday')}, ${time}`;
   return new Intl.DateTimeFormat(locales[lang], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d);
 }
-export function Automations({ rows, t, lang }: { rows: SheetAutomation[]; t: T; lang: Lang }) {
+export function Automations({ rows, t, lang, bare }: { rows: SheetAutomation[]; t: T; lang: Lang; /** an open list, without the fold (the radiator head's own view) */ bare?: boolean }) {
   if (!rows.length) return null;
-  return <Fold title={`${t('auto.title')} (${rows.length})`}>{rows.map(a => <div className={`ah-row hm-setting at-auto-row ${a.enabled ? '' : 'is-off'}`}><span className="ah-row-icon at-auto-icon"><Icon name="settings" size={18} /></span><span className="ah-row-text"><strong>{a.name}</strong><small>{[familyDescription(a.description), a.byRoom ? t('auto.byRoom') : ''].filter(Boolean).join(' · ')}</small></span><small className="at-auto-when">{a.enabled ? whenRan(a.lastTriggered, lang, t) : t('auto.off')}<i className="at-auto-dot" aria-hidden="true" /></small></div>)}</Fold>;
+  const list = rows.map(a => <div className={`ah-row hm-setting at-auto-row ${a.enabled ? '' : 'is-off'}`}><span className="ah-row-icon at-auto-icon"><Icon name="settings" size={18} /></span><span className="ah-row-text"><strong>{a.name}</strong><small>{[familyDescription(a.description), a.byRoom ? t('auto.byRoom') : ''].filter(Boolean).join(' · ')}</small></span><small className="at-auto-when">{a.enabled ? whenRan(a.lastTriggered, lang, t) : t('auto.off')}<i className="at-auto-dot" aria-hidden="true" /></small></div>);
+  return bare ? <div className="at-sub-list">{list}</div> : <Fold title={`${t('auto.title')} (${rows.length})`}>{list}</Fold>;
 }
 export function DeviceSheet({ device, runner, onClose, t, lang, stage, host, room, automations = [], title, kindLabel, notes, valve }: { /** W-18 (audit 12.12.2026): a valve's words, the same as «Безопасность» and its room card say (`valveWordsOf`) */ valve?: ValveWords; device: HomeDevice; runner: Runner; onClose: () => void; t: T; lang: Lang; stage?: ComponentChildren; host?: Host; room?: string; automations?: SheetAutomation[]; title?: string; /** AP-21 (audit 06.12.2026): what needs a hand, said at the top («нет воды — долейте») */ notes?: string[]; /** what the device is, when its HA kind says it badly (a catalog card: «Очиститель воздуха», not «Вентилятор») */ kindLabel?: string }) {
   // answer 14 (12.12.2026): a plug is named by its appliance («Розетка утюга» → «Утюг»), and the line above says it is a plug — display only
@@ -220,8 +229,12 @@ export function DeviceSheet({ device, runner, onClose, t, lang, stage, host, roo
   const offline = host?.online === false; // the house is unreachable: said in the head in words, every command control is marked and its press tells why
   const roomShown = roomBeside(heading, room);
   const acts = actionsFor(device), p = device.primary;
+  const isHead = isRadiatorHead(device), modelShot = usePhoto(isHead ? p.id : null, true);
   const own = usePhoto(p.id), shot = takesPhoto(device) ? device.photo ?? own : null; // the appliance's own photo (the `photo` slot of its device) on its plate; without one, the stock scene or the glyph as before
   const toggle = acts.find(a => a.kind === 'toggle' && (a.id === 'toggle')), selects = acts.filter(a => a.kind === 'select'), sliders = acts.filter(a => a.kind === 'number' && !(device.kind === 'climate' && a.id === 'temperature')), buttons = acts.filter(a => a.kind === 'button' && !(valve && device.kind === 'valve' && (a.id === 'open' ? !valve.canOpen : a.id === 'close' ? !valve.canClose : false))) /* W-18: a valve offers the one button «Безопасность» offers */, otherToggles = acts.filter(a => a.kind === 'toggle' && a !== toggle);
+  // The radiator head draws its own sheet (owner's design, 27.12.2026); the boiler's thermostat and every other climate device keep this one.
+  // Its picture: the head's own photo, else the one photo of its model (five heads, one file) — read here only, so tiles and rooms keep their pictograms.
+  if (isHead) return <TrvSheet device={device} runner={runner} onClose={onClose} t={t} lang={lang} host={host} offline={offline} heading={heading} over={`${kindLabel ?? t(`kind.${device.kind}` as Key)}${roomShown ? ` · ${roomShown}` : ''}`} shot={shot ?? modelShot} fallback={artOf(device) ? <DeviceArt type={artOf(device)!} fill /> : <Icon name={iconOfKind[device.kind] ?? 'generic'} size={30} />} automations={automations} notes={notes} />;
   const head = <div className="hm-sheet-head"><span className="hm-sheet-photo"><ProductPhoto src={shot} eager>{artOf(device) ? <DeviceArt type={artOf(device)!} fill /> : <Icon name={(device.key.startsWith('app:') || kindLabel ? device.icon : null) ?? iconOfKind[device.kind] ?? 'generic'} size={30} />}</ProductPhoto></span><div><small>{kindLabel ?? (device.key.startsWith('app:') ? t('devices.appliance') /* an appliance known only through its switches (model/appliance.ts) */ : t(`kind.${device.kind}` as Key))}{roomShown ? ` · ${roomShown}` : ''}</small><h2>{heading}</h2>{offline && <span className="hm-badge tone-danger at-sheet-offline" style="justify-self:start">{t('ui.offline')}</span>}</div><button type="button" className="hm-icon-btn" aria-label={t('ui.closeSheet')} onClick={onClose}>×</button></div>;
   // The light card: a lamp of the room draws its own body (slider, temperature, ambient light; a relay gets the big bulb), then the readings and settings as everywhere.
   if (device.kind === 'light') return <div className="hm-sheet-body ah-sheet at-light-sheet" data-kind="light">{head}<LightBody device={device} runner={runner} t={t} lang={lang} host={host} sleepAt={parseSleep(host?.states?.()[SLEEP_MIRROR]?.state)[device.primary.id] ?? null} /><Facts device={device} t={t} lang={lang} /><Automations rows={automations} t={t} lang={lang} /><Settings device={device} runner={runner} t={t} lang={lang} host={host} offline={offline} /></div>;

@@ -46,7 +46,7 @@ export const exitWith = failed => failed ? 1 : skipped.length ? SKIPPED : 0;
 // ---- what the two preview servers and each card of scripts/cards/ read (a script that starts a server asks before it starts it) ----
 const CAM = 'criuleni-camera-20261104.json', HEAT = 'criuleni-heating-20261109.json', VAC = 'criuleni-vacuum-20261109.json';
 const CARDS = {
-  air: [], energy: [], header: [], cameras: [CAM], heating: [CAM, HEAT], airfryer: [CAM, HEAT], kettle: [CAM, HEAT], security: [CAM, HEAT], vacuum: [CAM, HEAT, VAC], rooms: [CAM, HEAT, VAC, 'criuleni-rooms-20261109.json'],
+  air: [], energy: [], header: [], cameras: [CAM], heating: [CAM, HEAT], trv: [CAM, HEAT], airfryer: [CAM, HEAT], kettle: [CAM, HEAT], security: [CAM, HEAT], vacuum: [CAM, HEAT, VAC], rooms: [CAM, HEAT, VAC, 'criuleni-rooms-20261109.json'],
   'okapi-climate': ['okapi-climate-20261109.json'], 'okapi-light': ['okapi-light-20261109.json'], 'okapi-security': ['okapi-security-20261109.json'], 'okapi-energy': ['okapi-energy-20261109.json'],
 };
 const CARD_PREVIEW = ['criuleni-registry-live-20261028.json', 'atom-home-config-20261028.json'], PREVIEW_SERVER = ['criuleni-registry.json', 'atom-home-config-20261028.json'];

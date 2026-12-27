@@ -14,6 +14,7 @@ export interface HomeDevice {
   key: string; kind: Kind; name: string; roomId: string; icon: string | null; photo: string | null; art: string | null; favorite: boolean; order: number; enabled: boolean; available: boolean;
   primary: EntityRef; controls: EntityRef[]; metrics: EntityRef[]; parameters: EntityRef[]; diagnostics: EntityRef[];
   manufacturer: string | null; model: string | null; haDeviceId: string | null; section: Section | null;
+  /** HA's own model code («TRVZB» where `model` is the marketing name «Zigbee thermostatic radiator valve») */ modelId?: string | null;
   /** the HA device's own name (the owner's, else the integration's): its entities' names start with it, whatever the card is called */ haName?: string | null;
   /** the second line of its tile, said by its own card (an appliance family: «Идёт стирка · 42 мин»), over the generic state */ tileLine?: string | null;
   /** DM2-03 (audit 06.12.2026): a card of one kind of a device's readings whose own readings are silent while another entity of the same device
@@ -94,7 +95,7 @@ export function discover(reg: Registry, config: HouseConfig, claimed: ReadonlySe
         const primary = ref(c.e, c.s, c.kind, entityName(c.e.entity_id));
         cards.push({ key: `e:${c.e.entity_id}`, kind: c.kind!, name: entityName(c.e.entity_id) ?? withoutRepeat(primary.name, d.name), roomId: roomOf(c.e, d), icon: null, photo: null, art: null, favorite: false, order: 0, enabled: true, available: primary.available,
           primary, controls: c === mainLight ? [primary, ...ambientRefs] : [primary], metrics: i === 0 ? sensorRefs : [], parameters: i === 0 ? parameters : [], diagnostics: i === 0 ? diagnostics : [],
-          manufacturer: d.manufacturer ?? null, model: d.model ?? null, haDeviceId: deviceId, haName: d.name ?? null, section: sectionOfKind(c.kind!) });
+          manufacturer: d.manufacturer ?? null, model: d.model ?? null, modelId: d.model_id ?? null, haDeviceId: deviceId, haName: d.name ?? null, section: sectionOfKind(c.kind!) });
         trace?.own.set(`e:${c.e.entity_id}`, [c.e.entity_id]);
       });
     } else if (sensors.length) {
@@ -113,7 +114,7 @@ export function discover(reg: Registry, config: HouseConfig, claimed: ReadonlySe
         const refs = list.map(x => ref(x.e, x.s, x.kind, entityName(x.e.entity_id)));
         const suffix = groups.size > 1 && !first ? `:${kind}` : '';
         cards.push({ key: `d:${deviceId}${suffix}`, kind, name: deviceName(d), roomId: roomOf(list[0].e, d), icon: null, photo: null, art: null, favorite: false, order: 0, enabled: true, available: refs.some(r => r.available), deviceAlive: [...sensorRefs, ...diagnostics, ...parameters].some(r => r.available),
-          primary: refs[0], controls: [], metrics: refs, parameters: first ? parameters : [], diagnostics: first ? diagnostics : [], manufacturer: d.manufacturer ?? null, model: d.model ?? null, haDeviceId: deviceId, haName: d.name ?? null, section: sectionOfKind(kind) });
+          primary: refs[0], controls: [], metrics: refs, parameters: first ? parameters : [], diagnostics: first ? diagnostics : [], manufacturer: d.manufacturer ?? null, model: d.model ?? null, modelId: d.model_id ?? null, haDeviceId: deviceId, haName: d.name ?? null, section: sectionOfKind(kind) });
         trace?.own.set(`d:${deviceId}${suffix}`, refs.map(r => r.id)); trace?.alive?.set(`d:${deviceId}${suffix}`, [...sensorRefs, ...diagnostics, ...parameters].map(r => r.id));
         first = false;
       }

@@ -7,13 +7,22 @@ import { kindOf, type ThingKind } from './room.ts';
  * The picture itself lives in the house (Home Assistant's Atom Home photo store); no manufacturer's image is bundled with the panel. */
 /** The key of an entity's appliance in `config.devices`: its HA device, or the entity itself when it has none. */
 export function photoKey(reg: Registry, entityId: string): string { const e = reg.entities.find(x => x.entity_id === entityId); return e?.device_id ? `d:${e.device_id}` : `e:${entityId}`; }
-/** entity id → the photo of its appliance, or null. A device split into several cards (`d:<id>:<kind>`) shares one photo. */
-export function photoIndex(reg: Registry, config: HouseConfig): (entityId?: string | null) => string | null {
+/** One photo for every device of a model (owner, 27.12.2026: five SONOFF TRVZB heads, one picture): the slot `devices['model:<maker>:<code>'].photo`,
+ * the same kind of slot and the same photo store as a device's own. Only a card that asks for it by model reads it (the radiator head's sheet):
+ * tiles, rooms and lists ask by entity alone and keep what they showed. */
+const slug = (s: string | null | undefined) => (s ?? '').trim().toLowerCase().replace(/[^a-z0-9.\-]+/g, '-').replace(/^-+|-+$/g, '');
+export const modelPhotoKey = (manufacturer: string | null | undefined, modelId: string | null | undefined): string | null => { const m = slug(manufacturer), c = slug(modelId); return m && c ? `model:${m}:${c}` : null; };
+/** entity id → the photo of its appliance, or null. A device split into several cards (`d:<id>:<kind>`) shares one photo.
+ * `byModel`: when the appliance has no photo of its own, the photo of its model (see `modelPhotoKey`). */
+export function photoIndex(reg: Registry, config: HouseConfig): (entityId?: string | null, byModel?: boolean) => string | null {
   const byDevice = new Map<string, string>(), byEntity = new Map<string, string>();
-  for (const [key, o] of Object.entries(config.devices)) { if (!o.photo) continue; if (key.startsWith('d:')) { const id = key.slice(2).split(':')[0]; if (!byDevice.has(id) || key === `d:${id}`) byDevice.set(id, o.photo); } else if (key.startsWith('e:')) byEntity.set(key.slice(2), o.photo); }
-  if (!byDevice.size && !byEntity.size) return () => null;
+  const byModelKey = new Map<string, string>();
+  for (const [key, o] of Object.entries(config.devices)) { if (!o.photo) continue; if (key.startsWith('model:')) { byModelKey.set(key, o.photo); continue; } if (key.startsWith('d:')) { const id = key.slice(2).split(':')[0]; if (!byDevice.has(id) || key === `d:${id}`) byDevice.set(id, o.photo); } else if (key.startsWith('e:')) byEntity.set(key.slice(2), o.photo); }
+  if (!byDevice.size && !byEntity.size && !byModelKey.size) return () => null;
   const deviceOf = new Map<string, string>(); for (const e of reg.entities) if (e.device_id && byDevice.has(e.device_id)) deviceOf.set(e.entity_id, e.device_id);
-  return id => !id ? null : byEntity.get(id) ?? byDevice.get(deviceOf.get(id) ?? '') ?? null;
+  const modelOf = new Map<string, string>(); // entity → its model's photo, only for the models that have one
+  if (byModelKey.size) { const ofDevice = new Map<string, string>(); for (const d of reg.devices) { const k = modelPhotoKey(d.manufacturer, d.model_id ?? d.model), p = k ? byModelKey.get(k) : undefined; if (p) ofDevice.set(d.id, p); } for (const e of reg.entities) { const p = e.device_id ? ofDevice.get(e.device_id) : undefined; if (p) modelOf.set(e.entity_id, p); } }
+  return (id, byModel) => !id ? null : byEntity.get(id) ?? byDevice.get(deviceOf.get(id) ?? '') ?? (byModel ? modelOf.get(id) ?? null : null);
 }
 
 /* The owner's rule (11.11.2026): a product photo is for an APPLIANCE — a thing with functions of its own that has its own card: the robot vacuum,
