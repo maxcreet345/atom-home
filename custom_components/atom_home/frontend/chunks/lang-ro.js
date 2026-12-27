@@ -7,19 +7,22 @@ var e = {
 		"module.heat.b.offlineRelayUnknown": "Нет данных от котла и реле. Работа отопления не подтверждена.",
 		"module.heat.b.offlineRelayOn": "Нет данных от котла. Реле запрашивает тепло; работа горелки не подтверждена.",
 		"module.heat.b.offlineRelayOff": "Нет данных от котла. Реле не запрашивает тепло.",
-		"osec.ask.disarm": "Снять здание с охраны?"
+		"osec.ask.disarm": "Снять здание с охраны?",
+		"trv.room": "В комнате"
 	},
 	en: {
 		"module.heat.b.offlineRelayUnknown": "No data from the boiler or relay. Heating operation is not confirmed.",
 		"module.heat.b.offlineRelayOn": "No data from the boiler. The relay is requesting heat; burner operation is not confirmed.",
 		"module.heat.b.offlineRelayOff": "No data from the boiler. The relay is not requesting heat.",
-		"osec.ask.disarm": "Disarm the building?"
+		"osec.ask.disarm": "Disarm the building?",
+		"trv.room": "In the room"
 	},
 	ro: {
 		"module.heat.b.offlineRelayUnknown": "Nu există date de la centrală sau releu. Funcționarea încălzirii nu este confirmată.",
 		"module.heat.b.offlineRelayOn": "Nu există date de la centrală. Releul solicită căldură; funcționarea arzătorului nu este confirmată.",
 		"module.heat.b.offlineRelayOff": "Nu există date de la centrală. Releul nu solicită căldură.",
-		"osec.ask.disarm": "Dezarmați clădirea?"
+		"osec.ask.disarm": "Dezarmați clădirea?",
+		"trv.room": "În cameră"
 	}
 }, n = {
 	ru: {
