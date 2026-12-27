@@ -1,7 +1,8 @@
 /* The radiator head's sheet (ui/trv-sheet.tsx; owner's approved design, 27.12.2026): deep teal-to-navy frosted glass, the head's photo and three
  * round buttons on top, the dial, one segmented mode switch, one «Автоматика» row. Everything here is under .at-trv-sheet or the sheet that
  * holds it: no other card's rule is touched. The dial's inner sizes are in --u, one unit of its 400 × 298 drawing. */
-.hm-shell.ah-shell .hm-sheet:has(.at-trv-sheet){
+/* `.hm-sheet.hm-sheet`: one step above a look's own sheet rule (looks/glass-clear.css paints every sheet flat) — the house runs that look */
+.hm-shell.ah-shell .hm-sheet.hm-sheet:has(.at-trv-sheet){
   --trv-ink:#fff;--trv-muted:#ffffffa6;--trv-faint:#ffffff73;--trv-line:#ffffff24;--trv-glass:#ffffff12;--trv-glass-2:#ffffff0d;--trv-lav:#bdb8ff;
   --trv-track:#ffffff24;--trv-tick:#ffffff6b;--trv-tick-long:#ffffffe6;--trv-knob:#fff;
   --trv-c1:#8ff5d2;--trv-c2:#8fc8ff;--trv-c3:#b9b3ff;--trv-h1:#ffd98a;--trv-h2:#ffab3d;--trv-h3:#ff7d45;--trv-dot:#ffffff80;
@@ -11,8 +12,8 @@
   background:linear-gradient(128deg,#1f5859e6 0%,#16404ce6 34%,#142c4fe6 68%,#151d4beb 100%);
   -webkit-backdrop-filter:blur(34px) saturate(1.3);backdrop-filter:blur(34px) saturate(1.3);
   box-shadow:0 30px 90px #00000080,inset 0 1px 0 #ffffff26}
-.is-wide .hm-sheet:has(.at-trv-sheet){border-radius:36px}
-.hm-shell.ah-shell:not([data-theme="dark"]) .hm-sheet:has(.at-trv-sheet){
+.hm-shell.ah-shell.is-wide .hm-sheet.hm-sheet:has(.at-trv-sheet){border-radius:36px}
+.hm-shell.ah-shell:not([data-theme="dark"]) .hm-sheet.hm-sheet:has(.at-trv-sheet){
   --trv-ink:#1c1c1e;--trv-muted:#3c3c43b8;--trv-faint:#3c3c4399;--trv-line:#0000001a;--trv-glass:#ffffffb3;--trv-glass-2:#ffffff8c;--trv-lav:#5a52bf;
   --trv-track:#1c1c1e1f;--trv-tick:#1c1c1e80;--trv-tick-long:#1c1c1ecc;--trv-knob:#fff;
   --trv-c1:#25b893;--trv-c2:#3f95ea;--trv-c3:#7b74d8;--trv-h1:#f5b53c;--trv-h2:#f08a0a;--trv-h3:#e2572b;--trv-dot:#3c3c4380;
@@ -23,7 +24,7 @@
 @keyframes at-trv-open{from{opacity:.4;transform:scale(.985)}to{opacity:1;transform:none}}
 
 /* ---- head: the photo stands free (no plate), the name, three equal round buttons */
-.hm-shell .at-trv-sheet .at-trv-head{gap:14px;align-items:center;min-height:64px;position:static;margin:0;padding:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;border:0}
+.hm-shell.ah-shell .hm-sheet .at-trv-sheet .at-trv-head{gap:14px;align-items:center;min-height:64px;position:static;margin:0;padding:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;border:0}
 .hm-shell .at-trv-head small{font-size:.9375rem;color:var(--trv-muted);letter-spacing:.01em}
 .hm-shell .at-trv-head h2{font-size:min(1.4375rem,calc(var(--hm-width,100vw)*.056));font-weight:700;letter-spacing:-.01em;line-height:1.15;color:var(--trv-ink);margin:2px 0 0}
 .hm-shell .at-trv-photo{position:relative;flex:none;width:56px;height:56px;display:grid;place-items:center;border-radius:16px;overflow:hidden;background:var(--trv-glass);color:var(--trv-lav)}
@@ -101,8 +102,8 @@
 
 /* ---- settings, diagnostics, automations: inside the same sheet, one step back */
 /* the part's head stays in sight over a long list: «Назад» and «×» are always within reach */
-.hm-shell .at-trv-sheet .at-trv-head.is-sub{min-height:52px;position:sticky;top:0;z-index:4;margin:-8px -22px 0;padding:8px 22px 10px;background:#17414de6;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
-.hm-shell.ah-shell:not([data-theme="dark"]) .at-trv-sheet .at-trv-head.is-sub{background:#e8f3f3eb}
+.hm-shell.ah-shell .hm-sheet .at-trv-sheet .at-trv-head.is-sub{min-height:52px;position:sticky;top:0;z-index:4;margin:-8px -22px 0;padding:8px 22px 10px;background:#17414de6;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.hm-shell.ah-shell:not([data-theme="dark"]) .hm-sheet .at-trv-sheet .at-trv-head.is-sub{background:#e8f3f3eb}
 .hm-shell .at-trv-sheet .ah-modes{margin-top:14px}
 .hm-shell .at-trv-sub{display:flex;flex-direction:column;gap:12px;margin-top:16px;min-height:min(430px,calc(var(--hm-height,100vh) - 170px));animation:at-trv-step .26s var(--ah-ease,ease) backwards}
 @keyframes at-trv-step{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
@@ -115,13 +116,13 @@
 @media (orientation:landscape) and (max-height:560px){
   .hm-shell.ah-shell .hm-sheet:has(.at-trv-sheet[data-view="main"]){max-width:760px;--trv-w:min(360px,max(196px,calc((var(--hm-height,100vh) - 146px)*1.34)))}
   .hm-shell .at-trv-sheet[data-view="main"]{display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-rows:min-content;column-gap:22px;align-content:start;padding:16px 20px calc(14px + env(safe-area-inset-bottom))}
-  .hm-shell .at-trv-sheet[data-view="main"]>.at-trv-head{grid-column:1/-1;min-height:52px}
+  .hm-shell.ah-shell .hm-sheet .at-trv-sheet[data-view="main"]>.at-trv-head{grid-column:1/-1;min-height:52px}
   .hm-shell .at-trv-sheet[data-view="main"]>.at-trv-dial{grid-column:1;grid-row:2/span 6;margin:0}
   .hm-shell .at-trv-sheet[data-view="main"]>:not(.at-trv-head):not(.at-trv-dial){grid-column:2}
   .hm-shell .at-trv-sheet[data-view="main"]>.at-trv-seg{margin-top:calc(40*var(--u))}
   .hm-shell .at-trv-photo.has-photo{width:46px;height:56px}
 }
-@media (max-width:480px){.hm-shell .at-trv-sheet{padding:12px 16px calc(18px + env(safe-area-inset-bottom))}.hm-shell .at-trv-sheet .at-trv-head.is-sub{margin:-12px -16px 0;padding:12px 16px 10px}.hm-shell .at-trv-tools{gap:8px}.hm-shell .at-trv-sheet .at-trv-head{gap:8px}.hm-shell .at-trv-head small{font-size:.8125rem}.hm-shell .at-trv-head h2{font-size:min(1.0625rem,calc(var(--hm-width,100vw)*.045));overflow-wrap:normal;word-break:normal;-webkit-hyphens:none;hyphens:none}.hm-shell .at-trv-photo.has-photo{width:40px;height:60px;margin:0}.hm-shell .at-trv-dial{margin-top:calc(-6*var(--u))}.hm-shell .at-trv-seg button{gap:7px;font-size:1rem}
+@media (max-width:480px){.hm-shell .at-trv-sheet{padding:12px 16px calc(18px + env(safe-area-inset-bottom))}.hm-shell.ah-shell .hm-sheet .at-trv-sheet .at-trv-head.is-sub{margin:-12px -16px 0;padding:12px 16px 10px}.hm-shell .at-trv-tools{gap:8px}.hm-shell.ah-shell .hm-sheet .at-trv-sheet .at-trv-head{gap:8px}.hm-shell .at-trv-head small{font-size:.8125rem}.hm-shell .at-trv-head h2{font-size:min(1.0625rem,calc(var(--hm-width,100vw)*.045));overflow-wrap:normal;word-break:normal;-webkit-hyphens:none;hyphens:none}.hm-shell .at-trv-photo.has-photo{width:40px;height:60px;margin:0}.hm-shell .at-trv-dial{margin-top:calc(-6*var(--u))}.hm-shell .at-trv-seg button{gap:7px;font-size:1rem}
   .hm-shell.ah-shell .hm-sheet:has(.at-trv-sheet){--trv-w:min(400px,calc(var(--hm-width,100vw) - 32px),max(196px,calc((var(--hm-height,100vh) - 318px)*1.34)))}}
-@media (max-width:350px){.hm-shell .at-trv-tools{gap:6px}.hm-shell .at-trv-sheet .at-trv-head{gap:6px}.hm-shell .at-trv-photo.has-photo{width:30px;height:46px}.hm-shell .at-trv-head h2{font-size:.8125rem}.hm-shell .at-trv-head small{font-size:.6875rem}.hm-shell .at-trv-seg button{gap:5px;font-size:.9375rem}}
+@media (max-width:350px){.hm-shell .at-trv-tools{gap:6px}.hm-shell.ah-shell .hm-sheet .at-trv-sheet .at-trv-head{gap:6px}.hm-shell .at-trv-photo.has-photo{width:30px;height:46px}.hm-shell .at-trv-head h2{font-size:.8125rem}.hm-shell .at-trv-head small{font-size:.6875rem}.hm-shell .at-trv-seg button{gap:5px;font-size:.9375rem}}
 @media (forced-colors:active){.hm-shell .at-trv-thumb{background:Highlight}.hm-shell .at-trv-seg button[aria-pressed="true"]{color:HighlightText}}
